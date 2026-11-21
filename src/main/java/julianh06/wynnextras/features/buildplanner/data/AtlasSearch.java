@@ -301,10 +301,9 @@ public final class AtlasSearch {
             case "1", "unique" -> 1;
             case "2", "rare" -> 2;
             case "3", "legendary" -> 3;
-            case "set" -> 4;
-            case "fabled" -> 5;
-            case "mythic" -> 6;
-            default -> 7;
+            case "fabled" -> 4;
+            case "mythic" -> 5;
+            default -> 6;
         };
     }
 

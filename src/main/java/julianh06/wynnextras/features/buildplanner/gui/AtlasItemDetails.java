@@ -501,7 +501,6 @@ final class AtlasItemDetails extends Widget {
             case "legendary" -> Math.round(4.5D * item.stat("lvl") + 12);
             case "fabled" -> Math.round(12D * item.stat("lvl") + 26);
             case "mythic" -> Math.round(18D * item.stat("lvl") + 90);
-            case "set" -> Math.round(1.5D * item.stat("lvl") + 8);
             default -> -1;
         };
         if (initial <= 0) return List.of();

@@ -40,7 +40,6 @@ final class WynnItemTooltip {
             boolean skillRequirementWarning) {
         WynnItemTooltip tooltip = new WynnItemTooltip(font, selectedClass, level, finalSkills);
         String tier = item.tier() == null ? "normal" : item.tier().toLowerCase(Locale.ROOT);
-        if ("set".equals(tier)) tier = "rare";
         screen.renderPlannerTooltip(context, tooltip.lines(item, item.displayName(), skillRequirementWarning, false),
                 Identifier.ofVanilla(tier), mouseX, mouseY);
     }
@@ -75,7 +74,6 @@ final class WynnItemTooltip {
         WynnItemTooltip tooltip = new WynnItemTooltip(font, abilityClass, 121,
                 new int[]{200, 200, 200, 200, 200});
         String tier = item.tier() == null ? "normal" : item.tier().toLowerCase(Locale.ROOT);
-        if ("set".equals(tier)) tier = "rare";
         return new Card(font, tooltip.lines(item, displayName, false, showLore), Identifier.ofVanilla(tier));
     }
 
@@ -775,7 +773,7 @@ final class WynnItemTooltip {
         if (tier == null) return 0xFFE0E0E0;
         return switch (tier.toLowerCase(Locale.ROOT)) {
             case "unique" -> 0xFFFFF2B3;
-            case "rare", "set" -> 0xFFF2C2F2;
+            case "rare" -> 0xFFF2C2F2;
             case "legendary" -> 0xFFC2F2F2;
             case "fabled" -> 0xFFF2C2C2;
             case "mythic" -> 0xFFE0B3E6;
@@ -787,7 +785,7 @@ final class WynnItemTooltip {
         if (tier == null) return 0;
         return switch (tier.toLowerCase(Locale.ROOT)) {
             case "unique" -> 1;
-            case "rare", "set" -> 2;
+            case "rare" -> 2;
             case "legendary" -> 3;
             case "fabled" -> 4;
             case "mythic" -> 5;
@@ -804,7 +802,6 @@ final class WynnItemTooltip {
             case "legendary" -> 0xFF55FFFF;
             case "fabled" -> 0xFFFF5555;
             case "mythic" -> 0xFFAA00AA;
-            case "set" -> 0xFF55FF55;
             case "crafted" -> 0xFF00AAAA;
             default -> 0xFFE8E8E8;
         };

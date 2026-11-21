@@ -35,7 +35,6 @@ final class ToolItemCards {
             case "3", "legendary" -> 0xFF55FFFF;
             case "mythic" -> 0xFFAA00AA;
             case "fabled" -> 0xFFFF5555;
-            case "set" -> 0xFF55FF55;
             case "crafted" -> 0xFF00AAAA;
             default -> 0xFFAAAAAA;
         };

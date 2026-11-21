@@ -33,7 +33,7 @@ final class PlannerSlider extends Widget {
         UiTheme.drawRoundedBox(context, ui, x, trackY, width, trackHeight,
                 UiTheme.SURFACE, UiTheme.BORDER);
         if (knobX > x) ui.fill(x + 1, trackY + 1, knobX, trackY + trackHeight - 1, UiTheme.TEXT);
-        UiTheme.drawRoundedBox(context, ui, knobX, y + 2, KNOB_WIDTH, height - 4,
+        UiTheme.drawCompactRoundedBox(context, ui, knobX, y + 2, KNOB_WIDTH, height - 4,
                 hovered || dragging || focused ? UiTheme.hoverBackground() : UiTheme.SURFACE, UiTheme.TEXT);
     }
 

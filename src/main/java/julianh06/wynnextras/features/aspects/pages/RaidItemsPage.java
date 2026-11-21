@@ -368,7 +368,6 @@ public class RaidItemsPage extends PageWidget {
             textY = drawItemsByRarity(ctx, textX, textY, items, "Fabled", mouseX, mouseY, listTop, contentHeight);
             textY = drawItemsByRarity(ctx, textX, textY, items, "Legendary", mouseX, mouseY, listTop, contentHeight);
             textY = drawItemsByRarity(ctx, textX, textY, items, "Rare", mouseX, mouseY, listTop, contentHeight);
-            textY = drawItemsByRarity(ctx, textX, textY, items, "Set", mouseX, mouseY, listTop, contentHeight);
             textY = drawItemsByRarity(ctx, textX, textY, items, "Unique", mouseX, mouseY, listTop, contentHeight);
             textY = drawOtherItems(ctx, textX, textY, items, mouseX, mouseY, listTop, contentHeight);
 
@@ -487,7 +486,6 @@ public class RaidItemsPage extends PageWidget {
                 case "Fabled" -> "§c";
                 case "Legendary" -> "§b";
                 case "Rare" -> "§d";
-                case "Set" -> "§a";
                 case "Unique" -> "§e";
                 default -> "§f";
             };

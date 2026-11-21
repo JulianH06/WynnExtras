@@ -113,6 +113,80 @@ public final class CraftedItemCodec {
                 new int[]{craft.material1() - 1, craft.material2() - 1}, craft.speed());
     }
 
+    public static synchronized List<RollDistribution> rollDistributions(Craft craft) {
+        load();
+        JsonObject recipe = require(recipes, craft.recipeId(), "recipe");
+        int levelMax = range(recipe, "lvl", "maximum");
+        String profession = text(recipe, "skill");
+        List<JsonObject> selected = new ArrayList<>();
+        for (int id : craft.ingredients()) {
+            JsonObject ingredient = require(ingredients, id, "ingredient");
+            boolean allowed = false;
+            for (JsonElement skill : ingredient.getAsJsonArray("skills")) {
+                allowed |= skill.getAsString().equals(profession);
+            }
+            if (!allowed || ingredient.get("lvl").getAsInt() > levelMax) {
+                throw new IllegalArgumentException(text(ingredient, "name")
+                        + " cannot be used in " + text(recipe, "name"));
+            }
+            selected.add(ingredient);
+        }
+        int[] effectiveness = effectiveness(selected);
+        Map<String, ProbabilityMass> distributions = new LinkedHashMap<>();
+        for (int index = 0; index < selected.size(); index++) {
+            double multiplier = effectiveness[index] / 100.0D;
+            for (Map.Entry<String, JsonElement> entry : selected.get(index).getAsJsonObject("ids").entrySet()) {
+                JsonObject rolls = entry.getValue().getAsJsonObject();
+                int maximum = rolls.get("maximum").getAsInt();
+                if (maximum == 0) continue;
+                String key = WynnBuilderIdentifications.name(entry.getKey());
+                ProbabilityMass ingredient = ingredientDistribution(
+                        rolls.get("minimum").getAsInt(), maximum, multiplier);
+                distributions.merge(key, ingredient, CraftedItemCodec::convolve);
+            }
+        }
+        List<RollDistribution> result = new ArrayList<>();
+        for (Map.Entry<String, ProbabilityMass> entry : distributions.entrySet()) {
+            ProbabilityMass distribution = entry.getValue();
+            if (distribution.probabilities().length <= 1) continue;
+            double mean = 0.0D;
+            for (int i = 0; i < distribution.probabilities().length; i++) {
+                mean += (distribution.minimum() + i) * distribution.probabilities()[i];
+            }
+            String key = entry.getKey();
+            result.add(new RollDistribution(key, distribution.minimum(),
+                    distribution.probabilities().clone(), mean,
+                    key.matches("(?i)(raw)?[1-4](st|nd|rd|th)SpellCost")));
+        }
+        return List.copyOf(result);
+    }
+
+    private static ProbabilityMass ingredientDistribution(int minimum, int maximum, double multiplier) {
+        Map<Integer, Integer> counts = new HashMap<>();
+        for (int roll = 0; roll <= 100; roll++) {
+            long numerator = 2L * (minimum * 100L + (maximum - minimum) * (long) roll) + 100L;
+            int value = (int) Math.floorDiv(numerator, 200L);
+            int scaled = (int) Math.floor(value * multiplier + 1.0E-9D);
+            counts.merge(scaled, 1, Integer::sum);
+        }
+        int low = counts.keySet().stream().mapToInt(Integer::intValue).min().orElseThrow();
+        int high = counts.keySet().stream().mapToInt(Integer::intValue).max().orElseThrow();
+        double[] probabilities = new double[high - low + 1];
+        counts.forEach((value, count) -> probabilities[value - low] = count / 101.0D);
+        return new ProbabilityMass(low, probabilities);
+    }
+
+    private static ProbabilityMass convolve(ProbabilityMass first, ProbabilityMass second) {
+        double[] probabilities = new double[first.probabilities().length + second.probabilities().length - 1];
+        for (int i = 0; i < first.probabilities().length; i++) {
+            if (first.probabilities()[i] == 0.0D) continue;
+            for (int j = 0; j < second.probabilities().length; j++) {
+                probabilities[i + j] += first.probabilities()[i] * second.probabilities()[j];
+            }
+        }
+        return new ProbabilityMass(first.minimum() + second.minimum(), probabilities);
+    }
+
     public static synchronized String shareText(Craft craft) {
         String code = encode(craft);
         String name = text(require(recipes, craft.recipeId(), "recipe"), "name");
@@ -260,6 +334,35 @@ public final class CraftedItemCodec {
     public record IngredientIcon(String itemId, String model, int customModelData, String skinHash) {
         private static final IngredientIcon EMPTY = new IngredientIcon("", "", 0, "");
     }
+    public record RollDistribution(
+            String key, int minimum, double[] probabilities, double mean, boolean reversed) {
+        public RollDistribution {
+            probabilities = probabilities.clone();
+        }
+
+        @Override
+        public double[] probabilities() {
+            return probabilities.clone();
+        }
+
+        public int maximum() {
+            return minimum + probabilities.length - 1;
+        }
+
+        public double exact(int value) {
+            int index = value - minimum;
+            return index < 0 || index >= probabilities.length ? 0.0D : probabilities[index];
+        }
+
+        public double orBetter(int value) {
+            double chance = 0.0D;
+            int start = reversed ? 0 : Math.max(0, value - minimum);
+            int end = reversed ? Math.min(probabilities.length - 1, value - minimum) : probabilities.length - 1;
+            for (int i = start; i <= end; i++) chance += probabilities[i];
+            return chance;
+        }
+    }
+    private record ProbabilityMass(int minimum, double[] probabilities) {}
     public record Craft(int recipeId, List<Integer> ingredients, int material1, int material2, int speed) {
         public Craft {
             if (recipeId < 0 || recipeId > 4095 || ingredients == null || ingredients.size() != 6

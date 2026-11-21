@@ -1308,8 +1308,7 @@ public final class BuilderScreen extends PlannerScreen {
             case "legendary" -> 2;
             case "rare" -> 3;
             case "unique" -> 4;
-            case "set" -> 5;
-            default -> 6;
+            default -> 5;
         };
     }
 
@@ -4503,7 +4502,7 @@ public final class BuilderScreen extends PlannerScreen {
         if (tier == null) return 0xFFE0E0E0;
         return switch (tier.toLowerCase(Locale.ROOT)) {
             case "unique" -> 0xFFFFF2B3;
-            case "rare", "set" -> 0xFFF2C2F2;
+            case "rare" -> 0xFFF2C2F2;
             case "legendary" -> 0xFFC2F2F2;
             case "fabled" -> 0xFFF2C2C2;
             case "mythic" -> 0xFFE0B3E6;
@@ -4515,7 +4514,7 @@ public final class BuilderScreen extends PlannerScreen {
         if (tier == null) return 0;
         return switch (tier.toLowerCase(Locale.ROOT)) {
             case "unique" -> 1;
-            case "rare", "set" -> 2;
+            case "rare" -> 2;
             case "legendary" -> 3;
             case "fabled" -> 4;
             case "mythic" -> 5;
@@ -5067,7 +5066,6 @@ public final class BuilderScreen extends PlannerScreen {
             case "legendary" -> Formatting.AQUA;
             case "rare" -> Formatting.LIGHT_PURPLE;
             case "unique" -> Formatting.YELLOW;
-            case "set" -> Formatting.GREEN;
             default -> Formatting.WHITE;
         };
     }
@@ -5081,7 +5079,6 @@ public final class BuilderScreen extends PlannerScreen {
             case "legendary" -> 0xFF55FFFF;
             case "rare" -> 0xFFFF55FF;
             case "unique" -> 0xFFFFFF55;
-            case "set" -> 0xFF55FF55;
             default -> 0xFFFFFFFF;
         };
     }

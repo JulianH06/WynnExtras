@@ -69,6 +69,7 @@ public final class CrafterScreen extends PlannerScreen {
     private final PlannerScrollbar pageScrollbar = new PlannerScrollbar(pageScroll, 16);
     private CraftingPageLayout.Page page;
     private WynnItemTooltip.Card resultCard;
+    private CraftedRollDistributionPanel rollDistributionPanel;
     private float resultCardScale = CARD_SCALE;
     private TextInputWidget hashField;
     private TextInputWidget tabNameField;
@@ -119,6 +120,7 @@ public final class CrafterScreen extends PlannerScreen {
         super.init();
         if (hashField != null) removeRootWidget(hashField);
         if (tabNameField != null) removeRootWidget(tabNameField);
+        if (rollDistributionPanel != null) removeRootWidget(rollDistributionPanel);
         clearChildren();
         tabButtons.clear();
         footerButtons.clear();
@@ -133,6 +135,20 @@ public final class CrafterScreen extends PlannerScreen {
         viewportTop = top + 6;
         viewportBottom = top + panelHeight - 58;
         updatePreview();
+        if (preview != null) {
+            List<CraftedItemCodec.RollDistribution> distributions;
+            try {
+                distributions = CraftedItemCodec.rollDistributions(craft);
+            } catch (RuntimeException exception) {
+                PlannerLog.LOGGER.warn("Could not calculate crafted roll distributions.", exception);
+                distributions = List.of();
+            }
+            rollDistributionPanel = new CraftedRollDistributionPanel(preview, distributions);
+            rollDistributionPanel.setSkipRender(true);
+            addRootWidget(rollDistributionPanel);
+        } else {
+            rollDistributionPanel = null;
+        }
         for (int i = 0; i < 6; i++) {
             Ingredient ingredient = ingredients.get(craft.ingredients().get(i));
             ingredientCards.add(WynnItemTooltip.ingredientCard(textRenderer, ingredient));
@@ -165,9 +181,7 @@ public final class CrafterScreen extends PlannerScreen {
                 ThemedButton button = pageButton(typeWidth + 6 + i * speedWidth, 79, speedWidth - 3, 26,
                         List.of("Slow", "Normal", "Fast").get(i), () -> change(new Craft(craft.recipeId(),
                                 craft.ingredients(), craft.material1(), craft.material2(), speed)), true);
-                if (craft.speed() == i) {
-                    button.setMessage(button.getMessage().copy().formatted(Formatting.GREEN, Formatting.BOLD));
-                }
+                button.setTextColor(craft.speed() == i ? UiTheme.TEXT : UiTheme.DISABLED);
                 button.setHoverText(null);
             }
         }
@@ -247,7 +261,9 @@ public final class CrafterScreen extends PlannerScreen {
         var columns = CraftingPageLayout.columns(Math.max(280, panelWidth - 28));
         resultCardScale = Math.max(CARD_SCALE,
                 Math.min(1.4F, (columns.result() - 8) / (float) resultCard.width()));
-        page = CraftingPageLayout.arrange(columns, CONTROLS_HEIGHT, resultCard.height(resultCardScale),
+        int resultHeight = resultCard.height(resultCardScale);
+        int distributionHeight = rollDistributionPanel == null ? 0 : rollDistributionPanel.preferredHeight();
+        page = CraftingPageLayout.arrange(columns, CONTROLS_HEIGHT, distributionHeight, resultHeight,
                 ingredientCards.stream().map(card -> card.height(CARD_SCALE)).toList());
         maxScroll = Math.max(0, page.height() - viewportHeight());
         pageScroll.clamp(0, maxScroll);
@@ -487,6 +503,12 @@ public final class CrafterScreen extends PlannerScreen {
             resultCard.render(context, textRenderer,
                     x + page.result().x() + (page.result().width() - resultCard.width(resultCardScale)) / 2,
                     y + page.result().y(), resultCardScale);
+            if (rollDistributionPanel != null && !rollDistributionPanel.isEmpty()) {
+                rollDistributionPanel.setBounds(x + page.controlsBelow().x(), y + page.controlsBelow().y(),
+                        page.controlsBelow().width(), page.controlsBelow().height());
+                rollDistributionPanel.setViewport(viewportTop, viewportBottom);
+                rollDistributionPanel.draw(context, mouseX, mouseY, delta, ui);
+            }
             int ingredientCardWidth = ingredientCardWidth();
             int scaledIngredientCardWidth = Math.round(ingredientCardWidth * CARD_SCALE);
             int dragTarget = ingredientMoved ? ingredientSlotAt(mouseX, mouseY) : -1;

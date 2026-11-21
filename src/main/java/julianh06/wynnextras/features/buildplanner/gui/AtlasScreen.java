@@ -50,7 +50,7 @@ final class AtlasScreen extends PlannerScreen {
             "WOODWORKING", "JEWELING", "COOKING", "ALCHEMISM", "SCRIBING");
     private static final List<String> ITEM_TYPES = List.of("helmet", "chestplate", "leggings", "boots",
             "ring", "bracelet", "necklace", "bow", "spear", "wand", "dagger", "relik");
-    private static final List<String> RARITIES = List.of("normal", "unique", "rare", "legendary", "fabled", "mythic", "set");
+    private static final List<String> RARITIES = List.of("normal", "unique", "rare", "legendary", "fabled", "mythic");
     private final Screen parent;
     private final String tabId;
     private final ToolWorkspaceManager workspace = ToolWorkspaceManager.getInstance();

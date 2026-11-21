@@ -19,15 +19,17 @@ public final class CraftingPageLayout {
         return new Columns(width, mode, left, form, result);
     }
 
-    public static Page arrange(Columns columns, int controlsHeight, int resultHeight,
+    public static Page arrange(Columns columns, int controlsHeight, int controlsBelowHeight, int resultHeight,
             List<Integer> ingredientHeights) {
         if (ingredientHeights.size() != 6 || ingredientHeights.stream().anyMatch(height -> height <= 0)
-                || controlsHeight <= 0 || resultHeight <= 0) {
+                || controlsHeight <= 0 || controlsBelowHeight < 0 || resultHeight <= 0) {
             throw new IllegalArgumentException("Invalid crafting card dimensions");
         }
         Rect controls = new Rect(0, 0, columns.form(), controlsHeight);
+        Rect controlsBelow = new Rect(0, controls.bottom() + GAP, columns.form(), controlsBelowHeight);
+        int controlsBottom = controlsBelowHeight == 0 ? controls.bottom() : controlsBelow.bottom();
         Rect result = new Rect(columns.mode() == 3 ? columns.left() + GAP : (columns.width() - columns.result()) / 2,
-                columns.mode() == 3 ? 0 : controls.bottom() + GAP,
+                columns.mode() == 3 ? 0 : controlsBottom + GAP,
                 columns.result(), resultHeight);
         List<Rect> ingredients = new ArrayList<>();
         int height;
@@ -44,7 +46,7 @@ public final class CraftingPageLayout {
                 }
                 y += Math.max(ingredientHeights.get(row * 2), ingredientHeights.get(row * 2 + 1)) + ROW_GAP;
             }
-            height = Math.max(Math.max(y - ROW_GAP, controls.bottom()), result.bottom());
+            height = Math.max(Math.max(y - ROW_GAP, controlsBottom), result.bottom());
         } else {
             int y = result.bottom() + 12;
             int cardWidth = (columns.width() - INGREDIENT_COLUMN_GAP) / 2;
@@ -58,7 +60,7 @@ public final class CraftingPageLayout {
             }
             height = y - ROW_GAP;
         }
-        return new Page(controls, result, List.copyOf(ingredients), height);
+        return new Page(controls, controlsBelow, result, List.copyOf(ingredients), height);
     }
 
     public record Columns(int width, int mode, int left, int form, int result) {}
@@ -66,5 +68,5 @@ public final class CraftingPageLayout {
         public int right() { return x + width; }
         public int bottom() { return y + height; }
     }
-    public record Page(Rect controls, Rect result, List<Rect> ingredients, int height) {}
+    public record Page(Rect controls, Rect controlsBelow, Rect result, List<Rect> ingredients, int height) {}
 }

@@ -57,6 +57,16 @@ final class UiTheme {
 
     static void drawRoundedBox(
             DrawContext context, UIUtils ui, int x, int y, int width, int height, int background, int border) {
+        drawRoundedBox(context, ui, x, y, width, height, background, border, false);
+    }
+
+    static void drawCompactRoundedBox(
+            DrawContext context, UIUtils ui, int x, int y, int width, int height, int background, int border) {
+        drawRoundedBox(context, ui, x, y, width, height, background, border, true);
+    }
+
+    private static void drawRoundedBox(DrawContext context, UIUtils ui, int x, int y, int width, int height,
+            int background, int border, boolean compact) {
         if (width <= 0 || height <= 0) return;
         var matrices = context.getMatrices();
         float guiScale = MinecraftClient.getInstance().getWindow().getScaleFactor();
@@ -82,13 +92,28 @@ final class UiTheme {
             int pixelWidth = right - left;
             int pixelHeight = bottom - top;
             fillRoundedPixels(ui, 0, 0, pixelWidth, pixelHeight, strokeX, strokeY, border);
-            fillRoundedPixels(ui, strokeX, strokeY, pixelWidth - 2 * strokeX, pixelHeight - 2 * strokeY,
-                    strokeX, strokeY, background);
+            if (compact) {
+                fillCompactInterior(ui, pixelWidth, pixelHeight, strokeX, strokeY, background);
+            } else {
+                fillRoundedPixels(ui, strokeX, strokeY, pixelWidth - 2 * strokeX, pixelHeight - 2 * strokeY,
+                        strokeX, strokeY, background);
+            }
         } finally {
             ui.setScaleFactor(uiScale);
             ui.setOffset(offsetX, offsetY);
             matrices.popMatrix();
         }
+    }
+
+    private static void fillCompactInterior(
+            UIUtils ui, int width, int height, int stepX, int stepY, int color) {
+        if (width <= 4 * stepX || height <= 4 * stepY) {
+            ui.fill(stepX, stepY, width - stepX, height - stepY, color);
+            return;
+        }
+        ui.fill(2 * stepX, stepY, width - 2 * stepX, 2 * stepY, color);
+        ui.fill(stepX, 2 * stepY, width - stepX, height - 2 * stepY, color);
+        ui.fill(2 * stepX, height - 2 * stepY, width - 2 * stepX, height - stepY, color);
     }
 
     private static void fillRoundedPixels(UIUtils ui, int x, int y, int width, int height,
