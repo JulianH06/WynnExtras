@@ -13,6 +13,8 @@ import julianh06.wynnextras.features.buildplanner.BuildPlannerRuntime;
 import julianh06.wynnextras.features.profileviewer.data.AbilityMapData;
 import julianh06.wynnextras.features.profileviewer.data.AbilityMapDataDeserializer;
 import julianh06.wynnextras.features.profileviewer.data.AbilityTreeCache;
+import julianh06.wynnextras.features.profileviewer.data.AbilityTreeData;
+import julianh06.wynnextras.features.profileviewer.data.AbilityTreeDataDeserializer;
 import julianh06.wynnextras.features.profileviewer.data.IconDeserializer;
 import julianh06.wynnextras.features.profileviewer.data.NodeDeserializer;
 import julianh06.wynnextras.utils.WynncraftApiHandler;
@@ -41,6 +43,9 @@ public final class AbilityTreeDatabase {
             .registerTypeAdapter(AbilityMapData.Node.class, new NodeDeserializer())
             .registerTypeAdapter(AbilityMapData.Icon.class, new IconDeserializer())
             .create();
+    private static final Gson TREE_GSON = new GsonBuilder()
+            .registerTypeAdapter(AbilityTreeData.class, new AbilityTreeDataDeserializer())
+            .create();
 
     private final Map<CharacterClass, AbilityTreeDefinition> definitions =
             new ConcurrentHashMap<>();
@@ -62,8 +67,10 @@ public final class AbilityTreeDatabase {
         AbilityTreeDefinition definition = definitions.get(abilityClass);
         if (definition != null) return definition;
         try {
-            definition = parse(abilityClass,
-                    readCache(abilityClass, "tree"), readCache(abilityClass, "map"));
+            JsonObject tree = readCache(abilityClass, "tree");
+            JsonObject map = readCache(abilityClass, "map");
+            cacheSharedAbilityData(abilityClass, tree, map);
+            definition = parse(abilityClass, tree, map);
             definitions.put(abilityClass, definition);
             errors.remove(abilityClass);
             return definition;
@@ -117,12 +124,33 @@ public final class AbilityTreeDatabase {
         }
 
         try {
-            AbilityTreeCache.cacheClassTree(abilityClass.apiName(), MAP_GSON.fromJson(map, AbilityMapData.class));
+            cacheSharedAbilityData(abilityClass, tree, map);
             definitions.put(abilityClass, parse(abilityClass, tree, map, true));
             errors.remove(abilityClass);
         } catch (Exception exception) {
             errors.put(abilityClass, "The Wynncraft ability tree response was invalid");
             PlannerLog.LOGGER.error("Failed to parse {} ability tree.", abilityClass.apiName(), exception);
+        }
+    }
+
+    private void cacheSharedAbilityData(
+            CharacterClass abilityClass,
+            JsonObject tree,
+            JsonObject map
+    ) {
+        try {
+            AbilityTreeCache.cacheClassTree(
+                    abilityClass.apiName(), MAP_GSON.fromJson(map, AbilityMapData.class));
+        } catch (Exception exception) {
+            PlannerLog.LOGGER.warn("Could not share the {} ability map with the runtime loader.",
+                    abilityClass.apiName(), exception);
+        }
+        try {
+            AbilityTreeCache.cacheClassAbilityTree(
+                    abilityClass.apiName(), TREE_GSON.fromJson(tree, AbilityTreeData.class));
+        } catch (Exception exception) {
+            PlannerLog.LOGGER.warn("Could not share the {} ability tree with the runtime loader.",
+                    abilityClass.apiName(), exception);
         }
     }
 

@@ -1,6 +1,7 @@
 package julianh06.wynnextras.features.buildplanner.gui;
 
 import julianh06.wynnextras.features.aspects.AspectUtils;
+import julianh06.wynnextras.features.abilitytree.TreeLoader;
 import julianh06.wynnextras.features.buildplanner.PlannerLog;
 import julianh06.wynnextras.features.buildplanner.config.SavedAbilityTree;
 import julianh06.wynnextras.features.buildplanner.config.SavedAbilityTreeManager;
@@ -310,6 +311,7 @@ public final class BuilderScreen extends PlannerScreen {
     private CraftedItemOverlay craftedItemOverlay;
     private ClassSelectorWidget classSelector;
     private ThemedButton abilityTreeWarningDismissButton;
+    private ThemedButton loadTreeButton;
     private AbilityTreeWidget abilityTreeWidget;
     private Widget abilityPresetOverlayWidget;
     private final List<ThemedButton> abilityPresetButtons = new ArrayList<>();
@@ -419,6 +421,7 @@ public final class BuilderScreen extends PlannerScreen {
         abilityPresetOverlayWidget = null;
         setSummaryWidget = null;
         abilityTreeWarningDismissButton = null;
+        loadTreeButton = null;
         abilityPresetButtons.clear();
         for (TextWidget label : dynamicLabels) {
             this.remove(label);
@@ -1572,7 +1575,7 @@ public final class BuilderScreen extends PlannerScreen {
         int toolbarY = layout.equipmentTop + PANEL_TOP_INSET + VIEW_SWITCH_OFFSET;
         int toolbarWidth = treeLayout.treeWidth() - 8;
         int gap = 4;
-        int buttonWidth = (toolbarWidth - gap * 2) / 3;
+        int buttonWidth = (toolbarWidth - gap * 3) / 4;
         addDynamic(new ThemedButton(
                 toolbarX, toolbarY, buttonWidth, SECONDARY_BUTTON_HEIGHT, Text.literal("Reset Tree"), () -> {
                     abilityTreeState.reset(selectedClass);
@@ -1591,6 +1594,13 @@ public final class BuilderScreen extends PlannerScreen {
                 toolbarX + (buttonWidth + gap) * 2, toolbarY, buttonWidth, SECONDARY_BUTTON_HEIGHT,
                 Text.literal("Paste Tree"), this::pasteAbilityTree)
                 .setTextScale(SECONDARY_BUTTON_TEXT_SCALE));
+        loadTreeButton = new ThemedButton(
+                toolbarX + (buttonWidth + gap) * 3, toolbarY, buttonWidth, SECONDARY_BUTTON_HEIGHT,
+                Text.literal("Load Tree"), () -> TreeLoader.loadAbilityTree(
+                        selectedClass.apiName(), Set.copyOf(abilityTreeState.selected(selectedClass))))
+                .setTextScale(SECONDARY_BUTTON_TEXT_SCALE);
+        updateLoadTreeButton();
+        addDynamic(loadTreeButton);
         TextInputWidget treeSearchField = textInput(
                 toolbarX, toolbarY + SECONDARY_BUTTON_HEIGHT + 4,
                 toolbarWidth, ABILITY_SEARCH_HEIGHT, "Search abilities...");
@@ -2323,6 +2333,9 @@ public final class BuilderScreen extends PlannerScreen {
     @Override
     public void tick() {
         super.tick();
+        if (abilityPresetOverlay == AbilityPresetOverlay.NONE && !pickerOpen()) {
+            updateLoadTreeButton();
+        }
         if (pendingBuild == null) captureHistoryChange();
         if (++workspaceTicks % 40 == 0) {
             if (pendingBuild != null) {
@@ -2332,6 +2345,24 @@ public final class BuilderScreen extends PlannerScreen {
                 }
             }
             saveWorkspace();
+        }
+    }
+
+    private void updateLoadTreeButton() {
+        if (loadTreeButton == null) return;
+        CharacterClass activeClass = TreeLoader.activeCharacterClass();
+        boolean canLoadTree = activeClass == selectedClass;
+        loadTreeButton.setEnabled(canLoadTree);
+        if (canLoadTree) {
+            loadTreeButton.setHoverText(Text.literal("Load this ability tree onto your active "
+                    + selectedClass.displayName() + " class."));
+        } else if (activeClass == CharacterClass.UNKNOWN) {
+            loadTreeButton.setHoverText(Text.literal("Only available while playing "
+                    + selectedClass.displayName() + ". Your active class could not be detected."));
+        } else {
+            loadTreeButton.setHoverText(Text.literal("Only available while playing "
+                    + selectedClass.displayName() + ". You are currently playing "
+                    + activeClass.displayName() + "."));
         }
     }
 

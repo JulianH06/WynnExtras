@@ -49,7 +49,7 @@ public final class CharacterStateIntegration {
         BankOverlay.currentCharacterID = characterId;
         CharacterBankData.INSTANCE.load();
         CharacterState.updateCharacterInfo(
-                CharacterBankData.INSTANCE.getCharacterNickname(),
+                CharacterBankData.INSTANCE.getCharacterClass(),
                 CharacterBankData.INSTANCE.getCharacterLevel());
         ProfessionOverlay.onCharacterSwap();
         TickScheduler.runAfterTicks(40, () -> fetchCharacterFromApi(characterId));
@@ -71,6 +71,7 @@ public final class CharacterStateIntegration {
                 String displayName = displayName(data);
                 if (displayName != null) {
                     CharacterBankData.INSTANCE.setCharacterInfo(displayName, data.getLevel(), data.getGamemode());
+                    CharacterBankData.INSTANCE.setCharacterState(data.getType(), data.getLevel());
                     CharacterBankData.INSTANCE.save();
                 }
                 ProfessionState.syncFromApi(data);
@@ -88,7 +89,7 @@ public final class CharacterStateIntegration {
         String characterInfo = characterId + '\0' + className + '\0' + level;
         if (characterInfo.equals(lastPassiveCharacterInfo)) return;
         lastPassiveCharacterInfo = characterInfo;
-        CharacterBankData.INSTANCE.setCharacterInfo(className, level);
+        CharacterBankData.INSTANCE.setCharacterState(className, level);
         CharacterBankData.INSTANCE.saveAsyncDebounced();
     }
 

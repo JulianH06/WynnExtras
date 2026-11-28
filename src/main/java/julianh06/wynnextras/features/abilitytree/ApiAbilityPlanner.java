@@ -39,31 +39,40 @@ public final class ApiAbilityPlanner {
             return Collections.emptyList();
         }
 
-        String classKey = savedTree.className.toLowerCase(Locale.ROOT);
+        // 1) What this build actually wants: all unlocked abilities from the saved playerMap.
+        Set<String> desiredIds = extractDesiredAbilityIds(savedTree);
+        return planFromAbilityIds(savedTree.className, desiredIds);
+    }
 
+    public static List<AbilityMapData.Node> planFromAbilityIds(
+            String className,
+            Set<String> desiredIds
+    ) {
+        if (className == null || className.isBlank()) {
+            MinecraftUtils.sendMessageToClient(WynnExtras.addWynnExtrasPrefix(
+                    Text.of("Cannot plan ability tree: no class was selected.")
+            ));
+            return Collections.emptyList();
+        }
+        if (desiredIds == null || desiredIds.isEmpty()) {
+            MinecraftUtils.sendMessageToClient(WynnExtras.addWynnExtrasPrefix(
+                    Text.of("Ability tree has no unlocked abilities to load.")
+            ));
+            return Collections.emptyList();
+        }
+
+        String classKey = className.toLowerCase(Locale.ROOT);
         AbilityTreeData classTree = AbilityTreeCache.getClassTree(classKey);
         AbilityMapData classMap = AbilityTreeCache.getClassMap(classKey);
         if (classTree == null || classMap == null) {
-            // Trigger async load and ask user to retry once done.
             AbilityTreeCache.loadClassTree(classKey);
             MinecraftUtils.sendMessageToClient(WynnExtras.addWynnExtrasPrefix(
-                    Text.of("Loading ability data for " + savedTree.className +
-                            " from the Wynn API, please try again in a moment.")
+                    Text.of("Loading ability data for " + className
+                            + " from the Wynn API, please try again in a moment.")
             ));
             return Collections.emptyList();
         }
 
-        // 1) What this build actually wants: all unlocked abilities from the saved playerMap.
-        Set<String> desiredIds = extractDesiredAbilityIds(savedTree);
-
-        if (desiredIds.isEmpty()) {
-            MinecraftUtils.sendMessageToClient(WynnExtras.addWynnExtrasPrefix(
-                    Text.of("Saved tree has no unlocked abilities to load.")
-            ));
-            return Collections.emptyList();
-        }
-
-        // 2) Compute full, valid click order using live tree + map.
         try {
             List<String> abilityIdOrder = planAbilityOrder(classTree, classMap, desiredIds);
             return mapIdsToNodes(abilityIdOrder, classMap);

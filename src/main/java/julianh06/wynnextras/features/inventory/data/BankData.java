@@ -43,7 +43,8 @@ public abstract class BankData {
     private HashMap<Integer, List<ItemStack>> bankPages = new HashMap<>();
     @SerializedName("BankPageNames")
     private HashMap<Integer, String> bankPageNames = new HashMap<>();
-    private String characterNickname = null; // For character banks - stores the character's class name (e.g., "Dark Wizard")
+    private String characterNickname = null;
+    private String characterClass = null;
     private int characterLevel = 0; // For character banks - stores the character's combat level
     private List<String> characterGamemode = List.of();
     private ItemStack lastHeldWeapon = ItemStack.EMPTY;
@@ -114,6 +115,7 @@ public abstract class BankData {
                     this.lastPage = loaded.lastPage;
                     this.bankPageNames = loaded.bankPageNames != null ? loaded.bankPageNames : new HashMap<>();
                     this.characterNickname = loaded.characterNickname;
+                    this.characterClass = loaded.characterClass;
                     this.characterLevel = loaded.characterLevel;
                     this.characterGamemode = loaded.characterGamemode != null ? List.copyOf(loaded.characterGamemode) : List.of();
                     this.lastHeldWeapon = loaded.lastHeldWeapon == null ? ItemStack.EMPTY : loaded.lastHeldWeapon.copy();
@@ -137,6 +139,7 @@ public abstract class BankData {
         this.lastPage = 1;
         this.bankPageNames = new HashMap<>();
         this.characterNickname = null;
+        this.characterClass = null;
         this.characterLevel = 0;
         this.characterGamemode = List.of();
         this.lastHeldWeapon = ItemStack.EMPTY;
@@ -173,6 +176,10 @@ public abstract class BankData {
         return characterLevel;
     }
 
+    public String getCharacterClass() {
+        return characterClass;
+    }
+
     public List<String> getCharacterGamemode() {
         return characterGamemode == null ? List.of() : characterGamemode;
     }
@@ -192,6 +199,11 @@ public abstract class BankData {
     public void setCharacterInfo(String characterNickname, int characterLevel, List<String> characterGamemode) {
         setCharacterInfo(characterNickname, characterLevel);
         this.characterGamemode = characterGamemode == null ? List.of() : List.copyOf(characterGamemode);
+    }
+
+    public void setCharacterState(String characterClass, int characterLevel) {
+        this.characterClass = characterClass;
+        this.characterLevel = characterLevel;
     }
 
     public ItemStack getLastHeldWeapon() {
@@ -232,6 +244,7 @@ public abstract class BankData {
         snapshot.bankPages = copyBankPages(bankPages);
         snapshot.bankPageNames = bankPageNames == null ? new HashMap<>() : new HashMap<>(bankPageNames);
         snapshot.characterNickname = characterNickname;
+        snapshot.characterClass = characterClass;
         snapshot.characterLevel = characterLevel;
         snapshot.characterGamemode = characterGamemode == null ? List.of() : List.copyOf(characterGamemode);
         snapshot.lastHeldWeapon = lastHeldWeapon == null ? ItemStack.EMPTY : lastHeldWeapon.copy();
@@ -262,6 +275,7 @@ public abstract class BankData {
         @SerializedName("BankPageNames")
         private HashMap<Integer, String> bankPageNames = new HashMap<>();
         private String characterNickname = null;
+        private String characterClass = null;
         private int characterLevel = 0;
         private List<String> characterGamemode = List.of();
         private ItemStack lastHeldWeapon = ItemStack.EMPTY;
