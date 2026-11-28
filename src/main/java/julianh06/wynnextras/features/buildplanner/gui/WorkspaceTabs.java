@@ -3,6 +3,7 @@ package julianh06.wynnextras.features.buildplanner.gui;
 import julianh06.wynnextras.features.buildplanner.config.ToolWorkspaceManager;
 import julianh06.wynnextras.features.buildplanner.data.CraftedItemCodec;
 import julianh06.wynnextras.features.buildplanner.data.WynnItem;
+import julianh06.wynnextras.features.buildplanner.data.WynnBuilderLinkImporter;
 import julianh06.wynnextras.utils.UI.SmoothScroll;
 import java.util.function.Consumer;
 import java.util.EnumMap;
@@ -43,6 +44,15 @@ public final class WorkspaceTabs {
     public static Screen open(Screen parent, ToolWorkspaceManager.Type type) {
         ToolWorkspaceManager.getInstance().showType(type);
         return open(parent);
+    }
+
+    public static void openImported(Screen parent, WynnBuilderLinkImporter.Result imported) {
+        ToolWorkspaceManager workspace = ToolWorkspaceManager.getInstance();
+        String id = workspace.add(ToolWorkspaceManager.Type.BUILDER);
+        workspace.updateBuild(id, imported.build());
+        BuilderScreen screen = new BuilderScreen(parent, id);
+        MinecraftClient.getInstance().setScreen(screen);
+        screen.showImportWarnings(imported.warnings());
     }
 
     static String builderId() {

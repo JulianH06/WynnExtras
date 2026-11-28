@@ -108,7 +108,7 @@ public class CommandLoader implements WELoader {
                                         WynnExtrasConfig.save();
                                         MinecraftUtils.sendMessageToClient(WynnExtras.addWynnExtrasPrefix(WynnExtrasConfig.INSTANCE.bombShareSuggestion
                                                 ? "§aBomb share suggestions enabled."
-                                                : "§aBomb share suggestions disabled."));
+                                                : "§cBomb share suggestions disabled. You can re-enable them in the WynnExtras config."));
                                     }
                                     default ->
                                             MinecraftUtils.sendMessageToClient(WynnExtras.addWynnExtrasPrefix("§cUnknown channel: " + channel + ". Use all, guild, party, local, clipboard or toggle."));

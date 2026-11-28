@@ -655,14 +655,20 @@ public final class BuilderScreen extends PlannerScreen {
         addDynamic(new ThemedButton(
                 footerX + (footerButtonWidth + footerGap) * 2, footerY,
                 footerButtonWidth, SECONDARY_BUTTON_HEIGHT,
-                Text.literal("Saved Builds"), this::openSavedBuilds)
-                .setTextScale(SECONDARY_BUTTON_TEXT_SCALE));
+                Text.literal("Share"), this::copyWynnBuilderLink)
+                .setTextScale(SECONDARY_BUTTON_TEXT_SCALE)
+                .setHoverText(Text.literal("Copy the current build as a WynnBuilder link to the clipboard.")));
         addDynamic(new ThemedButton(
                 footerX + (footerButtonWidth + footerGap) * 3, footerY,
                 footerButtonWidth, SECONDARY_BUTTON_HEIGHT,
+                Text.literal("Saved Builds"), this::openSavedBuilds)
+                .setTextScale(SECONDARY_BUTTON_TEXT_SCALE));
+        addDynamic(new ThemedButton(
+                footerX + (footerButtonWidth + footerGap) * 4, footerY,
+                footerButtonWidth, SECONDARY_BUTTON_HEIGHT,
                 Text.literal("Save Build"), this::openSaveBuild)
                 .setTextScale(SECONDARY_BUTTON_TEXT_SCALE));
-        int doneX = footerX + (footerButtonWidth + footerGap) * 4;
+        int doneX = footerX + (footerButtonWidth + footerGap) * 5;
         addDynamic(new ThemedButton(
                 doneX, footerY, footerLayout.buttonRight() - doneX, SECONDARY_BUTTON_HEIGHT,
                 Text.literal("Close"), this::close)
@@ -1894,6 +1900,14 @@ public final class BuilderScreen extends PlannerScreen {
         }
     }
 
+    void showImportWarnings(List<String> warnings) {
+        abilityTreeNotices = warnings;
+        AbilityTreeDefinition definition = AbilityTreeDatabase.getInstance().get(selectedClass);
+        abilityTreeNoticeNodeIds = definition == null
+                ? Set.of() : nodeIdsMentionedInWarnings(definition, abilityTreeNotices);
+        rebuildWidgets();
+    }
+
     private void openInWynnBuilder() {
         noticeSource = NoticeSource.BROWSER;
         try {
@@ -1904,6 +1918,21 @@ public final class BuilderScreen extends PlannerScreen {
             notice = "";
         } catch (IllegalArgumentException | IllegalStateException exception) {
             setAbilityTreeWarning("Could not open build: " + exception.getMessage());
+            notice = "";
+        }
+    }
+
+    private void copyWynnBuilderLink() {
+        if (client == null) return;
+        noticeSource = NoticeSource.BROWSER;
+        try {
+            EncodedBuild encoded = encodeCurrentBuild();
+            client.keyboard.setClipboard("https://wynnbuilder.github.io/builder/#" + encoded.hash());
+            abilityTreeNotices = encoded.warnings();
+            abilityTreeNoticeNodeIds = encoded.warningNodeIds();
+            notice = "";
+        } catch (IllegalArgumentException | IllegalStateException exception) {
+            setAbilityTreeWarning("Could not copy build: " + exception.getMessage());
             notice = "";
         }
     }
@@ -3385,7 +3414,7 @@ public final class BuilderScreen extends PlannerScreen {
     private BuilderFooterLayout builderFooterLayout(Layout layout) {
         int buttonX = layout.middleX;
         int buttonRight = layout.rightX + layout.rightWidth;
-        int buttonWidth = (buttonRight - buttonX - 16) / 5;
+        int buttonWidth = (buttonRight - buttonX - 20) / 6;
         return new BuilderFooterLayout(buttonX, buttonWidth, buttonRight);
     }
 

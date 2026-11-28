@@ -736,6 +736,8 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
                     () -> config.chatClickPV, v -> config.chatClickPV = v))
             .add(toggle("Bomb Share Suggestion", "Show a clickable suggestion to share bombs when someone asks about them",
                     () -> config.bombShareSuggestion, v -> config.bombShareSuggestion = v))
+            .add(toggle("WEBuilder Link Suggestion", "Show a clickable suggestion to open WynnBuilder build links in WEBuilder",
+                    () -> config.wynnBuilderChatSuggestion, v -> config.wynnBuilderChatSuggestion = v))
             .add(toggle("Bomb Rethrow Suggestion", "Show a clickable suggestion to rethrow a bomb when it expires",
                     () -> config.bombRethrowSuggestion, v -> config.bombRethrowSuggestion = v))
             .add(toggle("Right-click chat to copy", "Right-click a chat message (while chat is open) to copy it to the clipboard",
