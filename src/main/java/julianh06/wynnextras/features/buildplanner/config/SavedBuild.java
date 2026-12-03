@@ -15,7 +15,7 @@ public record SavedBuild(
         Map<String, String> powders,
         List<SavedOffhand> offhands,
         int[] assignedSkills,
-        Map<String, String> tomes,
+        Map<String, SavedTome> tomes,
         Map<String, SavedAspect> aspects,
         Map<String, String> boosts,
         Map<String, Set<String>> abilityTrees,
@@ -47,10 +47,24 @@ public record SavedBuild(
         return Arrays.copyOf(assignedSkills, assignedSkills.length);
     }
 
-    public record SavedAspect(String name, int tier) {
+    public record SavedTome(Integer wynnBuilderId, String name) {
+        public SavedTome {
+            name = name == null ? "" : name.trim();
+        }
+
+        public SavedTome(String name) {
+            this(null, name);
+        }
+    }
+
+    public record SavedAspect(Integer wynnBuilderId, String name, int tier) {
         public SavedAspect {
             name = name == null ? "" : name.trim();
             tier = Math.max(1, tier);
+        }
+
+        public SavedAspect(String name, int tier) {
+            this(null, name, tier);
         }
     }
 

@@ -10,8 +10,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import julianh06.wynnextras.wynncraft.codec.WynnBuilderVersions;
 
 public final class TomeDatabase {
     private static final Pattern ROMAN_TIER =
@@ -26,21 +28,54 @@ public final class TomeDatabase {
     private static final Set<String> SKILL_IDS = Set.of("str", "dex", "int", "def", "agi");
     private static final TomeDatabase INSTANCE = new TomeDatabase();
 
-    private final List<WynnTome> tomes;
-    private final Map<String, WynnTome> byName;
-    private final Map<Integer, WynnTome> byId;
+    private final Map<VersionKey, Snapshot> snapshots = new ConcurrentHashMap<>();
 
-    private TomeDatabase() {
-        List<WynnTome> loaded = load();
-        tomes = List.copyOf(loaded);
+    private TomeDatabase() {}
+
+    private Snapshot snapshot(String version) {
+        return snapshots.computeIfAbsent(
+                new VersionKey(version, WynnBuilderDataFiles.revision(version)), key -> load(key.version));
+    }
+
+    private Snapshot load(String version) {
+        List<WynnTome> loaded = parse(version);
         Map<String, WynnTome> names = new LinkedHashMap<>();
         Map<Integer, WynnTome> ids = new LinkedHashMap<>();
         for (WynnTome tome : loaded) {
             names.put(tome.displayName().toLowerCase(Locale.ROOT), tome);
+            if (!tome.alias().isBlank()) names.putIfAbsent(tome.alias().toLowerCase(Locale.ROOT), tome);
             ids.put(tome.id(), tome);
         }
-        byName = Map.copyOf(names);
-        byId = Map.copyOf(ids);
+        Map<Integer, Integer> redirects = new LinkedHashMap<>();
+        JsonObject root = WynnBuilderDataFiles.read(version, WynnBuilderDataFiles.File.TOMES).getAsJsonObject();
+        for (JsonElement element : root.getAsJsonArray("tomes")) {
+            try {
+                JsonObject source = element.getAsJsonObject();
+                if (source.has("remapID") && source.has("id")) {
+                    redirects.put(source.get("id").getAsInt(), source.get("remapID").getAsInt());
+                }
+            } catch (RuntimeException exception) {
+                PlannerLog.LOGGER.debug("Skipping broken WynnBuilder tome redirect.", exception);
+            }
+        }
+        redirects.forEach((id, target) -> {
+            WynnTome tome = resolveRedirect(ids, redirects, target);
+            if (tome != null) ids.put(id, tome);
+        });
+        return new Snapshot(List.copyOf(loaded), Map.copyOf(names), Map.copyOf(ids));
+    }
+
+    private static WynnTome resolveRedirect(
+            Map<Integer, WynnTome> tomes, Map<Integer, Integer> redirects, int target
+    ) {
+        for (int guard = 0; guard < 32; guard++) {
+            WynnTome tome = tomes.get(target);
+            if (tome != null) return tome;
+            Integer next = redirects.get(target);
+            if (next == null || next == target) return null;
+            target = next;
+        }
+        return null;
     }
 
     public static TomeDatabase getInstance() {
@@ -48,17 +83,25 @@ public final class TomeDatabase {
     }
 
     public WynnTome get(String name) {
-        return name == null ? null : byName.get(name.toLowerCase(Locale.ROOT));
+        return get(WynnBuilderVersions.latest(), name);
+    }
+
+    public WynnTome get(String version, String name) {
+        return name == null ? null : snapshot(version).byName.get(name.toLowerCase(Locale.ROOT));
     }
 
     public WynnTome get(int id) {
-        return byId.get(id);
+        return get(WynnBuilderVersions.latest(), id);
+    }
+
+    public WynnTome get(String version, int id) {
+        return snapshot(version).byId.get(id);
     }
 
     public List<WynnTome> search(String type, String query) {
         String normalizedType = type == null ? "" : type;
         String normalizedQuery = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
-        return tomes.stream()
+        return snapshot(WynnBuilderVersions.latest()).tomes.stream()
                 .filter(tome -> tome.type().equals(normalizedType))
                 .filter(tome -> normalizedQuery.isEmpty()
                         || tome.displayName().toLowerCase(Locale.ROOT).contains(normalizedQuery)
@@ -101,9 +144,9 @@ public final class TomeDatabase {
         };
     }
 
-    private static List<WynnTome> load() {
+    private static List<WynnTome> parse(String version) {
         try {
-            JsonObject root = WynnBuilderDataFiles.read(
+            JsonObject root = WynnBuilderDataFiles.read(version,
                     WynnBuilderDataFiles.File.TOMES).getAsJsonObject();
             List<WynnTome> result = new ArrayList<>();
             for (JsonElement element : root.getAsJsonArray("tomes")) {
@@ -153,4 +196,7 @@ public final class TomeDatabase {
         return object.has(key) && object.get(key).isJsonPrimitive()
                 ? object.get(key).getAsString() : "";
     }
+
+    private record Snapshot(List<WynnTome> tomes, Map<String, WynnTome> byName, Map<Integer, WynnTome> byId) {}
+    private record VersionKey(String version, long revision) {}
 }

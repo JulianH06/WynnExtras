@@ -8,6 +8,7 @@ import julianh06.wynnextras.wynncraft.codec.WynnBuilderBitCursor;
 import julianh06.wynnextras.wynncraft.codec.WynnBuilderCraft;
 import julianh06.wynnextras.wynncraft.codec.WynnBuilderCraftCodec;
 import julianh06.wynnextras.wynncraft.codec.WynnBuilderEncoding;
+import julianh06.wynnextras.wynncraft.codec.WynnBuilderVersions;
 import julianh06.wynnextras.wynncraft.item.WynncraftPowders;
 import java.net.URI;
 import java.util.ArrayList;
@@ -32,6 +33,8 @@ public final class CraftedItemCodec {
     private static final Map<String, WynnItem> CACHE = new LinkedHashMap<>();
     private static Map<Integer, JsonObject> ingredients;
     private static Map<Integer, JsonObject> recipes;
+    private static String loadedVersion;
+    private static long loadedRevision = -1;
 
     private CraftedItemCodec() {
     }
@@ -626,7 +629,9 @@ public final class CraftedItemCodec {
     }
 
     private static void load() {
-        if (ingredients != null) {
+        String version = WynnBuilderVersions.latest();
+        long revision = WynnBuilderDataFiles.revision(version);
+        if (ingredients != null && version.equals(loadedVersion) && revision == loadedRevision) {
             return;
         }
         Map<Integer, JsonObject> loadedIngredients = read(WynnBuilderDataFiles.File.INGREDIENTS);
@@ -637,6 +642,9 @@ public final class CraftedItemCodec {
         }
         ingredients = Map.copyOf(loadedIngredients);
         recipes = Map.copyOf(loadedRecipes);
+        loadedVersion = version;
+        loadedRevision = revision;
+        CACHE.clear();
     }
 
     private static JsonObject powderIngredient(int pid) {

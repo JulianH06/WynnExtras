@@ -313,17 +313,6 @@ final class SavedBuildsScreen extends PlannerScreen {
             if (!CraftedItemCodec.isReference(reference) && !ItemDatabase.getInstance().isReady()) {
                 return "The item database is still loading.";
             }
-            if (ItemDatabase.getInstance().getItem(reference) == null) return "Missing item: " + reference;
-        }
-        for (var entry : build.tomes().entrySet()) {
-            var tome = TomeDatabase.getInstance().get(entry.getValue());
-            if (tome == null || !TomeScreen.accepts(entry.getKey(), tome)) return "Missing tome: " + entry.getValue();
-        }
-        for (var entry : build.aspects().entrySet()) {
-            if (!TomeScreen.validAspectSlot(entry.getKey())
-                    || AspectDatabase.getInstance().get(classFor(build.characterClass()), entry.getValue().name()) == null) {
-                return "Missing aspect: " + entry.getValue().name();
-            }
         }
         return "";
     }
@@ -640,10 +629,13 @@ final class SavedBuildsScreen extends PlannerScreen {
                 return lines;
             }
             lines.add(Text.empty());
-            build.tomes().forEach((slot, name) -> {
-                WynnTome tome = TomeDatabase.getInstance().get(name);
+            build.tomes().forEach((slot, saved) -> {
+                WynnTome tome = saved.wynnBuilderId() == null
+                        ? null : TomeDatabase.getInstance().get(saved.wynnBuilderId());
+                if (tome == null) tome = TomeDatabase.getInstance().get(saved.name());
                 int color = tome == null ? UiTheme.TEXT : ToolItemCards.color(tome.tier());
-                lines.add(Text.literal(name).styled(style -> style.withColor(color)));
+                lines.add(Text.literal(tome == null ? saved.name() : tome.displayName())
+                        .styled(style -> style.withColor(color)));
             });
             return lines;
         }

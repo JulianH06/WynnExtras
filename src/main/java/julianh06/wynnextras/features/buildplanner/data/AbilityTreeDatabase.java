@@ -9,7 +9,7 @@ import com.google.gson.JsonParser;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import julianh06.wynnextras.features.buildplanner.PlannerLog;
-import julianh06.wynnextras.features.buildplanner.BuildPlannerRuntime;
+import julianh06.wynnextras.features.buildplanner.WEBuilderRuntime;
 import julianh06.wynnextras.features.profileviewer.data.AbilityMapData;
 import julianh06.wynnextras.features.profileviewer.data.AbilityMapDataDeserializer;
 import julianh06.wynnextras.features.profileviewer.data.AbilityTreeCache;
@@ -495,7 +495,7 @@ public final class AbilityTreeDatabase {
     }
 
     private Path cachePath(CharacterClass abilityClass, String kind) {
-        return BuildPlannerRuntime.configDirectory()
+        return WEBuilderRuntime.configDirectory()
                 .resolve("ability_" + abilityClass.apiName() + "_" + kind + ".json");
     }
 

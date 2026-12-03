@@ -9,8 +9,8 @@ import com.google.gson.JsonParser;
 import julianh06.wynnextras.wynncraft.codec.WynnBuilderBitCursor;
 import julianh06.wynnextras.wynncraft.codec.WynnBuilderBitVector;
 import julianh06.wynnextras.wynncraft.codec.WynnBuilderEncoding;
+import julianh06.wynnextras.wynncraft.codec.WynnBuilderVersions;
 import java.util.ArrayList;
-import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -25,7 +25,7 @@ import java.util.Set;
  * The root is implicit. Class and data version are not stored in the hash.
  */
 public final class WynnBuilderTreeCodec {
-    private static final Map<CharacterClass, Graph> GRAPHS = new EnumMap<>(CharacterClass.class);
+    private static final Map<GraphKey, Graph> GRAPHS = new HashMap<>();
 
     private WynnBuilderTreeCodec() {
     }
@@ -40,7 +40,7 @@ public final class WynnBuilderTreeCodec {
     }
 
     public static EncodeResult encodeBestEffort(AbilityTreeDefinition definition, Set<String> selected) {
-        Graph graph = graph(definition.abilityClass());
+        Graph graph = graph(WynnBuilderVersions.latest(), definition.abilityClass());
         Map<Integer, String> ids = matchNodes(graph, definition);
         if (selected.isEmpty()) {
             throw new IllegalArgumentException("Select the root ability before copying to WynnBuilder");
@@ -92,11 +92,21 @@ public final class WynnBuilderTreeCodec {
             String hash,
             int bitLength
     ) {
+        return decodeBuildPayloadBestEffort(
+                definition, hash, bitLength, WynnBuilderVersions.latest());
+    }
+
+    public static DecodeResult decodeBuildPayloadBestEffort(
+            AbilityTreeDefinition definition,
+            String hash,
+            int bitLength,
+            String version
+    ) {
         if (hash == null || bitLength < 0 || bitLength > hash.length() * 6
                 || (bitLength + 5) / 6 != hash.length()) {
             throw new IllegalArgumentException("Invalid ability tree payload length");
         }
-        Decoded decoded = decodeBits(definition, hash, true);
+        Decoded decoded = decodeBits(definition, hash, true, version);
         if (decoded.consumedBits() > bitLength || bitLength - decoded.consumedBits() > 5) {
             throw new IllegalArgumentException("Ability tree payload uses a different class/tree version");
         }
@@ -117,7 +127,16 @@ public final class WynnBuilderTreeCodec {
             String hash,
             boolean skipUnmatched
     ) {
-        Graph graph = graph(definition.abilityClass());
+        return decodeBits(definition, hash, skipUnmatched, WynnBuilderVersions.latest());
+    }
+
+    private static Decoded decodeBits(
+            AbilityTreeDefinition definition,
+            String hash,
+            boolean skipUnmatched,
+            String version
+    ) {
+        Graph graph = graph(version, definition.abilityClass());
         if (hash == null || hash.isEmpty() || hash.length() > (graph.nodes().size() + 5) / 6) {
             throw new IllegalArgumentException("Paste a WynnBuilder tree code, not a full build link");
         }
@@ -220,16 +239,17 @@ public final class WynnBuilderTreeCodec {
                 .toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
     }
 
-    private static synchronized Graph graph(CharacterClass abilityClass) {
-        Graph cached = GRAPHS.get(abilityClass);
+    private static synchronized Graph graph(String version, CharacterClass abilityClass) {
+        GraphKey key = new GraphKey(version, WynnBuilderDataFiles.revision(version), abilityClass);
+        Graph cached = GRAPHS.get(key);
         if (cached != null) {
             return cached;
         }
         try {
-            JsonObject trees = WynnBuilderDataFiles.read(
+            JsonObject trees = WynnBuilderDataFiles.read(version,
                     WynnBuilderDataFiles.File.ABILITY_TREE).getAsJsonObject();
             Graph loaded = parseGraph(trees.getAsJsonArray(abilityClass.displayName()));
-            GRAPHS.put(abilityClass, loaded);
+            GRAPHS.put(key, loaded);
             return loaded;
         } catch (RuntimeException exception) {
             throw new IllegalStateException("Could not read current WynnBuilder ability trees", exception);
@@ -278,6 +298,9 @@ public final class WynnBuilderTreeCodec {
     }
 
     private record Graph(int root, Map<Integer, BuilderNode> nodes, Map<Integer, List<Integer>> children) {
+    }
+
+    private record GraphKey(String version, long revision, CharacterClass abilityClass) {
     }
 
     public record EncodeResult(String hash, Set<String> encoded, List<String> skippedAbilities) {

@@ -1,5 +1,6 @@
 package julianh06.wynnextras.features.buildplanner.data;
 
+import julianh06.wynnextras.config.WynnExtrasConfig;
 import julianh06.wynnextras.features.buildplanner.PlannerLog;
 import julianh06.wynnextras.features.crafting.data.WynnDataService;
 import java.util.ArrayList;
@@ -11,15 +12,18 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.time.Duration;
 
 /** Builder-specific search index over the shared Wynncraft item data. */
 public final class ItemDatabase {
     private static final ItemDatabase INSTANCE = new ItemDatabase();
     private static final String MASTERWORK_PREFIX = "Masterwork ";
+    private static final long REFRESH_INTERVAL_MILLIS = Duration.ofMinutes(60).toMillis();
     private final Map<String, WynnItem> itemsByName = new ConcurrentHashMap<>();
     private final AtomicBoolean loading = new AtomicBoolean();
     private volatile String lastError = "";
     private volatile long revision;
+    private volatile long lastRefreshMillis;
 
     private ItemDatabase() {}
 
@@ -27,20 +31,47 @@ public final class ItemDatabase {
     public synchronized List<WynnItem> allItems() { return List.copyOf(itemsByName.values()); }
     public long revision() { return revision; }
 
+    public void activateCurrentSnapshot() {
+        load(WynnDataService.getInstance().snapshot());
+    }
+
     public void fetchAll() {
         if (!loading.compareAndSet(false, true)) return;
         WynnDataService service = WynnDataService.getInstance();
         try {
-            load(service.snapshot());
+            load(service.initializeCached());
+            if (WynnExtrasConfig.INSTANCE.doNotFetchWEBuilderData) {
+                lastError = itemsByName.isEmpty() ? "Cached Wynncraft items are unavailable." : "";
+                return;
+            }
             List<WynnDataService.ItemData> refreshed = service.initializeItems().join();
             load(refreshed);
             lastError = "";
+            lastRefreshMillis = System.currentTimeMillis();
         } catch (CompletionException | IllegalStateException exception) {
+            load(service.snapshot());
             lastError = itemsByName.isEmpty() ? service.getStatusMessage() : "Using cached Wynncraft items.";
             PlannerLog.LOGGER.warn("Could not initialize shared Wynncraft item data for the planner.", exception);
         } finally {
             loading.set(false);
-            PlannerLog.LOGGER.info("Planner item index ready. Items: {}, Error: '{}'", itemsByName.size(), lastError);
+            PlannerLog.LOGGER.info("WEBuilder item index ready. Items: {}, Error: '{}'", itemsByName.size(), lastError);
+        }
+    }
+
+    public void refreshIfStale() {
+        if (System.currentTimeMillis() - lastRefreshMillis < REFRESH_INTERVAL_MILLIS
+                || !loading.compareAndSet(false, true)) return;
+        WynnDataService service = WynnDataService.getInstance();
+        try {
+            if (WynnExtrasConfig.INSTANCE.doNotFetchWEBuilderData) return;
+            service.refresh().join();
+            lastError = "";
+            lastRefreshMillis = System.currentTimeMillis();
+        } catch (CompletionException | IllegalStateException exception) {
+            lastError = itemsByName.isEmpty() ? service.getStatusMessage() : "Using cached Wynncraft items.";
+            PlannerLog.LOGGER.warn("Could not refresh Wynncraft item data for WEBuilder.", exception);
+        } finally {
+            loading.set(false);
         }
     }
 
@@ -140,12 +171,12 @@ public final class ItemDatabase {
         return new WynnItem(displayName, empty(source.type()), empty(source.subType()), empty(source.tier()),
                 empty(source.attackSpeed()), identifications, baseStats, icon.id(), icon.model(),
                 icon.customModelData(), "", List.of(), source.majorIds(), source.lore(),
-                empty(source.restriction()), source.emblem());
+                empty(source.restriction()), source.emblem(), source.internalName());
     }
 
     private synchronized void replaceItems(List<WynnItem> items) {
         Map<String, WynnItem> replacement = new LinkedHashMap<>();
-        for (WynnItem item : items) replacement.put(normalizeName(item.displayName()), item);
+        for (WynnItem item : items) replacement.put(normalizeName(item.internalName()), item);
         if (replacement.equals(itemsByName)) return;
         itemsByName.clear();
         itemsByName.putAll(replacement);

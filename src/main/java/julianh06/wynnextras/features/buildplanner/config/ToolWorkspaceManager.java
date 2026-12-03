@@ -1,9 +1,11 @@
 package julianh06.wynnextras.features.buildplanner.config;
 
 import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.google.gson.JsonParseException;
-import julianh06.wynnextras.features.buildplanner.BuildPlannerRuntime;
+import julianh06.wynnextras.features.buildplanner.WEBuilderRuntime;
 import julianh06.wynnextras.features.buildplanner.PlannerLog;
 import julianh06.wynnextras.features.buildplanner.data.AtlasState;
 import julianh06.wynnextras.features.buildplanner.data.CraftedItemCodec;
@@ -20,7 +22,8 @@ import java.util.UUID;
 
 /** Saves by stable tab ID: a removed screen must not overwrite the newly active tool's state. */
 public final class ToolWorkspaceManager {
-    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+    private static final int SCHEMA_VERSION = 4;
+    private static final Gson GSON = SavedBuildJson.create();
     private final Path file;
     private final List<Tab> tabs = new ArrayList<>();
     private final Map<String, CraftTarget> craftTargets = new java.util.LinkedHashMap<>();
@@ -35,8 +38,16 @@ public final class ToolWorkspaceManager {
         this.file = file;
         try {
             if (Files.exists(file)) {
-                WorkspaceData data = GSON.fromJson(Files.readString(file, StandardCharsets.UTF_8), WorkspaceData.class);
-                if (data == null || data.version() != 3 || data.tabs() == null
+                JsonElement parsed = JsonParser.parseString(Files.readString(file, StandardCharsets.UTF_8));
+                if (!parsed.isJsonObject()) throw new JsonParseException("Tool workspace root is not an object");
+                JsonObject root = parsed.getAsJsonObject();
+                if (!root.has("schemaVersion") && root.has("version")
+                        && root.get("version").getAsInt() == 3) {
+                    root.remove("version");
+                    root.addProperty("schemaVersion", SCHEMA_VERSION);
+                }
+                WorkspaceData data = GSON.fromJson(root, WorkspaceData.class);
+                if (data == null || data.schemaVersion() != SCHEMA_VERSION || data.tabs() == null
                         || data.activeType() == null || data.activeByType() == null
                         || data.craftTargets() == null) {
                     throw new JsonParseException("Invalid tool workspace");
@@ -81,7 +92,7 @@ public final class ToolWorkspaceManager {
             }
         } catch (IOException | JsonParseException | IllegalArgumentException exception) {
             unreadable = true;
-            error = "Cannot load tool tabs. Original files preserved; changes stay in memory.";
+            error = "Some data required to open your saved tabs could not be loaded. Your saved tabs were not changed";
             PlannerLog.LOGGER.error("Could not load tool workspace {}.", file, exception);
             tabs.clear();
             craftTargets.clear();
@@ -252,7 +263,7 @@ public final class ToolWorkspaceManager {
         }
     }
 
-    private String json() { return GSON.toJson(new WorkspaceData(3,
+    private String json() { return GSON.toJson(new WorkspaceData(SCHEMA_VERSION,
             tabs.stream().map(tab -> new TabData(tab.id(), tab.type(), tab.name(), tab.build(), tab.craftCode(), tab.atlas())).toList(),
             activeId, activeType, Map.copyOf(activeByType), Map.copyOf(craftTargets))); }
 
@@ -304,7 +315,7 @@ public final class ToolWorkspaceManager {
     }
     private record TabData(String id, Type type, String name, SavedBuild build, String craftCode, AtlasState atlas) {}
     private record WorkspaceData(
-            int version,
+            int schemaVersion,
             List<TabData> tabs,
             String activeId,
             Type activeType,
@@ -313,6 +324,6 @@ public final class ToolWorkspaceManager {
     ) {}
     private static final class Holder {
         private static final ToolWorkspaceManager INSTANCE = new ToolWorkspaceManager(
-                BuildPlannerRuntime.configDirectory().resolve("tool-workspace.json"));
+                WEBuilderRuntime.configDirectory().resolve("tool-workspace.json"));
     }
 }

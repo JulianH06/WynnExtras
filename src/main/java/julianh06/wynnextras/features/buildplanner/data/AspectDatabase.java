@@ -13,26 +13,36 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
+import julianh06.wynnextras.features.buildplanner.PlannerLog;
+import julianh06.wynnextras.wynncraft.codec.WynnBuilderVersions;
 
 public final class AspectDatabase {
     private static final Pattern HTML_TAG = Pattern.compile("<[^>]+>");
     private static final AspectDatabase INSTANCE = new AspectDatabase();
 
-    private final Map<CharacterClass, List<WynnAspect>> byClass;
-    private final Map<CharacterClass, Map<String, WynnAspect>> byName;
+    private final Map<VersionKey, Snapshot> snapshots = new ConcurrentHashMap<>();
 
-    private AspectDatabase() {
-        Map<CharacterClass, List<WynnAspect>> loaded = load();
-        byClass = Map.copyOf(loaded);
+    private AspectDatabase() {}
+
+    private Snapshot snapshot(String version) {
+        return snapshots.computeIfAbsent(
+                new VersionKey(version, WynnBuilderDataFiles.revision(version)), key -> load(key.version));
+    }
+
+    private Snapshot load(String version) {
+        Map<CharacterClass, List<WynnAspect>> loaded = parse(version);
         Map<CharacterClass, Map<String, WynnAspect>> names = new EnumMap<>(CharacterClass.class);
         loaded.forEach((abilityClass, aspects) -> {
             Map<String, WynnAspect> classNames = new LinkedHashMap<>();
-            aspects.forEach(aspect ->
-                    classNames.put(aspect.displayName().toLowerCase(Locale.ROOT), aspect));
+            aspects.forEach(aspect -> {
+                classNames.put(aspect.displayName().toLowerCase(Locale.ROOT), aspect);
+                aspect.aliases().forEach(alias -> classNames.putIfAbsent(alias.toLowerCase(Locale.ROOT), aspect));
+            });
             names.put(abilityClass, Map.copyOf(classNames));
         });
-        byName = Map.copyOf(names);
+        return new Snapshot(Map.copyOf(loaded), Map.copyOf(names));
     }
 
     public static AspectDatabase getInstance() {
@@ -40,20 +50,28 @@ public final class AspectDatabase {
     }
 
     public WynnAspect get(CharacterClass abilityClass, String name) {
+        return get(WynnBuilderVersions.latest(), abilityClass, name);
+    }
+
+    public WynnAspect get(String version, CharacterClass abilityClass, String name) {
         if (name == null) {
             return null;
         }
-        return byName.getOrDefault(abilityClass, Map.of()).get(name.toLowerCase(Locale.ROOT));
+        return snapshot(version).byName.getOrDefault(abilityClass, Map.of()).get(name.toLowerCase(Locale.ROOT));
     }
 
     public WynnAspect get(CharacterClass abilityClass, int id) {
-        return byClass.getOrDefault(abilityClass, List.of()).stream()
+        return get(WynnBuilderVersions.latest(), abilityClass, id);
+    }
+
+    public WynnAspect get(String version, CharacterClass abilityClass, int id) {
+        return snapshot(version).byClass.getOrDefault(abilityClass, List.of()).stream()
                 .filter(aspect -> aspect.id() == id).findFirst().orElse(null);
     }
 
     public List<WynnAspect> search(CharacterClass abilityClass, String query) {
         String normalized = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
-        return byClass.getOrDefault(abilityClass, List.of()).stream()
+        return snapshot(WynnBuilderVersions.latest()).byClass.getOrDefault(abilityClass, List.of()).stream()
                 .filter(aspect -> normalized.isEmpty()
                         || aspect.displayName().toLowerCase(Locale.ROOT).contains(normalized)
                         || aspect.aliases().stream()
@@ -64,9 +82,9 @@ public final class AspectDatabase {
                 .toList();
     }
 
-    private static Map<CharacterClass, List<WynnAspect>> load() {
+    private static Map<CharacterClass, List<WynnAspect>> parse(String version) {
         try {
-            JsonObject root = WynnBuilderDataFiles.read(
+            JsonObject root = WynnBuilderDataFiles.read(version,
                     WynnBuilderDataFiles.File.ASPECTS).getAsJsonObject();
             Map<CharacterClass, List<WynnAspect>> result =
                     new EnumMap<>(CharacterClass.class);
@@ -75,8 +93,11 @@ public final class AspectDatabase {
                 List<WynnAspect> aspects = new ArrayList<>();
                 if (source != null) {
                     for (JsonElement element : source) {
-                        JsonObject aspect = element.getAsJsonObject();
-                        aspects.add(parseAspect(abilityClass, aspect));
+                        try {
+                            aspects.add(parseAspect(abilityClass, element.getAsJsonObject()));
+                        } catch (RuntimeException exception) {
+                            PlannerLog.LOGGER.debug("Skipping malformed WynnBuilder aspect entry.", exception);
+                        }
                     }
                 }
                 result.put(abilityClass, List.copyOf(aspects));
@@ -138,4 +159,10 @@ public final class AspectDatabase {
                 .replaceAll("\\s+", " ")
                 .trim();
     }
+
+    private record Snapshot(
+            Map<CharacterClass, List<WynnAspect>> byClass,
+            Map<CharacterClass, Map<String, WynnAspect>> byName
+    ) {}
+    private record VersionKey(String version, long revision) {}
 }

@@ -16,12 +16,15 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import julianh06.wynnextras.wynncraft.codec.WynnBuilderVersions;
 
 public final class DamageCalculator {
     private static final String[] ELEMENTS = {"n", "e", "t", "w", "f", "a"};
     private static final double[] ATTACK_SPEED = {0.51, 0.83, 1.5, 2.05, 2.5, 3.1, 4.3};
     private static final double[] SKILL_DAMAGE = {1.0, 1.0, 1.0, 0.867, 0.951};
-    private static final Map<String, JsonArray> TREES = loadTrees();
+    private static volatile Map<String, JsonArray> trees = Map.of();
+    private static volatile String treeVersion = "";
+    private static volatile long treeRevision = -1;
 
     private DamageCalculator() {
     }
@@ -54,7 +57,7 @@ public final class DamageCalculator {
             Map<String, Double> externalModifiers
     ) {
         CharacterClass abilityClass = CharacterClass.fromWeaponSubtype(weaponSubtype);
-        JsonArray source = TREES.get(abilityClass.displayName());
+        JsonArray source = trees().get(abilityClass.displayName());
         Map<Integer, Spell> spells = defaultSpells(weaponSubtype);
         Stats stats = new Stats(build);
         externalModifiers.forEach(stats::add);
@@ -803,6 +806,17 @@ public final class DamageCalculator {
             case WARRIOR, ASSASSIN -> 2;
             case ARCHER, SHAMAN, UNKNOWN -> 15;
         };
+    }
+
+    private static synchronized Map<String, JsonArray> trees() {
+        String version = WynnBuilderVersions.latest();
+        long revision = WynnBuilderDataFiles.revision(version);
+        if (!version.equals(treeVersion) || revision != treeRevision) {
+            trees = loadTrees();
+            treeVersion = version;
+            treeRevision = revision;
+        }
+        return trees;
     }
 
     private static Map<String, JsonArray> loadTrees() {

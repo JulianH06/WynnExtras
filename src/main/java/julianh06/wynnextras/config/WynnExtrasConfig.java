@@ -598,6 +598,7 @@ public class WynnExtrasConfig {
     public boolean doNotFetchWynnExtrasGambits = false;
     public boolean doNotFetchWynnExtrasProfileTitles = false;
     public boolean doNotFetchWynnExtrasResetTimes = false;
+    public boolean doNotFetchWEBuilderData = false;
     public boolean doNotPublishOwnBadge = false;
     public boolean doNotPublishOwnAspects = false;
 

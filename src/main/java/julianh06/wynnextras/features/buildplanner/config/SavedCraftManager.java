@@ -3,7 +3,7 @@ package julianh06.wynnextras.features.buildplanner.config;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonParser;
-import julianh06.wynnextras.features.buildplanner.BuildPlannerRuntime;
+import julianh06.wynnextras.features.buildplanner.WEBuilderRuntime;
 import julianh06.wynnextras.features.buildplanner.PlannerLog;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -87,6 +87,6 @@ public final class SavedCraftManager {
 
     private static final class Holder {
         private static final SavedCraftManager INSTANCE = new SavedCraftManager(
-                BuildPlannerRuntime.configDirectory().resolve("saved-crafts.json"));
+                WEBuilderRuntime.configDirectory().resolve("saved-crafts.json"));
     }
 }

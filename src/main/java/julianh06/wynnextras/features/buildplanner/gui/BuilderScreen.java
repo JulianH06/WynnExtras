@@ -26,6 +26,7 @@ import julianh06.wynnextras.features.buildplanner.data.WynnItem;
 import julianh06.wynnextras.features.buildplanner.data.WynnTome;
 import julianh06.wynnextras.features.buildplanner.data.WynnAspect;
 import julianh06.wynnextras.features.buildplanner.data.WynnBuilderLinkImporter;
+import julianh06.wynnextras.features.buildplanner.data.WynnBuilderDataFiles;
 import julianh06.wynnextras.features.buildplanner.data.WynnBuilderItemIndex;
 import julianh06.wynnextras.features.buildplanner.data.WynnBuilderSetBonuses;
 import julianh06.wynnextras.features.buildplanner.data.WynnBuilderTomeSlots;
@@ -45,6 +46,7 @@ import julianh06.wynnextras.utils.colors.CustomColor;
 import julianh06.wynnextras.wynncraft.codec.WynnBuilderBuild;
 import julianh06.wynnextras.wynncraft.codec.WynnBuilderBuildCodec;
 import julianh06.wynnextras.wynncraft.codec.WynnBuilderCraft;
+import julianh06.wynnextras.wynncraft.codec.WynnBuilderEncodingProfile;
 import julianh06.wynnextras.wynncraft.codec.WynnBuilderLegacyBuildCodec;
 import julianh06.wynnextras.wynncraft.codec.WynnBuilderVersions;
 import java.util.ArrayList;
@@ -267,6 +269,7 @@ public final class BuilderScreen extends PlannerScreen {
     private String tabName = "Build 1";
     private String restoreError = "";
     private String notice = "";
+    private final WorkspaceErrorWidget workspaceErrorWidget = new WorkspaceErrorWidget();
     private List<String> abilityTreeNotices = List.of();
     private Set<String> abilityTreeNoticeNodeIds = Set.of();
     private String abilityTreeSearch = "";
@@ -278,6 +281,11 @@ public final class BuilderScreen extends PlannerScreen {
     private final List<Offhand> offhands = new ArrayList<>();
     private final Map<String, WynnTome> selectedTomes = new LinkedHashMap<>();
     private final Map<String, AspectSelection> selectedAspects = new LinkedHashMap<>();
+    private final Map<String, String> unresolvedEquipment = new LinkedHashMap<>();
+    private final Map<String, SavedBuild.SavedTome> unresolvedTomes = new LinkedHashMap<>();
+    private final Map<String, SavedBuild.SavedAspect> unresolvedAspects = new LinkedHashMap<>();
+    private final List<RestoredOffhand> preservedOffhands = new ArrayList<>();
+    private CharacterClass unresolvedAspectClass;
     private final Map<WynnItem, ItemStack> iconCache = new IdentityHashMap<>();
     private final Map<WynnItem, BuildCalculator.Result> offhandStatsCache = new IdentityHashMap<>();
     private final int[] assignedSkills = new int[5];
@@ -807,9 +815,11 @@ public final class BuilderScreen extends PlannerScreen {
     }
 
     private void equipItem(BuildSlot slot, WynnItem item) {
+        unresolvedEquipment.remove(slot.name());
         if (slot == BuildSlot.WEAPON) {
             CharacterClass weaponClass = CharacterClass.fromWeaponSubtype(item.subType());
             if (selectedClass != weaponClass) {
+                clearClassSpecificUnresolvedSelections();
                 selectedAspects.clear();
                 offhands.clear();
             }
@@ -858,6 +868,8 @@ public final class BuilderScreen extends PlannerScreen {
             return;
         }
         if (index == offhands.size()) {
+            preservedOffhands.stream().filter(entry -> entry.resolvedReference == null).findFirst()
+                    .ifPresent(preservedOffhands::remove);
             offhands.add(new Offhand(item, ""));
         } else {
             Offhand current = offhands.get(index);
@@ -894,8 +906,10 @@ public final class BuilderScreen extends PlannerScreen {
             return;
         }
         if (pickerSlot == BuildSlot.WEAPON) {
+            clearClassSpecificUnresolvedSelections();
             selectedAspects.clear();
         }
+        unresolvedEquipment.remove(pickerSlot.name());
         equipped.remove(pickerSlot);
         powderCodes.remove(pickerSlot);
         recalculateSkillPointPlan();
@@ -1955,7 +1969,7 @@ public final class BuilderScreen extends PlannerScreen {
                         craft.ingredients().stream().mapToInt(Integer::intValue).toArray(), craft.recipeId(),
                         craft.material1(), craft.material2(), craft.speed())));
             } else {
-                Integer itemId = itemIndex.id(item.displayName());
+                Integer itemId = itemIndex.id(item.internalName());
                 if (itemId == null) throw new IllegalStateException("No WynnBuilder ID for " + item.displayName());
                 equipment.put(encodedSlot, new WynnBuilderBuild.Equipment.Normal(itemId));
             }
@@ -1992,7 +2006,8 @@ public final class BuilderScreen extends PlannerScreen {
                 new WynnBuilderBuild.BitPayload(tree, tree.length() * 6));
         String hash = equipment.get(WynnBuilderBuild.EquipmentSlot.WEAPON) instanceof WynnBuilderBuild.Equipment.None
                 ? WynnBuilderLegacyBuildCodec.encodeWithoutWeapon(build)
-                : WynnBuilderBuildCodec.encode(build);
+                : WynnBuilderBuildCodec.encode(build, WynnBuilderEncodingProfile.parse(
+                        WynnBuilderDataFiles.read(WynnBuilderDataFiles.File.ENCODING_CONSTANTS)));
         return new EncodedBuild(hash, List.copyOf(warnings), Set.copyOf(warningNodeIds));
     }
 
@@ -2021,29 +2036,35 @@ public final class BuilderScreen extends PlannerScreen {
         for (Map.Entry<BuildSlot, WynnItem> entry : equipped.entrySet()) {
             items.put(entry.getKey().name(), entry.getValue().reference());
         }
+        unresolvedEquipment.forEach(items::putIfAbsent);
         Map<String, String> powders = new LinkedHashMap<>();
         for (Map.Entry<BuildSlot, String> entry : powderCodes.entrySet()) {
             if (entry.getValue().matches(draft ? "(?i)([etwfa][1-7])*[etwfa]?" : "(?i)([etwfa][1-7])*")) {
                 powders.put(entry.getKey().name(), entry.getValue().toLowerCase(Locale.ROOT));
             }
         }
+        Map<String, SavedBuild.SavedTome> tomes = selectedTomes.entrySet().stream().collect(Collectors.toMap(
+                Map.Entry::getKey, entry -> new SavedBuild.SavedTome(
+                        entry.getValue().id(), entry.getValue().displayName()),
+                (first, ignored) -> first, LinkedHashMap::new));
+        unresolvedTomes.forEach(tomes::putIfAbsent);
+        Map<String, SavedBuild.SavedAspect> aspects = selectedAspects.entrySet().stream().collect(Collectors.toMap(
+                Map.Entry::getKey,
+                entry -> new SavedBuild.SavedAspect(
+                        entry.getValue().aspect().id(), entry.getValue().aspect().displayName(),
+                        entry.getValue().tier()),
+                (first, ignored) -> first, LinkedHashMap::new));
+        if (unresolvedAspectClass == abilityClass) unresolvedAspects.forEach(aspects::putIfAbsent);
         return new SavedBuild(
                 name,
                 abilityClass.apiName(),
                 level,
                 items,
                 powders,
-                offhands.stream().map(offhand -> new SavedBuild.SavedOffhand(
-                        offhand.item().reference(),
-                        offhand.powders().matches(draft ? "(?i)([etwfa][1-7])*[etwfa]?" : "(?i)([etwfa][1-7])*")
-                                ? offhand.powders() : "")).toList(),
+                snapshotOffhands(draft),
                 assignedSkills,
-                selectedTomes.entrySet().stream().collect(Collectors.toMap(
-                        Map.Entry::getKey, entry -> entry.getValue().displayName())),
-                selectedAspects.entrySet().stream().collect(Collectors.toMap(
-                        Map.Entry::getKey,
-                        entry -> new SavedBuild.SavedAspect(
-                                entry.getValue().aspect().displayName(), entry.getValue().tier()))),
+                tomes,
+                aspects,
                 savedBoosts(),
                 abilityTreeState.snapshot(),
                 draft ? 0 : System.currentTimeMillis());
@@ -2058,6 +2079,7 @@ public final class BuilderScreen extends PlannerScreen {
     }
 
     private void applyBuild(SavedBuild build) {
+        clearUnresolvedSelections();
         abilityTreeNotices = List.of();
         abilityTreeNoticeNodeIds = Set.of();
         equipped.clear();
@@ -2068,23 +2090,25 @@ public final class BuilderScreen extends PlannerScreen {
                 WynnItem item = ItemDatabase.getInstance().getItem(entry.getValue());
                 if (item != null) {
                     equipped.put(slot, item);
+                } else {
+                    unresolvedEquipment.put(entry.getKey(), entry.getValue());
                 }
             } catch (IllegalArgumentException ignored) {
-                // Ignore slots removed by a future build-planner version.
+                unresolvedEquipment.put(entry.getKey(), entry.getValue());
             }
         }
         for (Map.Entry<String, String> entry : build.powders().entrySet()) {
             try {
                 powderCodes.put(BuildSlot.valueOf(entry.getKey()), entry.getValue());
-            } catch (IllegalArgumentException ignored) {
-                // Ignore slots removed by a future build-planner version.
-            }
+            } catch (IllegalArgumentException ignored) {}
         }
         selectedTomes.clear();
-        for (Map.Entry<String, String> entry : build.tomes().entrySet()) {
-            WynnTome tome = TomeDatabase.getInstance().get(entry.getValue());
+        for (Map.Entry<String, SavedBuild.SavedTome> entry : build.tomes().entrySet()) {
+            WynnTome tome = resolveTome(entry.getValue());
             if (tome != null && TomeScreen.accepts(entry.getKey(), tome)) {
                 selectedTomes.put(entry.getKey(), tome);
+            } else {
+                unresolvedTomes.put(entry.getKey(), entry.getValue());
             }
         }
         selectedAspects.clear();
@@ -2095,6 +2119,8 @@ public final class BuilderScreen extends PlannerScreen {
                 : CharacterClass.fromWeaponSubtype(loadedWeapon.subType());
         selectedClass = loadedClass;
         offhands.clear();
+        List<RestoredOffhand> restoredOffhands = new ArrayList<>();
+        boolean hasUnresolvedOffhands = false;
         for (SavedBuild.SavedOffhand savedOffhand : build.offhands()) {
             WynnItem item = ItemDatabase.getInstance().getItem(savedOffhand.item());
             if (item != null && "weapon".equals(item.type())
@@ -2104,16 +2130,24 @@ public final class BuilderScreen extends PlannerScreen {
                 String powders = validPowderText(savedOffhand.powders(), powderSlots)
                         ? savedOffhand.powders() : "";
                 offhands.add(new Offhand(item, powders));
+                restoredOffhands.add(new RestoredOffhand(savedOffhand, item.reference()));
+            } else {
+                restoredOffhands.add(new RestoredOffhand(savedOffhand, null));
+                hasUnresolvedOffhands = true;
             }
         }
+        if (hasUnresolvedOffhands) preservedOffhands.addAll(restoredOffhands);
         AbilityTreeDatabase.getInstance().loadAsync(loadedClass);
         for (Map.Entry<String, SavedBuild.SavedAspect> entry : build.aspects().entrySet()) {
-            WynnAspect aspect = AspectDatabase.getInstance().get(
-                    loadedClass, entry.getValue().name());
+            WynnAspect aspect = resolveAspect(loadedClass, entry.getValue());
             if (aspect != null && TomeScreen.validAspectSlot(entry.getKey())) {
-                selectAspect(entry.getKey(), new AspectSelection(aspect, entry.getValue().tier()));
+                String error = selectAspect(entry.getKey(), new AspectSelection(aspect, entry.getValue().tier()));
+                if (!error.isEmpty()) unresolvedAspects.put(entry.getKey(), entry.getValue());
+            } else {
+                unresolvedAspects.put(entry.getKey(), entry.getValue());
             }
         }
+        if (!unresolvedAspects.isEmpty()) unresolvedAspectClass = loadedClass;
         level = build.level();
         skillPointPlan = BuildCalculator.optimizeSkillPoints(
                 level, equippedItems(), new ArrayList<>(selectedTomes.values()));
@@ -2145,13 +2179,6 @@ public final class BuilderScreen extends PlannerScreen {
                     : "Item data unavailable. Your tab is preserved; reopen after the database loads.";
             return;
         }
-        for (Map.Entry<String, String> entry : build.equipment().entrySet()) {
-            if (Arrays.stream(BuildSlot.values()).noneMatch(slot -> slot.name().equals(entry.getKey()))
-                    || ItemDatabase.getInstance().getItem(entry.getValue()) == null) {
-                restoreError = "Cannot restore item: " + entry.getValue() + ". Your tab is preserved.";
-                return;
-            }
-        }
         for (String slot : build.powders().keySet()) {
             if (Arrays.stream(BuildSlot.values()).noneMatch(value -> value.name().equals(slot) && value.powderable)) {
                 restoreError = "Cannot restore powder slot: " + slot + ". Your tab is preserved.";
@@ -2164,25 +2191,72 @@ public final class BuilderScreen extends PlannerScreen {
                 return;
             }
         }
-        for (Map.Entry<String, String> entry : build.tomes().entrySet()) {
-            WynnTome tome = TomeDatabase.getInstance().get(entry.getValue());
-            if (tome == null || !TomeScreen.accepts(entry.getKey(), tome)) {
-                restoreError = "Cannot restore tome: " + entry.getValue() + ". Your tab is preserved.";
-                return;
-            }
-        }
         for (Map.Entry<String, SavedBuild.SavedAspect> entry : build.aspects().entrySet()) {
-            WynnAspect aspect = AspectDatabase.getInstance().get(
-                    classForName(build.characterClass()), entry.getValue().name());
-            if (!TomeScreen.validAspectSlot(entry.getKey())
-                    || aspect == null || entry.getValue().tier() > aspect.tiers().size()) {
-                restoreError = "Cannot restore aspect: " + entry.getValue().name() + ". Your tab is preserved.";
+            if (!TomeScreen.validAspectSlot(entry.getKey())) {
+                restoreError = "Cannot restore aspect slot: " + entry.getKey() + ". Your tab is preserved.";
                 return;
             }
         }
         applyBuild(build);
         pendingBuild = null;
         restoreError = "";
+    }
+
+    private static WynnTome resolveTome(SavedBuild.SavedTome saved) {
+        WynnTome tome = saved.wynnBuilderId() == null
+                ? null : TomeDatabase.getInstance().get(saved.wynnBuilderId());
+        return tome == null ? TomeDatabase.getInstance().get(saved.name()) : tome;
+    }
+
+    private static WynnAspect resolveAspect(CharacterClass abilityClass, SavedBuild.SavedAspect saved) {
+        WynnAspect aspect = saved.wynnBuilderId() == null
+                ? null : AspectDatabase.getInstance().get(abilityClass, saved.wynnBuilderId());
+        return aspect == null ? AspectDatabase.getInstance().get(abilityClass, saved.name()) : aspect;
+    }
+
+    private List<SavedBuild.SavedOffhand> snapshotOffhands(boolean draft) {
+        List<SavedBuild.SavedOffhand> current = offhands.stream()
+                .map(offhand -> savedOffhand(offhand, draft)).collect(Collectors.toCollection(ArrayList::new));
+        if (preservedOffhands.isEmpty()) return List.copyOf(current);
+        List<SavedBuild.SavedOffhand> result = new ArrayList<>();
+        for (RestoredOffhand restored : preservedOffhands) {
+            if (restored.resolvedReference == null) {
+                result.add(restored.saved);
+                continue;
+            }
+            int currentIndex = -1;
+            for (int i = 0; i < current.size(); i++) {
+                if (current.get(i).item().equals(restored.resolvedReference)) {
+                    currentIndex = i;
+                    break;
+                }
+            }
+            if (currentIndex >= 0) result.add(current.remove(currentIndex));
+        }
+        result.addAll(current);
+        return List.copyOf(result.subList(0, Math.min(3, result.size())));
+    }
+
+    private static SavedBuild.SavedOffhand savedOffhand(Offhand offhand, boolean draft) {
+        return new SavedBuild.SavedOffhand(
+                offhand.item().reference(),
+                offhand.powders().matches(draft ? "(?i)([etwfa][1-7])*[etwfa]?" : "(?i)([etwfa][1-7])*")
+                        ? offhand.powders() : "");
+    }
+
+    private void clearUnresolvedSelections() {
+        unresolvedEquipment.clear();
+        unresolvedTomes.clear();
+        unresolvedAspects.clear();
+        preservedOffhands.clear();
+        unresolvedAspectClass = null;
+    }
+
+    private void clearClassSpecificUnresolvedSelections() {
+        unresolvedEquipment.remove(BuildSlot.WEAPON.name());
+        unresolvedAspects.clear();
+        preservedOffhands.clear();
+        unresolvedAspectClass = null;
     }
 
     void saveWorkspace() {
@@ -2320,6 +2394,7 @@ public final class BuilderScreen extends PlannerScreen {
     }
 
     private void resetBuild() {
+        clearUnresolvedSelections();
         equipped.clear();
         powderCodes.clear();
         offhands.clear();
@@ -2667,7 +2742,7 @@ public final class BuilderScreen extends PlannerScreen {
             ui.drawCenteredTextWithShadow(textRenderer,
                     fitText(restoreError, this.width - 40), this.width / 2, this.height / 2, 0xFFFFAA55);
             renderVanillaChildren(context, mouseX, mouseY, delta);
-            renderWorkspaceError(context);
+            renderWorkspaceError(context, mouseX, mouseY, delta);
             return;
         }
         Layout layout = layout();
@@ -2689,7 +2764,7 @@ public final class BuilderScreen extends PlannerScreen {
         if (detailItem != null) {
             renderItemDetails(context, delta);
         }
-        renderWorkspaceError(context);
+        renderWorkspaceError(context, mouseX, mouseY, delta);
         renderNotice(layout);
     }
 
@@ -2881,11 +2956,27 @@ public final class BuilderScreen extends PlannerScreen {
                 .append(Text.literal("/" + required).formatted(Formatting.GRAY));
     }
 
-    private void renderWorkspaceError(DrawContext context) {
-        if (!workspace.error().isEmpty()) {
-            ui.fill(0, this.height - 12, this.width, this.height, 0xEE201010);
-            ui.drawCenteredTextWithShadow(textRenderer, fitText(workspace.error(), this.width - 12),
-                    this.width / 2, this.height - 10, 0xFFFF5555);
+    private void renderWorkspaceError(DrawContext context, int mouseX, int mouseY, float delta) {
+        String error = workspace.error();
+        if (error.isEmpty()) return;
+        workspaceErrorWidget.setMessage(fitText(error, this.width - 16));
+        workspaceErrorWidget.draw(context, mouseX, mouseY, delta, ui);
+    }
+
+    private final class WorkspaceErrorWidget extends Widget {
+        private String message = "";
+
+        private void setMessage(String message) {
+            this.message = message;
+            int labelWidth = textRenderer.getWidth(message) + 8;
+            setBounds((BuilderScreen.this.width - labelWidth) / 2,
+                    BuilderScreen.this.height - 15, labelWidth, 13);
+        }
+
+        @Override
+        protected void drawContent(DrawContext context, int mouseX, int mouseY, float delta) {
+            ui.fill(x, y, x + width, y + height, 0xEE000000);
+            ui.drawCenteredTextWithShadow(textRenderer, message, x + width / 2, y + 2, 0xFFFF5555);
         }
     }
 
@@ -4729,6 +4820,7 @@ public final class BuilderScreen extends PlannerScreen {
 
     private void selectClass(CharacterClass abilityClass) {
         if (selectedClass != abilityClass) {
+            clearClassSpecificUnresolvedSelections();
             selectedClass = abilityClass;
             selectedAspects.clear();
             offhands.clear();
@@ -4912,6 +5004,7 @@ public final class BuilderScreen extends PlannerScreen {
     }
 
     void selectTome(String slot, WynnTome tome) {
+        unresolvedTomes.remove(slot);
         if (tome == null) {
             selectedTomes.remove(slot);
         } else {
@@ -4925,6 +5018,7 @@ public final class BuilderScreen extends PlannerScreen {
     }
 
     String selectAspect(String slot, AspectSelection selection) {
+        unresolvedAspects.remove(slot);
         if (selection == null) {
             selectedAspects.remove(slot);
             damageCacheKey = Integer.MIN_VALUE;
@@ -5344,6 +5438,8 @@ public final class BuilderScreen extends PlannerScreen {
     private record SlotPosition(int x, int y, int width) {}
 
     private record TomeSlot(String key, String label, String type) {}
+
+    private record RestoredOffhand(SavedBuild.SavedOffhand saved, String resolvedReference) {}
 
     private record Offhand(WynnItem item, String powders) {}
 }

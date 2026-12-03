@@ -696,7 +696,7 @@ final class AtlasScreen extends PlannerScreen {
                     : results.size() + " results";
             drawScaledText(fitted(resultStatus, layout.width(), LABEL_TEXT_SCALE), layout.left(),
                     BODY_TOP + layout.resultsY() - offset,
-                    error.isEmpty() && workspace.error().isEmpty() ? UiTheme.TEXT : 0xFFFFAA55,
+                    !workspace.error().isEmpty() ? 0xFFFF5555 : !error.isEmpty() ? 0xFFFFAA55 : UiTheme.TEXT,
                     LABEL_TEXT_SCALE);
             for (Card card : cards) {
                 int y = BODY_TOP + card.y() - offset;

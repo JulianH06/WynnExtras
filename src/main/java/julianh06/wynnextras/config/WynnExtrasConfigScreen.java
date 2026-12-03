@@ -222,6 +222,8 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
                         () -> config.doNotFetchWynnExtrasProfileTitles, v -> config.doNotFetchWynnExtrasProfileTitles = v))
                 .add(toggle("Do Not Fetch Reset Times", "Stop fetching loot pool, lootrun, and gambit reset times from the WynnExtras server",
                         () -> config.doNotFetchWynnExtrasResetTimes, v -> config.doNotFetchWynnExtrasResetTimes = v))
+                .add(toggle("Do Not Fetch WEBuilder Data", "Use cached WEBuilder compatibility data without checking for updates",
+                        () -> config.doNotFetchWEBuilderData, v -> config.doNotFetchWEBuilderData = v))
                 .add(text("Fetch settings", "Changes apply to future requests. Some data may require a game restart to be fetched again."))
             .endSub();
 
@@ -1005,6 +1007,8 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
                     () -> config.doNotFetchWynnExtrasProfileTitles, v -> config.doNotFetchWynnExtrasProfileTitles = v))
             .add(toggle("Do Not Fetch Reset Times", "Stop fetching loot pool, lootrun, and gambit reset times from the WynnExtras server",
                     () -> config.doNotFetchWynnExtrasResetTimes, v -> config.doNotFetchWynnExtrasResetTimes = v))
+            .add(toggle("Do Not Fetch WEBuilder Data", "Use cached WEBuilder compatibility data without checking for updates",
+                    () -> config.doNotFetchWEBuilderData, v -> config.doNotFetchWEBuilderData = v))
             .add(text("Fetch settings", "Changes apply to future requests. Some data may require a game restart to be fetched again."))
         .endSub()
         .sub("Shopping List")

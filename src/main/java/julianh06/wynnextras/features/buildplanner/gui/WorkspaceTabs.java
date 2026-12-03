@@ -55,6 +55,12 @@ public final class WorkspaceTabs {
         screen.showImportWarnings(imported.warnings());
     }
 
+    public static void showDataUpdateNotice() {
+        if (MinecraftClient.getInstance().currentScreen instanceof PlannerScreen planner) {
+            planner.showDataUpdateNotice();
+        }
+    }
+
     static String builderId() {
         var workspace = ToolWorkspaceManager.getInstance();
         var builder = workspace.activeTab(ToolWorkspaceManager.Type.BUILDER);

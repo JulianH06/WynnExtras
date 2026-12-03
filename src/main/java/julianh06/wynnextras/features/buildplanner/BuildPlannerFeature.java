@@ -9,6 +9,7 @@ import julianh06.wynnextras.event.ChatEvent;
 import julianh06.wynnextras.features.buildplanner.config.ToolWorkspaceManager;
 import julianh06.wynnextras.features.buildplanner.data.ItemDatabase;
 import julianh06.wynnextras.features.buildplanner.data.WynnBuilderLinkImporter;
+import julianh06.wynnextras.features.buildplanner.data.WEBuilderCompatibilityService;
 import julianh06.wynnextras.wynncraft.state.CharacterClass;
 import julianh06.wynnextras.features.buildplanner.data.AbilityTreeDatabase;
 import julianh06.wynnextras.features.buildplanner.data.WynnBuilderItemIndex;
@@ -21,6 +22,8 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -46,6 +49,11 @@ public final class BuildPlannerFeature {
     private static volatile CompletableFuture<Void> databaseLoad = CompletableFuture.completedFuture(null);
     private static final ExecutorService DATABASE_EXECUTOR = Executors.newFixedThreadPool(2, task -> {
         Thread thread = new Thread(task, "WynnExtras-PlannerItems");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private static final ScheduledExecutorService REFRESH_EXECUTOR = Executors.newSingleThreadScheduledExecutor(task -> {
+        Thread thread = new Thread(task, "WynnExtras-WEBuilderRefresh");
         thread.setDaemon(true);
         return thread;
     });
@@ -76,8 +84,13 @@ public final class BuildPlannerFeature {
     private static final Command ATLAS_COMMAND = command("atlas", ToolWorkspaceManager.Type.ATLAS);
 
     public BuildPlannerFeature() {
-        ClientLifecycleEvents.CLIENT_STARTED.register(client -> initialItemLoad =
-                CompletableFuture.runAsync(ItemDatabase.getInstance()::fetchAll, DATABASE_EXECUTOR));
+        ClientLifecycleEvents.CLIENT_STARTED.register(client -> {
+            WEBuilderCompatibilityService.activateCached();
+            initialItemLoad = CompletableFuture.runAsync(ItemDatabase.getInstance()::fetchAll, DATABASE_EXECUTOR);
+            loadPlannerData(false);
+            REFRESH_EXECUTOR.scheduleWithFixedDelay(
+                    () -> loadPlannerData(false), 60, 60, TimeUnit.MINUTES);
+        });
     }
 
     @SubscribeEvent
@@ -157,22 +170,17 @@ public final class BuildPlannerFeature {
     }
 
     public static void open(Screen parent) {
-        loadPlannerData();
+        loadPlannerData(true);
         MinecraftClient.getInstance().setScreen(WorkspaceTabs.open(parent));
     }
 
     private static void open(Screen parent, ToolWorkspaceManager.Type type) {
-        loadPlannerData();
+        loadPlannerData(true);
         MinecraftClient.getInstance().setScreen(WorkspaceTabs.open(parent, type));
     }
 
     private static void openWynnBuilderLink(String link) {
-        if (!ItemDatabase.getInstance().isReady() || !WynnBuilderItemIndex.getInstance().isReady()) {
-            MinecraftUtils.sendMessageToClient(WynnExtras.addWynnExtrasPrefix(
-                    "§eWEBuilder data is not initialized yet."));
-            return;
-        }
-        CompletableFuture.supplyAsync(() -> WynnBuilderLinkImporter.importLink(link), DATABASE_EXECUTOR)
+        loadPlannerData(true).thenApplyAsync(ignored -> WynnBuilderLinkImporter.importLink(link), DATABASE_EXECUTOR)
                 .whenComplete((imported, error) -> MinecraftClient.getInstance().send(() -> {
                     if (error != null) {
                         Throwable cause = error.getCause() == null ? error : error.getCause();
@@ -184,8 +192,13 @@ public final class BuildPlannerFeature {
                 }));
     }
 
-    private static synchronized CompletableFuture<Void> loadPlannerData() {
+    private static synchronized CompletableFuture<Void> loadPlannerData(boolean activateCachedUpdates) {
         ItemDatabase database = ItemDatabase.getInstance();
+        if (activateCachedUpdates) {
+            WEBuilderCompatibilityService.activateCached();
+            WynnBuilderDataFiles.activateCachedUpdates();
+            database.activateCurrentSnapshot();
+        }
         WynnBuilderItemIndex index = WynnBuilderItemIndex.getInstance();
         for (CharacterClass abilityClass : CharacterClass.playableValues()) {
             AbilityTreeDatabase.getInstance().loadAsync(abilityClass);
@@ -193,19 +206,25 @@ public final class BuildPlannerFeature {
         if (!FETCH_PENDING.compareAndSet(false, true)) {
             return databaseLoad;
         }
-        CompletableFuture<Void> items = database.isReady() ? CompletableFuture.completedFuture(null)
-                : database.isLoading() ? initialItemLoad
+        CompletableFuture<Void> items = !initialItemLoad.isDone()
+                ? initialItemLoad
+                : database.isReady()
+                ? CompletableFuture.runAsync(database::refreshIfStale, DATABASE_EXECUTOR)
                 : CompletableFuture.runAsync(database::fetchAll, DATABASE_EXECUTOR);
-        CompletableFuture<Void> builderData = CompletableFuture.runAsync(() -> {
-            WynnBuilderDataFiles.refreshAll();
+        CompletableFuture<Boolean> builderData = CompletableFuture.supplyAsync(() -> {
+            boolean updated = WynnBuilderDataFiles.refreshAll();
             if (!index.isReady()) index.fetchAll();
+            return updated;
         }, DATABASE_EXECUTOR);
+        builderData.thenAccept(updated -> {
+            if (updated) MinecraftClient.getInstance().send(WorkspaceTabs::showDataUpdateNotice);
+        });
         databaseLoad = CompletableFuture.allOf(items, builderData).whenComplete((ignored, error) -> {
             FETCH_PENDING.set(false);
             if (error != null) {
-                PlannerLog.LOGGER.error("Failed to initialize planner item data.", error);
+                PlannerLog.LOGGER.error("Failed to initialize WEBuilder data.", error);
             } else if (!database.isReady()) {
-                PlannerLog.LOGGER.error("Planner item database unavailable: {}", database.getLastError());
+                PlannerLog.LOGGER.error("WEBuilder item database unavailable: {}", database.getLastError());
             }
         });
         return databaseLoad;

@@ -3,7 +3,7 @@ package julianh06.wynnextras.features.buildplanner.config;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.reflect.TypeToken;
-import julianh06.wynnextras.features.buildplanner.BuildPlannerRuntime;
+import julianh06.wynnextras.features.buildplanner.WEBuilderRuntime;
 import julianh06.wynnextras.features.buildplanner.PlannerLog;
 import julianh06.wynnextras.wynncraft.state.CharacterClass;
 import java.io.IOException;
@@ -105,7 +105,7 @@ public final class SavedAbilityTreeManager {
     private static final class Holder {
         private static final SavedAbilityTreeManager INSTANCE =
                 new SavedAbilityTreeManager(
-                        BuildPlannerRuntime.configDirectory()
+                        WEBuilderRuntime.configDirectory()
                                 .resolve("saved-ability-trees.json"));
     }
 }

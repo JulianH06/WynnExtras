@@ -19,6 +19,9 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -167,6 +170,8 @@ public final class WynnDataService {
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
     private static final int CACHE_SCHEMA_VERSION = 1;
     private static final Gson CACHE_GSON = new GsonBuilder().create();
+    private static final String BUNDLED_FALLBACK =
+            "/assets/wynnextras/webuilder/fallback/wynncraft-data/crafting_data.json";
     // WynnBuilder synthesizes these IDs in js/load_ing.js; no JSON mapping exists.
     private static final int FIRST_POWDER_INGREDIENT_ID = 4001;
     private static final WynnDataService INSTANCE = new WynnDataService();
@@ -191,17 +196,7 @@ public final class WynnDataService {
     public synchronized CompletableFuture<WynnDataSnapshot> initialize() {
         if (initialization != null) return initialization;
         state = State.LOADING;
-
-        CachedPayloads cachedPayloads = readCache(cachePath());
-        if (cachedPayloads != null) {
-            try {
-                setLoadedData(buildSnapshot(cachedPayloads.recipes(), cachedPayloads.items(),
-                        cachedPayloads.ingredientMap(), cachedPayloads.wynnBuilderRecipes()));
-                WynnExtras.LOGGER.info("Loaded Wynn data from local cache");
-            } catch (RuntimeException ex) {
-                WynnExtras.LOGGER.warn("Ignoring invalid Wynn data cache: " + rootMessage(ex));
-            }
-        }
+        initializeCached();
 
         CompletableFuture<String> recipes = fetch("Wynncraft recipes", RECIPES_URI);
         CompletableFuture<ParsedItems> items = fetch("Wynncraft items", ITEMS_URI).thenApply(WynnDataService::parseItemPayload);
@@ -241,9 +236,36 @@ public final class WynnDataService {
         return initialization;
     }
 
+    public synchronized WynnDataSnapshot initializeCached() {
+        if (data != null) {
+            state = State.READY;
+            return data;
+        }
+
+        CachedPayloads cachedPayloads = readCache(cachePath());
+        if (cachedPayloads == null) cachedPayloads = readBundledCache();
+        if (cachedPayloads != null) {
+            try {
+                setLoadedData(buildSnapshot(cachedPayloads.recipes(), cachedPayloads.items(),
+                        cachedPayloads.ingredientMap(), cachedPayloads.wynnBuilderRecipes()));
+                WynnExtras.LOGGER.info("Loaded Wynn data from local cache");
+            } catch (RuntimeException ex) {
+                WynnExtras.LOGGER.warn("Ignoring invalid Wynn data cache: " + rootMessage(ex));
+            }
+        }
+        return data;
+    }
+
     public synchronized CompletableFuture<List<ItemData>> initializeItems() {
         if (itemInitialization == null) initialize();
         return itemInitialization;
+    }
+
+    public synchronized CompletableFuture<WynnDataSnapshot> refresh() {
+        if (initialization != null && !initialization.isDone()) return initialization;
+        initialization = null;
+        itemInitialization = null;
+        return initialize();
     }
 
     private void setLoadedData(WynnDataSnapshot loaded) {
@@ -274,6 +296,26 @@ public final class WynnDataService {
             }
             return cached;
         } catch (IOException | RuntimeException ex) {
+            return null;
+        }
+    }
+
+    private static CachedPayloads readBundledCache() {
+        try (InputStream input = WynnDataService.class.getResourceAsStream(BUNDLED_FALLBACK)) {
+            if (input == null) return null;
+            CachedPayloads cached = CACHE_GSON.fromJson(
+                    new InputStreamReader(input, StandardCharsets.UTF_8), CachedPayloads.class);
+            if (cached == null
+                    || cached.schemaVersion() != CACHE_SCHEMA_VERSION
+                    || isBlank(cached.recipes())
+                    || isBlank(cached.items())
+                    || isBlank(cached.ingredientMap())
+                    || isBlank(cached.wynnBuilderRecipes())) {
+                return null;
+            }
+            return cached;
+        } catch (IOException | RuntimeException exception) {
+            WynnExtras.LOGGER.warn("Could not read bundled Wynn data fallback: " + rootMessage(exception));
             return null;
         }
     }

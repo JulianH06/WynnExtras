@@ -5,6 +5,7 @@ import julianh06.wynnextras.wynncraft.state.CharacterClass;
 import julianh06.wynnextras.features.buildplanner.config.SavedBuild;
 import julianh06.wynnextras.wynncraft.codec.WynnBuilderBuild;
 import julianh06.wynnextras.wynncraft.codec.WynnBuilderBuildCodec;
+import julianh06.wynnextras.wynncraft.codec.WynnBuilderEncodingProfile;
 import julianh06.wynnextras.wynncraft.codec.WynnBuilderVersions;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -13,7 +14,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Converts the shared link model into the build planner's current persistence model. */
 public final class WynnBuilderLinkImporter {
     private static final char[] POWDERS = {'e', 't', 'w', 'f', 'a'};
 
@@ -21,16 +21,19 @@ public final class WynnBuilderLinkImporter {
 
     public static Result importLink(String input) {
         WynnBuilderItemIndex index = WynnBuilderItemIndex.getInstance();
-        if (!index.isReady()) {
-            throw new IllegalStateException(index.isLoading()
-                    ? "WynnBuilder item IDs are still loading"
-                    : index.error().isBlank() ? "WynnBuilder item IDs are unavailable" : index.error());
+        int versionIndex = WynnBuilderBuildCodec.dataVersionIndex(input);
+        String version = WynnBuilderVersions.byIndex(versionIndex);
+        if (version == null) {
+            WynnBuilderDataFiles.refreshCompatibilityAndActivate(versionIndex);
+            version = WynnBuilderVersions.byIndex(versionIndex);
         }
-        WynnBuilderBuild decoded = WynnBuilderBuildCodec.decode(input, CraftedItemCodec::isWeaponRecipe);
-        String version = WynnBuilderVersions.byIndex(decoded.dataVersionIndex());
         if (version == null) {
             throw new IllegalArgumentException("This link uses a newer WynnBuilder data version");
         }
+        WynnBuilderEncodingProfile profile = WynnBuilderEncodingProfile.parse(WynnBuilderDataFiles.read(
+                version, WynnBuilderDataFiles.File.ENCODING_CONSTANTS));
+        WynnBuilderBuild decoded = WynnBuilderBuildCodec.decode(
+                input, CraftedItemCodec::isWeaponRecipe, profile);
 
         List<String> warnings = new ArrayList<>();
         Map<String, String> equipment = new LinkedHashMap<>();
@@ -40,11 +43,13 @@ public final class WynnBuilderLinkImporter {
             switch (entry.getValue()) {
                 case WynnBuilderBuild.Equipment.None ignored -> { }
                 case WynnBuilderBuild.Equipment.Normal normal -> {
-                    String name = index.name(normal.itemId());
-                    if (name == null || ItemDatabase.getInstance().getItem(name) == null) {
+                    String reference = index.name(WynnBuilderVersions.latest(), normal.itemId());
+                    if (reference == null) reference = index.name(version, normal.itemId());
+                    WynnItem item = ItemDatabase.getInstance().getItem(reference);
+                    if (item == null) {
                         warnings.add("Skipped unknown item ID " + normal.itemId() + " in " + readable(slot));
                     } else {
-                        equipment.put(slot, name);
+                        equipment.put(slot, item.reference());
                     }
                 }
                 case WynnBuilderBuild.Equipment.Crafted crafted -> {
@@ -81,15 +86,16 @@ public final class WynnBuilderLinkImporter {
             warnings.add("Could not determine the class; class-specific data may be skipped");
         }
 
-        Map<String, String> tomes = new LinkedHashMap<>();
+        Map<String, SavedBuild.SavedTome> tomes = new LinkedHashMap<>();
         List<WynnTome> selectedTomes = new ArrayList<>();
         for (int i = 0; i < Math.min(WynnBuilderTomeSlots.size(), decoded.tomeIds().size()); i++) {
             Integer id = decoded.tomeIds().get(i);
             if (id == null) continue;
-            WynnTome tome = TomeDatabase.getInstance().get(id);
+            WynnTome tome = TomeDatabase.getInstance().get(WynnBuilderVersions.latest(), id);
+            if (tome == null) tome = TomeDatabase.getInstance().get(version, id);
             if (tome == null) warnings.add("Skipped unknown tome ID " + id);
             else {
-                tomes.put(WynnBuilderTomeSlots.slot(i), tome.displayName());
+                tomes.put(WynnBuilderTomeSlots.slot(i), new SavedBuild.SavedTome(tome.id(), tome.displayName()));
                 selectedTomes.add(tome);
             }
         }
@@ -98,10 +104,12 @@ public final class WynnBuilderLinkImporter {
         for (int i = 0; i < decoded.aspects().size(); i++) {
             WynnBuilderBuild.Aspect encoded = decoded.aspects().get(i);
             if (encoded == null) continue;
-            WynnAspect aspect = AspectDatabase.getInstance().get(abilityClass, encoded.id());
+            WynnAspect aspect = AspectDatabase.getInstance().get(
+                    WynnBuilderVersions.latest(), abilityClass, encoded.id());
+            if (aspect == null) aspect = AspectDatabase.getInstance().get(version, abilityClass, encoded.id());
             if (aspect == null) warnings.add("Skipped unknown " + abilityClass.displayName() + " aspect ID " + encoded.id());
             else aspects.put("aspect" + (i + 1), new SavedBuild.SavedAspect(
-                    aspect.displayName(), Math.clamp(encoded.tier(), 1, aspect.tiers().size())));
+                    aspect.id(), aspect.displayName(), Math.clamp(encoded.tier(), 1, aspect.tiers().size())));
         }
 
         Map<String, Set<String>> trees = new LinkedHashMap<>();
@@ -112,7 +120,7 @@ public final class WynnBuilderLinkImporter {
             } else {
                 try {
                     WynnBuilderTreeCodec.DecodeResult tree = WynnBuilderTreeCodec.decodeBuildPayloadBestEffort(
-                            definition, decoded.abilityTree().base64(), decoded.abilityTree().bitLength());
+                            definition, decoded.abilityTree().base64(), decoded.abilityTree().bitLength(), version);
                     trees.put(abilityClass.apiName(), new LinkedHashSet<>(tree.selected()));
                     if (!tree.skippedAbilities().isEmpty()) {
                         warnings.add("Skipped incompatible abilities: "

@@ -20,7 +20,8 @@ public record WynnItem(
     Map<String, String> majorIds,
     String lore,
     String restriction,
-    String emblem
+    String emblem,
+    String internalName
 ) {
     public WynnItem {
         identifications = Map.copyOf(new LinkedHashMap<>(identifications));
@@ -31,6 +32,18 @@ public record WynnItem(
         lore = lore == null ? "" : lore;
         restriction = restriction == null ? "" : restriction;
         emblem = emblem == null ? "" : emblem;
+        internalName = internalName == null || internalName.isBlank() ? displayName : internalName;
+    }
+
+    public WynnItem(
+            String displayName, String type, String subType, String tier, String attackSpeed,
+            Map<String, Identification> identifications, Map<String, Integer> baseStats,
+            String iconId, String iconModel, int customModelData, String craftedCode, List<Integer> ingredientPowders,
+            Map<String, String> majorIds, String lore, String restriction, String emblem
+    ) {
+        this(displayName, type, subType, tier, attackSpeed, identifications, baseStats,
+                iconId, iconModel, customModelData, craftedCode, ingredientPowders, majorIds, lore, restriction,
+                emblem, displayName);
     }
 
     public WynnItem(
@@ -92,6 +105,6 @@ public record WynnItem(
     }
 
     public String reference() {
-        return isCrafted() ? craftedCode : displayName;
+        return isCrafted() ? craftedCode : internalName;
     }
 }
