@@ -21,8 +21,11 @@ public final class WorkspaceTabs {
     private static final int TAB_WIDTH = 118;
     private static final int CONTROL_HEIGHT = 22;
     private static final int CONTROL_GAP = 4;
-    private static final int TAB_HEIGHT = CONTROL_HEIGHT;
-    private static final int TAB_STRIP_HEIGHT = TAB_HEIGHT + 4;
+    private static final int TAB_HEIGHT = 28;
+    private static final int TAB_SCROLLBAR_GAP = 5;
+    private static final int TAB_SCROLLBAR_HEIGHT = 5;
+    private static final int TAB_STRIP_HEIGHT = TAB_HEIGHT + TAB_SCROLLBAR_GAP + TAB_SCROLLBAR_HEIGHT;
+    private static final int CONTENT_GAP = 4;
     private static final float CONTROL_TEXT_SCALE = 1.25F;
     private static final float TAB_TEXT_SCALE = 1.2F;
     private static final Map<ToolWorkspaceManager.Type, SmoothScroll> SCROLL =
@@ -201,6 +204,10 @@ public final class WorkspaceTabs {
         return field;
     }
 
+    static int contentTop(int y) {
+        return y + CONTROL_HEIGHT + CONTROL_GAP + TAB_STRIP_HEIGHT + CONTENT_GAP;
+    }
+
     private static final class TabStrip extends ThemedButton {
         private final Screen parent;
         private final String activeId;
@@ -208,6 +215,8 @@ public final class WorkspaceTabs {
         private final SmoothScroll scroll;
         private final int maxScroll;
         private int keyboardIndex;
+        private boolean scrollbarDragging;
+        private double scrollbarDragOffset;
 
         private TabStrip(Screen parent, String activeId, int x, int y, int width,
                 List<ToolWorkspaceManager.Tab> tabs, SmoothScroll scroll, int maxScroll, int active) {
@@ -249,7 +258,7 @@ public final class WorkspaceTabs {
                             0, -4, UiTheme.TEXT);
                     ui.popMatrix();
                     ui.drawCenteredTextWithShadow(MinecraftClient.getInstance().textRenderer, "x",
-                            tabX + TAB_WIDTH - 10, getY() + 7, active ? 0xFFFFFFFF : UiTheme.MUTED);
+                            tabX + TAB_WIDTH - 10, getY() + 10, active ? 0xFFFFFFFF : UiTheme.MUTED);
                 }
             } finally {
                 ui.disableScissor();
@@ -258,8 +267,17 @@ public final class WorkspaceTabs {
                 int thumbWidth = Math.max(18, getWidth() * getWidth()
                         / (tabs.size() * (TAB_WIDTH + TAB_GAP) - TAB_GAP));
                 int thumbX = getX() + Math.round(offset / maxScroll * (getWidth() - thumbWidth));
-                ui.fill(getX(), getY() + 24, getX() + getWidth(), getY() + 26, UiTheme.BORDER);
-                ui.fill(thumbX, getY() + 23, thumbX + thumbWidth, getY() + 26, UiTheme.TEXT);
+                int scrollbarY = getY() + TAB_HEIGHT + TAB_SCROLLBAR_GAP;
+                boolean scrollbarHovered = mouseX >= getX() && mouseX < getX() + getWidth()
+                        && mouseY >= scrollbarY - 1
+                        && mouseY < scrollbarY + TAB_SCROLLBAR_HEIGHT;
+                ui.fill(getX(), scrollbarY - 1, getX() + getWidth(),
+                        scrollbarY + TAB_SCROLLBAR_HEIGHT, UiTheme.SURFACE);
+                ui.fill(getX(), scrollbarY, getX() + getWidth(),
+                        scrollbarY + TAB_SCROLLBAR_HEIGHT - 1, UiTheme.BORDER);
+                ui.fill(thumbX, scrollbarY, thumbX + thumbWidth,
+                        scrollbarY + TAB_SCROLLBAR_HEIGHT - 1,
+                        scrollbarDragging || scrollbarHovered ? UiTheme.TEXT : 0xFFAAAAAA);
             }
         }
 
@@ -275,14 +293,22 @@ public final class WorkspaceTabs {
             if (!isVisible() || !isEnabled() || button != GLFW.GLFW_MOUSE_BUTTON_LEFT
                     || !contains((int) mouseX, (int) mouseY)) return false;
             setFocused(true);
-            if (mouseY >= getY() + TAB_HEIGHT) {
+            int scrollbarY = getY() + TAB_HEIGHT + TAB_SCROLLBAR_GAP;
+            if (mouseY >= scrollbarY - 1) {
                 if (maxScroll > 0) {
                     playClickSound();
-                    moveScrollbar(mouseX);
+                    int thumbWidth = scrollbarThumbWidth();
+                    int thumbX = scrollbarThumbX(thumbWidth);
+                    scrollbarDragging = true;
+                    scrollbarDragOffset = mouseX >= thumbX && mouseX < thumbX + thumbWidth
+                            ? mouseX - thumbX
+                            : thumbWidth / 2.0;
+                    moveScrollbar(mouseX - scrollbarDragOffset);
                     return true;
                 }
                 return false;
             }
+            if (mouseY >= getY() + TAB_HEIGHT) return false;
             int index = (int) ((mouseX - getX() + scroll.position()) / (TAB_WIDTH + TAB_GAP));
             if (index >= 0 && index < tabs.size()) {
                 int tabX = getX() + Math.round(index * (TAB_WIDTH + TAB_GAP) - scroll.position());
@@ -304,14 +330,31 @@ public final class WorkspaceTabs {
         @Override
         public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
             if (!isVisible() || !isEnabled() || button != GLFW.GLFW_MOUSE_BUTTON_LEFT
-                    || maxScroll <= 0 || mouseY < getY() + TAB_HEIGHT) return false;
-            moveScrollbar(mouseX);
+                    || maxScroll <= 0 || !scrollbarDragging) return false;
+            moveScrollbar(mouseX - scrollbarDragOffset);
             return true;
         }
 
-        private void moveScrollbar(double mouseX) {
-            float ratio = (float) ((mouseX - getX()) / getWidth());
+        @Override
+        public boolean mouseReleased(double mouseX, double mouseY, int button) {
+            if (button != GLFW.GLFW_MOUSE_BUTTON_LEFT || !scrollbarDragging) return false;
+            scrollbarDragging = false;
+            return true;
+        }
+
+        private void moveScrollbar(double thumbX) {
+            int travel = getWidth() - scrollbarThumbWidth();
+            float ratio = (float) ((thumbX - getX()) / Math.max(1, travel));
             scroll.jump(Math.clamp(ratio * maxScroll, 0, maxScroll));
+        }
+
+        private int scrollbarThumbWidth() {
+            return Math.max(18, getWidth() * getWidth()
+                    / (tabs.size() * (TAB_WIDTH + TAB_GAP) - TAB_GAP));
+        }
+
+        private int scrollbarThumbX(int thumbWidth) {
+            return getX() + Math.round(scroll.position() / maxScroll * (getWidth() - thumbWidth));
         }
 
     }

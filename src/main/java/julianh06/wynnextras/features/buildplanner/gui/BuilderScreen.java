@@ -112,15 +112,18 @@ public final class BuilderScreen extends PlannerScreen {
             "wynnextras", "textures/gui/buildplanner/archetypes.png");
     private static final int MARGIN = 8;
     private static final int GAP = 8;
-    private static final int CONTENT_TOP = 56;
-    private static final int PANEL_TOP_INSET = 6;
+    private static final int CONTENT_TOP = WorkspaceTabs.contentTop(2);
+    private static final int PANEL_CONTROL_INSET = 6;
+    private static final int PANEL_CONTROL_GAP = 4;
     private static final int HEADER_CONTROL_HEIGHT = 24;
     private static final int VIEW_SWITCH_HEIGHT = 24;
-    private static final int VIEW_SWITCH_OFFSET = VIEW_SWITCH_HEIGHT + 4;
+    private static final int VIEW_SWITCH_OFFSET = VIEW_SWITCH_HEIGHT + PANEL_CONTROL_GAP;
     private static final int SECONDARY_BUTTON_HEIGHT = 24;
     private static final int ABILITY_SEARCH_HEIGHT = 24;
     private static final int ABILITY_TREE_CONTENT_OFFSET =
-            SECONDARY_BUTTON_HEIGHT + 4 + ABILITY_SEARCH_HEIGHT + 5;
+            SECONDARY_BUTTON_HEIGHT + PANEL_CONTROL_GAP + ABILITY_SEARCH_HEIGHT + PANEL_CONTROL_INSET;
+    private static final int STATS_CONTENT_OFFSET = PANEL_CONTROL_INSET + VIEW_SWITCH_OFFSET
+            + SECONDARY_BUTTON_HEIGHT + PANEL_CONTROL_INSET;
     private static final int ITEM_ROW_HEIGHT = 48;
     private static final int ITEM_INFO_WIDTH = 100;
     private static final float EQUIPMENT_CONTROL_TEXT_SCALE = 1.15F;
@@ -375,6 +378,11 @@ public final class BuilderScreen extends PlannerScreen {
     }
 
     @Override
+    protected int getMinLogicalWidth() {
+        return (int) Math.round(1400 * scaleFactor);
+    }
+
+    @Override
     protected int getMinLogicalHeight() {
         return (int) Math.round(800 * scaleFactor);
     }
@@ -589,9 +597,13 @@ public final class BuilderScreen extends PlannerScreen {
         }
 
         AbilityTreeLayout treeLayout = abilityTreeLayout(layout);
-        int viewSwitchX = abilityTreeVisible ? treeLayout.treeLeft() + 4 : layout.middleX + 4;
-        int viewSwitchWidth = abilityTreeVisible ? treeLayout.treeWidth() - 8 : layout.middleWidth - 8;
-        int viewSwitchY = layout.equipmentTop + PANEL_TOP_INSET;
+        int viewSwitchX = abilityTreeVisible
+                ? treeLayout.treeLeft() + PANEL_CONTROL_INSET
+                : layout.middleX + PANEL_CONTROL_INSET;
+        int viewSwitchWidth = abilityTreeVisible
+                ? treeLayout.treeWidth() - PANEL_CONTROL_INSET * 2
+                : layout.middleWidth - PANEL_CONTROL_INSET * 2;
+        int viewSwitchY = layout.equipmentTop + PANEL_CONTROL_INSET;
         addDynamic(new ThemedButton(
                 viewSwitchX, viewSwitchY, viewSwitchWidth, VIEW_SWITCH_HEIGHT,
                 Text.literal(abilityTreeVisible
@@ -604,27 +616,29 @@ public final class BuilderScreen extends PlannerScreen {
             List<WynnBuilderSetBonuses.ActiveSet> activeSets =
                     WynnBuilderSetBonuses.activeSets(calculateStats().activeItems());
             if (activeSets.isEmpty() && statsView == StatsView.SETS) statsView = StatsView.SUMMARY;
-            int summaryButtonGap = 4;
+            int summaryButtonGap = PANEL_CONTROL_GAP;
             int summaryButtonCount = activeSets.isEmpty() ? 2 : 3;
-            int summaryButtonWidth = (layout.middleWidth - 8
+            int summaryButtonWidth = (layout.middleWidth - PANEL_CONTROL_INSET * 2
                     - summaryButtonGap * (summaryButtonCount - 1)) / summaryButtonCount;
             addDynamic(new ThemedButton(
-                    layout.middleX + 4, layout.equipmentTop + PANEL_TOP_INSET + VIEW_SWITCH_OFFSET,
+                    layout.middleX + PANEL_CONTROL_INSET,
+                    layout.equipmentTop + PANEL_CONTROL_INSET + VIEW_SWITCH_OFFSET,
                     summaryButtonWidth, SECONDARY_BUTTON_HEIGHT,
                     Text.literal("Summary"), () -> selectStatsView(StatsView.SUMMARY))
                     .setSelected(statsView == StatsView.SUMMARY).setSelectedBorderHighlight()
                     .setTextScale(SECONDARY_BUTTON_TEXT_SCALE));
             addDynamic(new ThemedButton(
-                    layout.middleX + 4 + summaryButtonWidth + summaryButtonGap,
-                    layout.equipmentTop + PANEL_TOP_INSET + VIEW_SWITCH_OFFSET,
+                    layout.middleX + PANEL_CONTROL_INSET + summaryButtonWidth + summaryButtonGap,
+                    layout.equipmentTop + PANEL_CONTROL_INSET + VIEW_SWITCH_OFFSET,
                     summaryButtonWidth, SECONDARY_BUTTON_HEIGHT,
                     Text.literal("Detailed"), () -> selectStatsView(StatsView.DETAILED))
                     .setSelected(statsView == StatsView.DETAILED).setSelectedBorderHighlight()
                     .setTextScale(SECONDARY_BUTTON_TEXT_SCALE));
             if (!activeSets.isEmpty()) {
                 addDynamic(new ThemedButton(
-                        layout.middleX + 4 + (summaryButtonWidth + summaryButtonGap) * 2,
-                        layout.equipmentTop + PANEL_TOP_INSET + VIEW_SWITCH_OFFSET,
+                        layout.middleX + PANEL_CONTROL_INSET
+                                + (summaryButtonWidth + summaryButtonGap) * 2,
+                        layout.equipmentTop + PANEL_CONTROL_INSET + VIEW_SWITCH_OFFSET,
                         summaryButtonWidth, SECONDARY_BUTTON_HEIGHT,
                         Text.literal("Sets"), () -> selectStatsView(StatsView.SETS))
                         .setSelected(statsView == StatsView.SETS).setSelectedBorderHighlight()
@@ -1591,10 +1605,10 @@ public final class BuilderScreen extends PlannerScreen {
         addRootWidget(abilityTreeWidget);
 
         AbilityTreeLayout treeLayout = abilityTreeLayout(layout);
-        int toolbarX = treeLayout.treeLeft() + 4;
-        int toolbarY = layout.equipmentTop + PANEL_TOP_INSET + VIEW_SWITCH_OFFSET;
-        int toolbarWidth = treeLayout.treeWidth() - 8;
-        int gap = 4;
+        int toolbarX = treeLayout.treeLeft() + PANEL_CONTROL_INSET;
+        int toolbarY = layout.equipmentTop + PANEL_CONTROL_INSET + VIEW_SWITCH_OFFSET;
+        int toolbarWidth = treeLayout.treeWidth() - PANEL_CONTROL_INSET * 2;
+        int gap = PANEL_CONTROL_GAP;
         int buttonWidth = (toolbarWidth - gap * 3) / 4;
         addDynamic(new ThemedButton(
                 toolbarX, toolbarY, buttonWidth, SECONDARY_BUTTON_HEIGHT, Text.literal("Reset Tree"), () -> {
@@ -1622,7 +1636,7 @@ public final class BuilderScreen extends PlannerScreen {
         updateLoadTreeButton();
         addDynamic(loadTreeButton);
         TextInputWidget treeSearchField = textInput(
-                toolbarX, toolbarY + SECONDARY_BUTTON_HEIGHT + 4,
+                toolbarX, toolbarY + SECONDARY_BUTTON_HEIGHT + PANEL_CONTROL_GAP,
                 toolbarWidth, ABILITY_SEARCH_HEIGHT, "Search abilities...");
         treeSearchField.setTextScale(STATS_TEXT_SCALE * 2.0F);
         treeSearchField.setTextOffset(8, 13);
@@ -2336,7 +2350,7 @@ public final class BuilderScreen extends PlannerScreen {
     private void buildTabWidgets(Layout layout) {
         WorkspaceTabs.add(parent, toolTabId, MARGIN, 2, width - MARGIN * 2, this::addDynamic);
         int classWidth = 116;
-        int headerY = layout.equipmentTop + PANEL_TOP_INSET;
+        int headerY = layout.equipmentTop + PANEL_CONTROL_INSET;
         int classX = MARGIN + layout.leftWidth - classWidth - 8;
         int resetWidth = 72;
         int resetX = classX - resetWidth - 6;
@@ -2573,7 +2587,7 @@ public final class BuilderScreen extends PlannerScreen {
             return true;
         }
         if (logicalX >= layout.middleX && logicalX < layout.middleX + layout.middleWidth
-                && logicalY >= layout.equipmentTop + 30 + VIEW_SWITCH_OFFSET
+                && logicalY >= layout.equipmentTop + STATS_CONTENT_OFFSET
                 && logicalY < this.height - MARGIN - 28) {
             summaryScroll.move(
                     (float) -Math.signum(verticalAmount) * 18.0F,
@@ -3464,7 +3478,8 @@ public final class BuilderScreen extends PlannerScreen {
     }
 
     private int abilityTreeTop(Layout layout) {
-        return layout.equipmentTop + PANEL_TOP_INSET + VIEW_SWITCH_OFFSET + ABILITY_TREE_CONTENT_OFFSET;
+        return layout.equipmentTop + PANEL_CONTROL_INSET + VIEW_SWITCH_OFFSET
+                + ABILITY_TREE_CONTENT_OFFSET;
     }
 
     private int abilityTreeBottom(Layout layout) {
@@ -3774,10 +3789,10 @@ public final class BuilderScreen extends PlannerScreen {
     private void renderSummary(DrawContext context, Layout layout, BuildCalculator.Result stats,
             int mouseX, int mouseY, float delta) {
         int x = layout.middleX + 12;
-        int viewportTop = layout.equipmentTop + 32 + VIEW_SWITCH_OFFSET;
+        int viewportTop = layout.equipmentTop + STATS_CONTENT_OFFSET;
         int viewportBottom = this.height - MARGIN - 28;
         int visibleScroll = Math.round(summaryScroll.update(delta));
-        int y = layout.equipmentTop + 38 + VIEW_SWITCH_OFFSET - visibleScroll;
+        int y = viewportTop + PANEL_CONTROL_INSET - visibleScroll;
         int valueX = layout.middleX + layout.middleWidth - 12;
         Map<String, Integer> ids = stats.ids();
 
@@ -4016,7 +4031,7 @@ public final class BuilderScreen extends PlannerScreen {
         int viewportTop = layout.equipmentTop + 4;
         int viewportBottom = this.height - MARGIN - 28;
         int visibleScroll = Math.round(damageScroll.update(delta));
-        int y = layout.equipmentTop + PANEL_TOP_INSET - visibleScroll;
+        int y = layout.equipmentTop + PANEL_CONTROL_INSET - visibleScroll;
         damageCards.clear();
         ui.enableScissor(
                 layout.rightX + 3, viewportTop,
@@ -5293,10 +5308,10 @@ public final class BuilderScreen extends PlannerScreen {
             Layout layout = layout();
             int x = layout.middleX + 12;
             int valueX = layout.middleX + layout.middleWidth - 12;
-            int viewportTop = layout.equipmentTop + 32 + VIEW_SWITCH_OFFSET;
+            int viewportTop = layout.equipmentTop + STATS_CONTENT_OFFSET;
             int viewportBottom = BuilderScreen.this.height - MARGIN - 28;
             int visibleScroll = Math.round(summaryScroll.update(delta));
-            int y = layout.equipmentTop + 38 + VIEW_SWITCH_OFFSET - visibleScroll;
+            int y = viewportTop + PANEL_CONTROL_INSET - visibleScroll;
 
             ui.enableScissor(layout.middleX + 4, viewportTop,
                     layout.middleX + layout.middleWidth - 4, viewportBottom);

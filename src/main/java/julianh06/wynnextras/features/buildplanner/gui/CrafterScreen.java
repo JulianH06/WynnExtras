@@ -116,6 +116,11 @@ public final class CrafterScreen extends PlannerScreen {
     }
 
     @Override
+    protected int getMinLogicalHeight() {
+        return (int) Math.round(800 * scaleFactor);
+    }
+
+    @Override
     protected void init() {
         super.init();
         if (hashField != null) removeRootWidget(hashField);
@@ -127,9 +132,9 @@ public final class CrafterScreen extends PlannerScreen {
         controls.clear();
         ingredientCards.clear();
         panelWidth = width - 20;
-        panelHeight = height - 74;
+        top = WorkspaceTabs.contentTop(2);
+        panelHeight = height - top - 10;
         left = (width - panelWidth) / 2;
-        top = 64;
         WorkspaceTabs.add(parent, toolTabId, 8, 2, width - 16,
                 button -> tabButtons.add(addButton(button)));
         viewportTop = top + 6;

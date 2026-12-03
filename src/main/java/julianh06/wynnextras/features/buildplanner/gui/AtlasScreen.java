@@ -33,7 +33,9 @@ import net.minecraft.util.Formatting;
 import net.minecraft.util.Identifier;
 
 final class AtlasScreen extends PlannerScreen {
-    private static final int BODY_TOP = 104;
+    private static final int PANEL_TOP = WorkspaceTabs.contentTop(2);
+    private static final int HEADER_TOP = PANEL_TOP + 7;
+    private static final int BODY_TOP = HEADER_TOP + 42;
     private static final int BODY_BOTTOM = 48;
     private static final int CONTROL_HEIGHT = 28;
     private static final float CONTROL_TEXT_SCALE = 1.25F;
@@ -94,6 +96,16 @@ final class AtlasScreen extends PlannerScreen {
     }
 
     @Override
+    protected int getMinLogicalWidth() {
+        return (int) Math.round(1400 * scaleFactor);
+    }
+
+    @Override
+    protected int getMinLogicalHeight() {
+        return (int) Math.round(800 * scaleFactor);
+    }
+
+    @Override
     protected void init() {
         boolean refresh = !suppressRefresh && !skipNextRefresh;
         skipNextRefresh = false;
@@ -108,11 +120,11 @@ final class AtlasScreen extends PlannerScreen {
         inputFields.clear();
         reloadCatalog();
         WorkspaceTabs.add(parent, tabId, 8, 2, width - 16, this::fixed);
-        tabNameField = input(188, 62, Math.max(120, width - 202), workspace.find(tabId).name(), "Atlas tab name", value -> {
+        tabNameField = input(188, HEADER_TOP, Math.max(120, width - 202), workspace.find(tabId).name(), "Atlas tab name", value -> {
             try { workspace.rename(tabId, value); }
             catch (IllegalArgumentException ignored) {}
         }, false);
-        fixed(new ThemedButton(14, 62, 162, CONTROL_HEIGHT,
+        fixed(new ThemedButton(14, HEADER_TOP, 162, CONTROL_HEIGHT,
                 Text.literal(state.ingredients() ? "Item Searching" : "Ingredient Searching"),
                 () -> { state = AtlasState.defaults(!state.ingredients()); rebuild(true); })
                 .setTextScale(CONTROL_TEXT_SCALE));
@@ -677,7 +689,7 @@ final class AtlasScreen extends PlannerScreen {
     @Override
     protected void drawPlannerContent(DrawContext context, int mouseX, int mouseY, float delta) {
         ui.fill(0, 0, width, height, UiTheme.BACKGROUND);
-        UiTheme.drawPanel(context, ui, 8, 55, width - 16, height - 57);
+        UiTheme.drawPanel(context, ui, 8, PANEL_TOP, width - 16, height - PANEL_TOP - 2);
         offset = Math.round(scroll.update(delta));
         positionControls();
         if (itemDetails != null) {
