@@ -100,7 +100,8 @@ final class CraftingChoiceScreen extends PlannerScreen {
 
     @Override
     protected void init() {
-        if (parent instanceof CrafterScreen crafter) crafter.init();
+        if (parent instanceof BuilderScreen builder) builder.init();
+        else if (parent instanceof CrafterScreen crafter) crafter.init();
         else if (parent instanceof AtlasScreen atlas) atlas.prepareOverlayRender();
         super.init();
         clearChildren();
@@ -178,7 +179,7 @@ final class CraftingChoiceScreen extends PlannerScreen {
     }
 
     private boolean rendersParentAsOverlay() {
-        return parent instanceof CrafterScreen || parent instanceof AtlasScreen;
+        return parent instanceof BuilderScreen || parent instanceof CrafterScreen || parent instanceof AtlasScreen;
     }
 
     private void rebuild() {
