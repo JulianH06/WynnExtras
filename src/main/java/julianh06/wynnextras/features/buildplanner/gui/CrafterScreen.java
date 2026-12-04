@@ -20,6 +20,7 @@ import julianh06.wynnextras.utils.LinkUtils;
 import julianh06.wynnextras.utils.MinecraftUtils;
 import julianh06.wynnextras.utils.UI.SmoothScroll;
 import julianh06.wynnextras.utils.UI.TextInputWidget;
+import julianh06.wynnextras.utils.UI.UIUtils;
 import julianh06.wynnextras.utils.UI.Widget;
 import julianh06.wynnextras.utils.colors.CustomColor;
 import java.util.ArrayList;
@@ -138,7 +139,7 @@ public final class CrafterScreen extends PlannerScreen {
         WorkspaceTabs.add(parent, toolTabId, 8, 2, width - 16,
                 button -> tabButtons.add(addButton(button)));
         viewportTop = top + 6;
-        viewportBottom = top + panelHeight - 58;
+        viewportBottom = top + panelHeight - 36;
         updatePreview();
         if (preview != null) {
             List<CraftedItemCodec.RollDistribution> distributions;
@@ -279,7 +280,7 @@ public final class CrafterScreen extends PlannerScreen {
         int textWidth = Math.round((width - 8) / BUTTON_TEXT_SCALE);
         String fitted = textRenderer.getWidth(label) <= textWidth ? label
                 : textRenderer.trimToWidth(label, Math.max(0, textWidth - textRenderer.getWidth("..."))) + "...";
-        ThemedButton button = new ThemedButton(0, 0, width, height, Text.literal(fitted), action)
+        ThemedButton button = new CrafterControlButton(0, 0, width, height, Text.literal(fitted), action)
                 .setTextScale(BUTTON_TEXT_SCALE);
         addPageControl(button, x, y, enabled);
         if (!label.isBlank()) button.setHoverText(Text.literal(label));
@@ -287,7 +288,7 @@ public final class CrafterScreen extends PlannerScreen {
     }
 
     private TextInputWidget builderTextInput(int x, int y, int width, int height, String placeholder) {
-        TextInputWidget field = new TextInputWidget(
+        TextInputWidget field = new CrafterTextInput(
                 x * 2, y * 2, width * 2, height * 2, 8, 10, 2.0F);
         field.setPlaceholder(placeholder);
         field.setBackgroundColor(CustomColor.fromInt(UiTheme.SURFACE));
@@ -308,8 +309,10 @@ public final class CrafterScreen extends PlannerScreen {
         controls.add(new PageControl(widget, y, enabled, coordinateScale));
         if (widget instanceof ThemedButton button) addButton(button);
         else addRootWidget(widget);
-        widget.setEnabled(enabled && widget.getY() / coordinateScale >= viewportTop
-                && (widget.getY() + widget.getHeight()) / coordinateScale <= viewportBottom);
+        boolean visible = widget.getY() / coordinateScale < viewportBottom
+                && (widget.getY() + widget.getHeight()) / coordinateScale > viewportTop;
+        widget.setVisible(visible);
+        widget.setEnabled(enabled && visible);
     }
 
     private void change(Craft changed) {
@@ -354,8 +357,8 @@ public final class CrafterScreen extends PlannerScreen {
         List<CraftingChoiceScreen.Choice> choices = new ArrayList<>();
         for (int i = 0; i < types.size(); i++) {
             String type = types.get(i);
-            choices.add(new CraftingChoiceScreen.Choice(i, title(type), "Craft " + type,
-                    recipeIcon(type), List.of(Text.literal("Craft " + title(type)).formatted(Formatting.GRAY))));
+            choices.add(recipeChoice(i, title(type), "Craft " + type, type,
+                    List.of(Text.literal("Craft " + title(type)).formatted(Formatting.GRAY))));
         }
         client.setScreen(new CraftingChoiceScreen(this, "Recipe type", choices, selected -> {
             String type = types.get(selected.id());
@@ -370,9 +373,8 @@ public final class CrafterScreen extends PlannerScreen {
     private void chooseLevel() {
         List<CraftingChoiceScreen.Choice> choices = recipes.stream().filter(entry -> entry.type().equals(recipe().type()))
                 .sorted(Comparator.comparingInt(Recipe::levelLow).reversed())
-                .map(entry -> new CraftingChoiceScreen.Choice(entry.id(), recipeLabel(entry),
-                        title(entry.profession()),
-                        recipeIcon(entry.type()), recipeTooltip(entry))).toList();
+                .map(entry -> recipeChoice(entry.id(), recipeLabel(entry), title(entry.profession()),
+                        entry.type(), recipeTooltip(entry))).toList();
         client.setScreen(new CraftingChoiceScreen(this, "Recipe level", choices,
                 selected -> change(craft.withRecipe(selected.id()))));
     }
@@ -490,13 +492,11 @@ public final class CrafterScreen extends PlannerScreen {
                 ? ingredientSlotAt(mouseX, mouseY) : -1;
         for (PageControl control : controls) {
             control.setY(viewportTop + control.y - scrollOffset);
-            boolean enabled = control.enabled && control.getY() >= viewportTop
-                    && control.getY() + control.getHeight() <= viewportBottom;
-            control.setEnabled(enabled);
-            if (control.is(hashField) || control.is(tabNameField)) {
-                control.setVisible(enabled);
-                if (!enabled) control.setFocused(false);
-            }
+            boolean visible = control.getY() < viewportBottom
+                    && control.getY() + control.getHeight() > viewportTop;
+            control.setVisible(visible);
+            control.setEnabled(control.enabled && visible);
+            if (!visible) control.setFocused(false);
         }
         ui.enableScissor(left + 3, viewportTop, left + panelWidth - 8, viewportBottom);
         try {
@@ -719,21 +719,14 @@ public final class CrafterScreen extends PlannerScreen {
         return new ItemStack(Items.BARRIER);
     }
 
-    static ItemStack recipeIcon(String type) {
-        return switch (type.toLowerCase(Locale.ROOT)) {
-            case "bow", "dagger", "relik", "spear", "wand" ->
-                    itemIcon("minecraft:potion", type.toLowerCase(Locale.ROOT) + ".basicWood", 0, Items.BARRIER);
-            case "helmet" -> new ItemStack(Items.LEATHER_HELMET);
-            case "chestplate" -> new ItemStack(Items.LEATHER_CHESTPLATE);
-            case "leggings" -> new ItemStack(Items.LEATHER_LEGGINGS);
-            case "boots" -> new ItemStack(Items.LEATHER_BOOTS);
-            case "ring" -> new ItemStack(Items.EMERALD);
-            case "bracelet" -> new ItemStack(Items.IRON_NUGGET);
-            case "necklace" -> new ItemStack(Items.GOLD_NUGGET);
-            case "food" -> new ItemStack(Items.COOKED_BEEF);
-            case "scroll" -> new ItemStack(Items.PAPER);
-            default -> new ItemStack(Items.BARRIER);
-        };
+    private static CraftingChoiceScreen.Choice recipeChoice(int id, String label, String description,
+            String type, List<Text> tooltip) {
+        CraftingChoiceScreen.ChoiceIcon icon = EquipmentSprites.choiceIcon(type.toLowerCase(Locale.ROOT));
+        if (icon != null) {
+            return new CraftingChoiceScreen.Choice(id, label, description, 0xFFFFFFFF, icon, tooltip);
+        }
+        return new CraftingChoiceScreen.Choice(id, label, description,
+                new ItemStack(Items.BARRIER), tooltip);
     }
 
     private static ItemStack itemIcon(String itemId, String model, int customModelData, net.minecraft.item.Item fallbackItem) {
@@ -925,6 +918,45 @@ public final class CrafterScreen extends PlannerScreen {
         return -1;
     }
 
+    private final class CrafterControlButton extends ThemedButton {
+        private CrafterControlButton(int x, int y, int width, int height, Text message, Runnable action) {
+            super(x, y, width, height, message, action);
+        }
+
+        @Override
+        public boolean contains(int mouseX, int mouseY) {
+            return mouseX >= left + 3 && mouseX < left + panelWidth - 8
+                    && mouseY >= viewportTop && mouseY < viewportBottom
+                    && super.contains(mouseX, mouseY);
+        }
+    }
+
+    private final class CrafterTextInput extends TextInputWidget {
+        private CrafterTextInput(int x, int y, int width, int height,
+                int textXOffset, int textYOffset, float textScale) {
+            super(x, y, width, height, textXOffset, textYOffset, textScale);
+        }
+
+        @Override
+        public void draw(DrawContext context, int mouseX, int mouseY, float delta,
+                UIUtils ui) {
+            UiTheme.enableScissor(context, ui, (left + 3) * 2, viewportTop * 2,
+                    (left + panelWidth - 8) * 2, viewportBottom * 2);
+            try {
+                super.draw(context, mouseX, mouseY, delta, ui);
+            } finally {
+                ui.disableScissor();
+            }
+        }
+
+        @Override
+        public boolean contains(int mouseX, int mouseY) {
+            return mouseX >= left + 3 && mouseX < left + panelWidth - 8
+                    && mouseY >= viewportTop && mouseY < viewportBottom
+                    && super.contains(mouseX, mouseY);
+        }
+    }
+
     @Override
     public void tick() {
         super.tick();
@@ -973,6 +1005,5 @@ public final class CrafterScreen extends PlannerScreen {
         private void setEnabled(boolean value) { widget.setEnabled(value); }
         private void setVisible(boolean value) { widget.setVisible(value); }
         private void setFocused(boolean value) { widget.setFocused(value); }
-        private boolean is(Widget widget) { return this.widget == widget; }
     }
 }

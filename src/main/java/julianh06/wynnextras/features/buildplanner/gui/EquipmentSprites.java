@@ -10,12 +10,31 @@ import net.minecraft.util.Identifier;
 
 final class EquipmentSprites {
     private static final Identifier TEXTURE = Identifier.of("wynnextras", "textures/gui/buildplanner/equipment.png");
+    private static final List<String> TYPES = List.of("bow", "spear", "wand", "dagger", "relik", "helmet",
+            "chestplate", "leggings", "boots", "ring", "bracelet", "necklace");
     private EquipmentSprites() {}
+
+    static CraftingChoiceScreen.ChoiceIcon choiceIcon(String type) {
+        int index = TYPES.indexOf(type);
+        if (index >= 0) {
+            return new CraftingChoiceScreen.ChoiceIcon(TEXTURE, index * 120, 0,
+                    120, 120, 1440, 120);
+        }
+        String profession = switch (type) {
+            case "potion" -> "alchemism";
+            case "scroll" -> "scribing";
+            case "food" -> "cooking";
+            default -> null;
+        };
+        if (profession == null) return null;
+        Identifier texture = Identifier.of("wynnextras",
+                "textures/gui/profileviewer/rankingicons/" + profession + ".png");
+        return new CraftingChoiceScreen.ChoiceIcon(texture, 0, 0, 500, 500, 500, 500);
+    }
 
     static void draw(DrawContext context, String type, int x, int y, int size) {
         UIUtils ui = new UIUtils(context, 1.0, 0, 0);
-        int index = List.of("bow", "spear", "wand", "dagger", "relik", "helmet", "chestplate", "leggings",
-                "boots", "ring", "bracelet", "necklace").indexOf(type);
+        int index = TYPES.indexOf(type);
         if (index >= 0) {
             ui.drawTexture(RenderPipelines.GUI_TEXTURED, TEXTURE, x, y, index * 120, 0,
                     size, size, 120, 120, 1440, 120);

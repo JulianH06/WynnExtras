@@ -235,7 +235,7 @@ final class CraftingChoiceScreen extends PlannerScreen {
             ChoiceIcon icon = choice.icon();
             ui.drawTexture(RenderPipelines.GUI_TEXTURED, icon.texture(),
                     x + 4, y + 3, icon.u(), icon.v(), 30, 30,
-                    16, 16, icon.textureWidth(), icon.textureHeight());
+                    icon.width(), icon.height(), icon.textureWidth(), icon.textureHeight());
             textX = x + 40;
             availableWidth -= 32;
         }
@@ -426,6 +426,11 @@ final class CraftingChoiceScreen extends PlannerScreen {
         }
     }
 
-    record ChoiceIcon(Identifier texture, int u, int v, int textureWidth, int textureHeight) {}
+    record ChoiceIcon(Identifier texture, int u, int v, int width, int height,
+            int textureWidth, int textureHeight) {
+        ChoiceIcon(Identifier texture, int u, int v, int textureWidth, int textureHeight) {
+            this(texture, u, v, 16, 16, textureWidth, textureHeight);
+        }
+    }
     private record GroupButton(String group, ThemedButton button) {}
 }
