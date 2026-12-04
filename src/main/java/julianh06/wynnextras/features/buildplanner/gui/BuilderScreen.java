@@ -167,6 +167,11 @@ public final class BuilderScreen extends PlannerScreen {
     private static final int PICKER_HEADING_HEIGHT = 27;
     private static final float PICKER_TEXT_SCALE = 1.5F;
     private static final float PICKER_SEARCH_TEXT_SCALE = 3.6F;
+    private static final int ABILITY_PRESET_PADDING = 20;
+    private static final int ABILITY_PRESET_INPUT_HEIGHT = 32;
+    private static final int ABILITY_PRESET_BUTTON_HEIGHT = 34;
+    private static final int ABILITY_PRESET_ROW_HEIGHT = 38;
+    private static final float ABILITY_PRESET_TEXT_SCALE = 1.5F;
     private static final String[] SKILL_NAMES = {"Strength", "Dexterity", "Intelligence", "Defense", "Agility"};
     private static final String[] SKILL_EFFECTS = {"damage", "crit", "cost red.", "resist", "dodge"};
     private static final Identifier[] SKILL_ICONS = {
@@ -325,10 +330,12 @@ public final class BuilderScreen extends PlannerScreen {
     private ThemedButton loadTreeButton;
     private AbilityTreeWidget abilityTreeWidget;
     private Widget abilityPresetOverlayWidget;
+    private AbilityPresetListWidget abilityPresetList;
+    private TextInputWidget abilityPresetNameField;
     private final List<ThemedButton> abilityPresetButtons = new ArrayList<>();
     private List<SavedAbilityTree> visibleAbilityPresets = List.of();
     private AbilityPresetOverlay abilityPresetOverlay = AbilityPresetOverlay.NONE;
-    private int abilityPresetScroll;
+    private final SmoothScroll abilityPresetScroll = new SmoothScroll();
     private final SmoothScroll abilityTreeScroll = ABILITY_TREE_SCROLL;
     private final PlannerScrollbar abilityTreeScrollbar = new PlannerScrollbar(abilityTreeScroll, 32);
     private int abilityTreeMaxScroll;
@@ -429,12 +436,15 @@ public final class BuilderScreen extends PlannerScreen {
         removeRootWidget(classSelector);
         removeRootWidget(abilityTreeWidget);
         removeRootWidget(abilityPresetOverlayWidget);
+        removeRootWidget(abilityPresetList);
         removeRootWidget(setSummaryWidget);
         pickerOverlay = null;
         pickerList = null;
         craftedItemOverlay = null;
         classSelector = null;
         abilityPresetOverlayWidget = null;
+        abilityPresetList = null;
+        abilityPresetNameField = null;
         setSummaryWidget = null;
         abilityTreeWarningDismissButton = null;
         loadTreeButton = null;
@@ -1659,15 +1669,19 @@ public final class BuilderScreen extends PlannerScreen {
         abilityTreeWarningDismissButton.setHoverText(Text.literal("Ignore warnings"));
         addDynamic(abilityTreeWarningDismissButton);
 
+        int sidebarButtonInset = 6;
         int sidebarButtonGap = 4;
-        int sidebarButtonWidth = (treeLayout.sidebarWidth() - 12 - sidebarButtonGap) / 2;
-        int sidebarButtonY = abilityTreeBottom(layout) - 25;
+        int sidebarButtonHeight = 20;
+        int sidebarButtonWidth = (treeLayout.sidebarWidth() - sidebarButtonInset * 2
+                - sidebarButtonGap) / 2;
+        int sidebarButtonY = mainPanelBottom() - sidebarButtonInset - sidebarButtonHeight;
         addDynamic(new ThemedButton(
-                treeLayout.sidebarX() + 6, sidebarButtonY, sidebarButtonWidth, 20,
+                treeLayout.sidebarX() + sidebarButtonInset, sidebarButtonY,
+                sidebarButtonWidth, sidebarButtonHeight,
                 Text.literal("Save Tree"), () -> openAbilityPresetOverlay(AbilityPresetOverlay.SAVE)));
         addDynamic(new ThemedButton(
-                treeLayout.sidebarX() + 6 + sidebarButtonWidth + sidebarButtonGap,
-                sidebarButtonY, sidebarButtonWidth, 20,
+                treeLayout.sidebarX() + sidebarButtonInset + sidebarButtonWidth + sidebarButtonGap,
+                sidebarButtonY, sidebarButtonWidth, sidebarButtonHeight,
                 Text.literal("Saved Trees"), () -> openAbilityPresetOverlay(AbilityPresetOverlay.SAVED)));
         if (abilityPresetOverlay != AbilityPresetOverlay.NONE) {
             buildAbilityPresetOverlay();
@@ -1769,63 +1783,68 @@ public final class BuilderScreen extends PlannerScreen {
 
     private void openAbilityPresetOverlay(AbilityPresetOverlay overlay) {
         abilityPresetOverlay = overlay;
-        abilityPresetScroll = 0;
+        abilityPresetScroll.jump(0.0F);
         rebuildWidgets();
     }
 
     private void closeAbilityPresetOverlay() {
         abilityPresetOverlay = AbilityPresetOverlay.NONE;
-        abilityPresetScroll = 0;
+        abilityPresetScroll.jump(0.0F);
         rebuildWidgets();
     }
 
     private void buildAbilityPresetOverlay() {
         for (ThemedButton button : dynamicButtons) button.setEnabled(false);
-        for (TextInputWidget field : dynamicFields) field.setEnabled(false);
-        abilityTreeWidget.setVisible(false);
+        for (PlannerSlider slider : powderBoostSliders) slider.setEnabled(false);
+        for (TextInputWidget field : dynamicFields) {
+            field.setEnabled(false);
+            field.setDisabledTooltip(null);
+            field.setFocusedColor(CustomColor.fromInt(UiTheme.SURFACE));
+        }
+        if (classSelector != null) classSelector.setEnabled(false);
+        if (abilityTreeWidget != null) abilityTreeWidget.setEnabled(false);
         abilityPresetOverlayWidget = new AbilityPresetOverlayWidget();
         addRootWidget(abilityPresetOverlayWidget);
 
+        visibleAbilityPresets = abilityPresetOverlay == AbilityPresetOverlay.SAVED
+                ? SavedAbilityTreeManager.getInstance().getAll(selectedClass)
+                : List.of();
         AbilityPresetPanel panel = abilityPresetPanel();
         addAbilityPresetButton(new ThemedButton(
-                panel.x() + 16, panel.y() + panel.height() - 32, 80, 20,
-                Text.literal("Back"), this::closeAbilityPresetOverlay));
+                panel.x() + ABILITY_PRESET_PADDING,
+                panel.y() + panel.height() - ABILITY_PRESET_PADDING - ABILITY_PRESET_BUTTON_HEIGHT,
+                120, ABILITY_PRESET_BUTTON_HEIGHT,
+                Text.literal(abilityPresetOverlay == AbilityPresetOverlay.SAVE ? "Close" : "Back"),
+                this::closeAbilityPresetOverlay)
+                .setTextScale(ABILITY_PRESET_TEXT_SCALE));
         if (abilityPresetOverlay == AbilityPresetOverlay.SAVE) {
-            TextInputWidget nameField = textInput(
-                    panel.x() + 16, panel.y() + 38, panel.width() - 32, 20,
-                    "Tree preset name");
-            nameField.setMaxLength(64);
-            nameField.setPlaceholder("Name (&a and §a colors supported)...");
-            addDynamicField(nameField);
-            setFocusedWidget(nameField);
+            abilityPresetNameField = textInput(
+                    panel.x() + ABILITY_PRESET_PADDING,
+                    panel.y() + ABILITY_PRESET_PADDING,
+                    panel.width() - ABILITY_PRESET_PADDING * 2,
+                    ABILITY_PRESET_INPUT_HEIGHT,
+                    "Name");
+            abilityPresetNameField.setMaxLength(64);
+            abilityPresetNameField.setTextScale(PICKER_SEARCH_TEXT_SCALE);
+            abilityPresetNameField.setTextOffset(12, 16);
+            addDynamicField(abilityPresetNameField);
+            setFocusedWidget(abilityPresetNameField);
             addAbilityPresetButton(new ThemedButton(
-                    panel.x() + panel.width() - 96,
-                    panel.y() + panel.height() - 32,
-                    80, 20, Text.literal("Save"), () -> saveAbilityPreset(nameField)));
+                    panel.x() + panel.width() - ABILITY_PRESET_PADDING - 120,
+                    panel.y() + panel.height() - ABILITY_PRESET_PADDING - ABILITY_PRESET_BUTTON_HEIGHT,
+                    120, ABILITY_PRESET_BUTTON_HEIGHT,
+                    Text.literal("Save"), () -> saveAbilityPreset(abilityPresetNameField))
+                    .setTextScale(ABILITY_PRESET_TEXT_SCALE));
             return;
         }
 
-        visibleAbilityPresets = SavedAbilityTreeManager.getInstance().getAll(selectedClass);
-        int rowTop = panel.y() + 38;
-        int rowHeight = 24;
-        int visibleRows = Math.max(1, (panel.height() - 82) / rowHeight);
-        int maxScroll = Math.max(0, visibleAbilityPresets.size() - visibleRows);
-        abilityPresetScroll = Math.min(abilityPresetScroll, maxScroll);
-        int count = Math.min(visibleRows, visibleAbilityPresets.size() - abilityPresetScroll);
-        for (int index = 0; index < count; index++) {
-            SavedAbilityTree preset = visibleAbilityPresets.get(index + abilityPresetScroll);
-            int y = rowTop + index * rowHeight;
-            Text label = MinecraftColorText.parse(preset.name()).copy()
-                    .append(Text.literal("  (" + preset.selectedNodes().size() + ")")
-                            .formatted(Formatting.GRAY));
-            addAbilityPresetButton(new ThemedButton(
-                    panel.x() + 16, y, panel.width() - 66, rowHeight - 3,
-                    label, () -> equipAbilityPreset(preset)));
-            addAbilityPresetButton(new ThemedButton(
-                    panel.x() + panel.width() - 42, y, 26, rowHeight - 3,
-                    Text.literal("x").formatted(Formatting.RED),
-                    () -> removeAbilityPreset(preset)));
-        }
+        int listHeight = panel.height() - ABILITY_PRESET_PADDING * 3 - ABILITY_PRESET_BUTTON_HEIGHT;
+        abilityPresetList = new AbilityPresetListWidget(
+                panel.x() + ABILITY_PRESET_PADDING,
+                panel.y() + ABILITY_PRESET_PADDING,
+                panel.width() - ABILITY_PRESET_PADDING * 2,
+                listHeight);
+        addRootWidget(abilityPresetList);
     }
 
     private void addAbilityPresetButton(ThemedButton button) {
@@ -1880,16 +1899,15 @@ public final class BuilderScreen extends PlannerScreen {
     }
 
     private AbilityPresetPanel abilityPresetPanel() {
-        Layout layout = layout();
-        int areaLeft = layout.middleX;
-        int areaRight = layout.rightX + layout.rightWidth;
-        int areaTop = layout.equipmentTop;
-        int areaBottom = this.height - MARGIN;
-        int panelWidth = Math.min(390, areaRight - areaLeft - 24);
-        int panelHeight = Math.min(270, areaBottom - areaTop - 24);
+        int panelWidth = abilityPresetOverlay == AbilityPresetOverlay.SAVE
+                ? Math.min(520, this.width - PICKER_HORIZONTAL_MARGIN)
+                : pickerWidth();
+        int panelHeight = abilityPresetOverlay == AbilityPresetOverlay.SAVE
+                ? ABILITY_PRESET_PADDING * 3 + ABILITY_PRESET_INPUT_HEIGHT + ABILITY_PRESET_BUTTON_HEIGHT
+                : pickerHeight();
         return new AbilityPresetPanel(
-                areaLeft + (areaRight - areaLeft - panelWidth) / 2,
-                areaTop + (areaBottom - areaTop - panelHeight) / 2,
+                (this.width - panelWidth) / 2,
+                (this.height - panelHeight) / 2,
                 panelWidth,
                 panelHeight);
     }
@@ -2549,20 +2567,9 @@ public final class BuilderScreen extends PlannerScreen {
         if (WorkspaceTabs.scroll(parent, toolTabId, MARGIN, 2, width - MARGIN * 2,
                 logicalX, logicalY, horizontalAmount, verticalAmount)) return true;
         if (abilityPresetOverlay != AbilityPresetOverlay.NONE) {
-            if (abilityPresetOverlay == AbilityPresetOverlay.SAVED) {
-                AbilityPresetPanel panel = abilityPresetPanel();
-                if (logicalX >= panel.x() && logicalX < panel.x() + panel.width()
-                        && logicalY >= panel.y() && logicalY < panel.y() + panel.height()) {
-                    int visibleRows = Math.max(1, (panel.height() - 82) / 24);
-                    int maxScroll = Math.max(0, visibleAbilityPresets.size() - visibleRows);
-                    int next = Math.clamp(
-                            abilityPresetScroll - (int) Math.signum(verticalAmount),
-                            0, maxScroll);
-                    if (next != abilityPresetScroll) {
-                        abilityPresetScroll = next;
-                        rebuildWidgets();
-                    }
-                }
+            if (abilityPresetList != null
+                    && abilityPresetList.containsLogical(logicalX, logicalY)) {
+                abilityPresetList.scroll(verticalAmount);
             }
             return true;
         }
@@ -2679,12 +2686,19 @@ public final class BuilderScreen extends PlannerScreen {
             }
         }
         boolean handled = super.mouseClicked(click, doubled);
+        if (abilityPresetOverlay == AbilityPresetOverlay.SAVE
+                && abilityPresetNameField != null) {
+            setFocusedWidget(abilityPresetNameField);
+        }
         if (pickerOpen() && searchField != null) setFocusedWidget(searchField);
         return handled;
     }
 
     @Override
     public boolean mouseDragged(Click click, double deltaX, double deltaY) {
+        if (abilityPresetOverlay != AbilityPresetOverlay.NONE) {
+            return super.mouseDragged(click, deltaX, deltaY);
+        }
         Click logical = logicalClick(click);
         if (abilityTreeVisible && (abilityTreeScrollbar.mouseDragged(
                 logical.x(), logical.y(), logical.button(), deltaX / matrixScale, deltaY / matrixScale)
@@ -2699,6 +2713,9 @@ public final class BuilderScreen extends PlannerScreen {
 
     @Override
     public boolean mouseReleased(Click click) {
+        if (abilityPresetOverlay != AbilityPresetOverlay.NONE) {
+            return super.mouseReleased(click);
+        }
         Click logical = logicalClick(click);
         if (abilityTreeVisible
                 && (abilityTreeScrollbar.mouseReleased(logical.x(), logical.y(), logical.button())
@@ -2789,6 +2806,7 @@ public final class BuilderScreen extends PlannerScreen {
             return;
         }
         if (abilityPresetOverlay != AbilityPresetOverlay.NONE) {
+            ThemedButton.takePendingTooltip();
             for (ThemedButton button : abilityPresetButtons) {
                 button.draw(context, mouseX, mouseY, delta, ui);
             }
@@ -3071,11 +3089,6 @@ public final class BuilderScreen extends PlannerScreen {
         drawAbilityTreeBackground(left, top, right, bottom, treeRenderOffset);
 
         renderAbilityTreeSidebar(context, layout, treeLayout, definition, mouseX, mouseY, delta);
-
-        if (abilityPresetOverlay != AbilityPresetOverlay.NONE) {
-            abilityTreeWidget.setVisible(false);
-            return;
-        }
 
         if (definition == null || classMap == null) {
             String error = AbilityTreeDatabase.getInstance().error(selectedClass);
@@ -3582,7 +3595,7 @@ public final class BuilderScreen extends PlannerScreen {
     }
 
     private void renderEquipmentTooltip(DrawContext context, Layout layout, int mouseX, int mouseY) {
-        if (pickerOpen()) return;
+        if (pickerOpen() || abilityPresetOverlay != AbilityPresetOverlay.NONE) return;
         for (BuildSlot slot : BuildSlot.values()) {
             WynnItem item = equipped.get(slot);
             if (item == null) continue;
@@ -5360,47 +5373,144 @@ public final class BuilderScreen extends PlannerScreen {
         }
 
         @Override
+        public boolean mouseClicked(double mouseX, double mouseY, int button) {
+            AbilityPresetPanel panel = abilityPresetPanel();
+            boolean outside = mouseX < panel.x() || mouseX >= panel.x() + panel.width()
+                    || mouseY < panel.y() || mouseY >= panel.y() + panel.height();
+            if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && outside) {
+                closeAbilityPresetOverlay();
+            }
+            return true;
+        }
+
+        @Override
         protected void drawContent(DrawContext context, int mouseX, int mouseY, float delta) {
-            Layout layout = layout();
-            int areaLeft = layout.middleX;
-            int areaRight = layout.rightX + layout.rightWidth;
-            int areaTop = layout.equipmentTop;
-            int areaBottom = BuilderScreen.this.height - MARGIN;
-            ui.fill(areaLeft, areaTop, areaRight, areaBottom, 0xBB000000);
+            ui.fill(0, 0, BuilderScreen.this.width, BuilderScreen.this.height, 0x99000000);
             AbilityPresetPanel panel = abilityPresetPanel();
             UiTheme.drawPanel(context, ui, panel.x(), panel.y(), panel.width(), panel.height());
-            String title = abilityPresetOverlay == AbilityPresetOverlay.SAVE
-                    ? "Save Ability Tree" : "Saved Ability Trees";
-            ui.drawCenteredTextWithShadow(
-                    textRenderer,
-                    title,
-                    panel.x() + panel.width() / 2,
-                    panel.y() + 14,
-                    UiTheme.TEXT & 0xFFFFFF);
-            if (abilityPresetOverlay == AbilityPresetOverlay.SAVE) {
-                ui.drawCenteredTextWithShadow(
-                        textRenderer,
-                        abilityTreeState.selected(selectedClass).size() + " selected abilities",
+            if (abilityPresetOverlay == AbilityPresetOverlay.SAVED && visibleAbilityPresets.isEmpty()) {
+                drawCenteredText(
+                        Text.literal("No saved trees yet."),
                         panel.x() + panel.width() / 2,
-                        panel.y() + 70,
-                        selectedClass.color());
-            } else if (visibleAbilityPresets.isEmpty()) {
-                ui.drawCenteredTextWithShadow(
-                        textRenderer,
-                        "No saved trees yet.",
-                        panel.x() + panel.width() / 2,
-                        panel.y() + 70,
-                        0xFFAAAAAA);
+                        panel.y() + panel.height() / 2,
+                        0xFFAAAAAA, ABILITY_PRESET_TEXT_SCALE);
             }
-            if (!abilityTreeStatus.isEmpty()
+            if (abilityPresetOverlay == AbilityPresetOverlay.SAVED
+                    && !abilityTreeStatus.isEmpty()
                     && System.currentTimeMillis() < abilityTreeStatusUntil) {
-                ui.drawCenteredTextWithShadow(
-                        textRenderer,
-                        abilityTreeStatus,
+                drawCenteredText(
+                        Text.literal(abilityTreeStatus),
                         panel.x() + panel.width() / 2,
-                        panel.y() + panel.height() - 48,
-                        0xFFFF5555);
+                        panel.y() + panel.height() - ABILITY_PRESET_PADDING
+                                - ABILITY_PRESET_BUTTON_HEIGHT - 14,
+                        0xFFFF5555, 1.25F);
             }
+        }
+
+        private void drawCenteredText(Text text, int x, int y, int color, float scale) {
+            ui.pushMatrix();
+            ui.translate(x, y);
+            ui.scale(scale, scale);
+            ui.drawCenteredTextWithShadow(textRenderer, text, 0, -4, color);
+            ui.popMatrix();
+        }
+    }
+
+    private final class AbilityPresetListWidget extends Widget {
+        private static final int REMOVE_WIDTH = 42;
+        private static final int ROW_GAP = 8;
+        private static final int SCROLLBAR_SPACE = 12;
+
+        private final int left;
+        private final int top;
+        private final int listWidth;
+        private final int listHeight;
+        private final PlannerScrollbar scrollbar = new PlannerScrollbar(abilityPresetScroll, 20);
+        private final List<AbilityPresetRow> rows;
+        private int maxScroll;
+
+        private AbilityPresetListWidget(int left, int top, int width, int height) {
+            super(left * 2, top * 2, width * 2, height * 2);
+            setUiScaleFactor(1.0);
+            this.left = left;
+            this.top = top;
+            listWidth = width;
+            listHeight = height;
+            int rowWidth = listWidth - SCROLLBAR_SPACE;
+            rows = visibleAbilityPresets.stream().map(preset -> {
+                Text label = MinecraftColorText.parse(preset.name()).copy()
+                        .append(Text.literal("  (" + preset.selectedNodes().size() + ")")
+                                .formatted(Formatting.GRAY));
+                ThemedButton equip = new ThemedButton(
+                        left, 0, rowWidth - REMOVE_WIDTH - ROW_GAP,
+                        ABILITY_PRESET_ROW_HEIGHT - 3,
+                        label, () -> equipAbilityPreset(preset))
+                        .setTextScale(ABILITY_PRESET_TEXT_SCALE);
+                ThemedButton remove = new ThemedButton(
+                        left + rowWidth - REMOVE_WIDTH, 0,
+                        REMOVE_WIDTH, ABILITY_PRESET_ROW_HEIGHT - 3,
+                        Text.literal("x").formatted(Formatting.RED),
+                        () -> removeAbilityPreset(preset));
+                return new AbilityPresetRow(equip, remove);
+            }).toList();
+        }
+
+        @Override
+        protected void drawContent(DrawContext context, int mouseX, int mouseY, float delta) {
+            int contentHeight = rows.size() * ABILITY_PRESET_ROW_HEIGHT;
+            maxScroll = Math.max(0, contentHeight - listHeight);
+            abilityPresetScroll.clamp(0.0F, maxScroll);
+            int offset = Math.round(abilityPresetScroll.update(delta));
+            ui.enableScissor(left, top, left + listWidth, top + listHeight);
+            try {
+                for (int index = 0; index < rows.size(); index++) {
+                    AbilityPresetRow row = rows.get(index);
+                    int rowY = top + index * ABILITY_PRESET_ROW_HEIGHT - offset;
+                    boolean visible = rowY + ABILITY_PRESET_ROW_HEIGHT > top
+                            && rowY < top + listHeight;
+                    row.equip().setVisible(visible);
+                    row.remove().setVisible(visible);
+                    if (!visible) continue;
+                    row.equip().setY(rowY);
+                    row.remove().setY(rowY);
+                    row.equip().draw(context, mouseX, mouseY, delta, ui);
+                    row.remove().draw(context, mouseX, mouseY, delta, ui);
+                }
+            } finally {
+                ui.disableScissor();
+            }
+            scrollbar.configure(left + listWidth - 6, top, listHeight, maxScroll);
+            scrollbar.draw(context, mouseX, mouseY, delta, ui);
+        }
+
+        @Override
+        public boolean mouseClicked(double mouseX, double mouseY, int button) {
+            if (button != GLFW.GLFW_MOUSE_BUTTON_LEFT || !containsLogical(mouseX, mouseY)) return false;
+            if (scrollbar.mouseClicked(mouseX, mouseY, button)) return true;
+            for (AbilityPresetRow row : rows) {
+                if (row.remove().mouseClicked(mouseX, mouseY, button)
+                        || row.equip().mouseClicked(mouseX, mouseY, button)) return true;
+            }
+            return true;
+        }
+
+        @Override
+        public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
+            return scrollbar.mouseDragged(mouseX, mouseY, button, deltaX, deltaY);
+        }
+
+        @Override
+        public boolean mouseReleased(double mouseX, double mouseY, int button) {
+            return scrollbar.mouseReleased(mouseX, mouseY, button);
+        }
+
+        private void scroll(double amount) {
+            abilityPresetScroll.move((float) -amount * 48.0F, 0.0F, maxScroll);
+        }
+
+        private boolean containsLogical(double mouseX, double mouseY) {
+            return mouseX >= left && mouseX < left + listWidth
+                    && mouseY >= top && mouseY < top + listHeight;
         }
     }
 
@@ -5411,6 +5521,9 @@ public final class BuilderScreen extends PlannerScreen {
     }
 
     private record AbilityPresetPanel(int x, int y, int width, int height) {
+    }
+
+    private record AbilityPresetRow(ThemedButton equip, ThemedButton remove) {
     }
 
     private record AbilityTreeLayout(

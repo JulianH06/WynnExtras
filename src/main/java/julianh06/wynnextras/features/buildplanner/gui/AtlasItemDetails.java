@@ -97,7 +97,7 @@ final class AtlasItemDetails extends Widget {
                 : 142 + probabilityRows.size() * PROBABILITY_ROW_HEIGHT;
         int leftHeight = tooltipHeight + GAP + additionalHeight;
         int rightHeight = costsHeight + GAP + probabilityHeight;
-        int closeY = height - VIEWPORT_MARGIN - 28;
+        int closeY = height - 8 - 28;
         int leftViewportHeight = Math.max(1, closeY - GAP - VIEWPORT_MARGIN);
 
         maxScroll = Math.max(0, Math.max(leftHeight - leftViewportHeight, rightHeight - viewportHeight));
@@ -115,7 +115,7 @@ final class AtlasItemDetails extends Widget {
             ui.disableScissor();
         }
 
-        ui.enableScissor(VIEWPORT_MARGIN, VIEWPORT_MARGIN,
+        ui.enableScissor(VIEWPORT_MARGIN, 0,
                 Math.min(width - VIEWPORT_MARGIN, rightLeft - GAP + 4), closeY - GAP);
         try {
             tooltip.render(context, textRenderer(), contentLeft, contentTop, TOOLTIP_SCALE);
@@ -338,8 +338,7 @@ final class AtlasItemDetails extends Widget {
     }
 
     private void enableViewportScissor() {
-        ui.enableScissor(VIEWPORT_MARGIN, VIEWPORT_MARGIN,
-                width - VIEWPORT_MARGIN, height - VIEWPORT_MARGIN);
+        ui.enableScissor(VIEWPORT_MARGIN, 0, width - VIEWPORT_MARGIN, height);
     }
 
     private boolean inViewport(int controlY, int controlHeight) {
