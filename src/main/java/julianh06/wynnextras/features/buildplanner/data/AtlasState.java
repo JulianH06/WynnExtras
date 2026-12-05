@@ -51,7 +51,11 @@ public record AtlasState(boolean ingredients, String query, String category, Str
         }
     }
 
-    public record StringFilter(String key, String value) {
+    public record StringFilter(String key, String value, boolean excluded) {
+        public StringFilter(String key, String value) {
+            this(key, value, false);
+        }
+
         public StringFilter {
             if (key == null || key.isBlank()) throw new IllegalArgumentException("Missing item property filter");
             value = value == null ? "" : value;

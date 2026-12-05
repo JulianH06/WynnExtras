@@ -536,17 +536,18 @@ public final class BuilderScreen extends PlannerScreen {
         }
 
         int skillY = layout.skillTop + 11;
-        int skillCardWidth = (layout.leftWidth - 8) / 5;
+        int skillCardsWidth = layout.leftWidth - 8;
         int[] currentSkills = calculateStats().skills();
         for (int i = 0; i < SKILL_NAMES.length; i++) {
             int index = i;
-            int cardX = MARGIN + 4 + i * skillCardWidth;
+            int cardX = MARGIN + 4 + skillCardsWidth * i / 5;
+            int skillCardWidth = skillCardsWidth * (i + 1) / 5 - skillCardsWidth * i / 5;
             TextInputWidget skillField = textInput(
                     cardX + 8, skillY + 11, skillCardWidth - 16, 20, SKILL_NAMES[i]);
             int itemBonus = currentSkills[i] - assignedSkills[i];
             skillField.setMaxLength(5);
             skillField.setCentered(true);
-            skillField.setTextScale(2.5F);
+            skillField.setTextScale(3.0F);
             skillField.setCharacterFilter(character -> Character.isDigit(character) || character == '-');
             skillField.setInputPredicate(text -> text.matches("-?\\d{0,4}"));
             skillField.setInput(Integer.toString(assignedSkills[i] + itemBonus));
@@ -788,7 +789,7 @@ public final class BuilderScreen extends PlannerScreen {
                     }).setTextScale(PICKER_TEXT_SCALE));
         }
         addPicker(new ThemedButton(
-                left + PICKER_PADDING + 108, top + pickerHeight - PICKER_BUTTON_HEIGHT - 12,
+                left + PICKER_PADDING + (currentPickerItem() == null ? 0 : 108), top + pickerHeight - PICKER_BUTTON_HEIGHT - 12,
                 116, PICKER_BUTTON_HEIGHT, Text.literal("Crafted"), () -> {
                     craftedSelectionOpen = true;
                     rebuildWidgets();
@@ -2537,6 +2538,7 @@ public final class BuilderScreen extends PlannerScreen {
         field.setTextColor(CustomColor.fromInt(UiTheme.TEXT));
         field.setPlaceholderColor(CustomColor.fromInt(UiTheme.MUTED));
         field.setCursorColor(CustomColor.fromInt(UiTheme.TEXT));
+        field.setDisabledTooltip(null);
         return field;
     }
 
@@ -2765,6 +2767,10 @@ public final class BuilderScreen extends PlannerScreen {
 
     @Override
     protected void drawPlannerContent(DrawContext context, int mouseX, int mouseY, float delta) {
+        boolean suppressContentHover = pickerOpen()
+                || classSelector != null && classSelector.consumesHover(mouseX, mouseY);
+        int contentMouseX = suppressContentHover ? -1 : mouseX;
+        int contentMouseY = suppressContentHover ? -1 : mouseY;
         for (TextInputWidget field : dynamicFields) field.setVisible(detailItem == null);
         if (setSummaryWidget != null) setSummaryWidget.setVisible(detailItem == null);
         ui.fill(0, 0, width, height, UiTheme.BACKGROUND);
@@ -2772,8 +2778,8 @@ public final class BuilderScreen extends PlannerScreen {
             UiTheme.drawPanel(context, ui, MARGIN, MARGIN, this.width - MARGIN * 2, this.height - MARGIN * 2);
             ui.drawCenteredTextWithShadow(textRenderer,
                     fitText(restoreError, this.width - 40), this.width / 2, this.height / 2, 0xFFFFAA55);
-            renderVanillaChildren(context, mouseX, mouseY, delta);
-            renderWorkspaceError(context, mouseX, mouseY, delta);
+            renderVanillaChildren(context, contentMouseX, contentMouseY, delta);
+            renderWorkspaceError(context, contentMouseX, contentMouseY, delta);
             return;
         }
         Layout layout = layout();
@@ -2782,26 +2788,29 @@ public final class BuilderScreen extends PlannerScreen {
         renderEquipment(context, layout);
         renderSkills(context, layout, stats);
         if (abilityTreeVisible) {
-            renderAbilityTree(context, layout, mouseX, mouseY, delta);
+            renderAbilityTree(context, layout, contentMouseX, contentMouseY, delta);
         } else {
-            if (statsView != StatsView.SETS) renderSummary(context, layout, stats, mouseX, mouseY, delta);
-            renderDamage(context, layout, stats, mouseX, mouseY, delta);
+            if (statsView != StatsView.SETS) {
+                renderSummary(context, layout, stats, contentMouseX, contentMouseY, delta);
+            }
+            renderDamage(context, layout, stats, contentMouseX, contentMouseY, delta);
         }
-        renderVanillaChildren(context, mouseX, mouseY, delta);
+        renderVanillaChildren(context, contentMouseX, contentMouseY, delta);
         if (detailItem == null) {
             renderSkillDetails(context, layout, stats);
-            renderEquipmentTooltip(context, layout, mouseX, mouseY);
+            renderEquipmentTooltip(context, layout, contentMouseX, contentMouseY);
         }
         if (detailItem != null) {
             renderItemDetails(context, delta);
         }
-        renderWorkspaceError(context, mouseX, mouseY, delta);
+        renderWorkspaceError(context, contentMouseX, contentMouseY, delta);
         renderNotice(layout);
     }
 
     @Override
     protected void drawPlannerForeground(DrawContext context, int mouseX, int mouseY, float delta) {
         if (pickerOpen()) {
+            ThemedButton.takePendingTooltip();
             for (ThemedButton button : pickerButtons) button.draw(context, mouseX, mouseY, delta, ui);
             return;
         }
@@ -3662,6 +3671,10 @@ public final class BuilderScreen extends PlannerScreen {
     }
 
     private void drawEquipmentIcon(DrawContext context, BuildSlot slot, WynnItem item, int x, int y, int size) {
+        if (item.isCrafted()) {
+            EquipmentSprites.draw(context, item.subType(), x, y, size);
+            return;
+        }
         ItemStack stack = equipmentIcon(slot, item);
         int sprite = switch (slot) {
             case RING_1, RING_2 -> 9;
@@ -3669,7 +3682,7 @@ public final class BuilderScreen extends PlannerScreen {
             case NECKLACE -> 11;
             default -> -1;
         };
-        if (sprite >= 0 && (stack.isEmpty() || item.customModelData() <= 0 || item.isCrafted())) {
+        if (sprite >= 0 && (stack.isEmpty() || item.customModelData() <= 0)) {
             ui.drawTexture(RenderPipelines.GUI_TEXTURED, EQUIPMENT_TEXTURE,
                     x, y, sprite * 120, 0, size, size, 120, 120, 1440, 120);
             return;
@@ -3699,10 +3712,11 @@ public final class BuilderScreen extends PlannerScreen {
     }
 
     private void renderSkills(DrawContext context, Layout layout, BuildCalculator.Result stats) {
-        int cardWidth = (layout.leftWidth - 8) / 5;
+        int skillCardsWidth = layout.leftWidth - 8;
         int top = layout.skillTop + 26;
         for (int i = 0; i < SKILL_NAMES.length; i++) {
-            int x = MARGIN + 4 + i * cardWidth;
+            int x = MARGIN + 4 + skillCardsWidth * i / 5;
+            int cardWidth = skillCardsWidth * (i + 1) / 5 - skillCardsWidth * i / 5;
             UiTheme.drawRoundedBox(context, ui, x + 2, layout.skillTop + 5, cardWidth - 4, SKILL_CARD_HEIGHT,
                     UiTheme.SURFACE, UiTheme.BORDER);
         }
@@ -3744,14 +3758,15 @@ public final class BuilderScreen extends PlannerScreen {
             Layout layout,
             BuildCalculator.Result stats
     ) {
-        int cardWidth = (layout.leftWidth - 8) / 5;
+        int skillCardsWidth = layout.leftWidth - 8;
         int top = layout.skillTop + 11;
         for (int i = 0; i < SKILL_NAMES.length; i++) {
-            int x = MARGIN + 4 + i * cardWidth;
+            int x = MARGIN + 4 + skillCardsWidth * i / 5;
+            int cardWidth = skillCardsWidth * (i + 1) / 5 - skillCardsWidth * i / 5;
             int centerX = x + cardWidth / 2;
             int iconSize = 12;
             int iconGap = 4;
-            int nameWidth = Math.round(this.textRenderer.getWidth(SKILL_NAMES[i]));
+            int nameWidth = Math.round(this.textRenderer.getWidth(SKILL_NAMES[i]) * 1.2f);
             int nameGroupWidth = iconSize + iconGap + nameWidth;
             int iconX = centerX - nameGroupWidth / 2;
             ui.drawTexture(RenderPipelines.GUI_TEXTURED, SKILL_ICONS[i], iconX, layout.skillTop + 8,
@@ -3759,19 +3774,19 @@ public final class BuilderScreen extends PlannerScreen {
             drawScaledCenteredText(context,
                     Text.literal(SKILL_NAMES[i]).formatted(SKILL_COLORS[i]),
                     iconX + iconSize + iconGap + nameWidth / 2,
-                    layout.skillTop + 10, 0xFFFFFFFF, 1);
+                    layout.skillTop + 10, 0xFFFFFFFF, 1.2f);
             drawScaledCenteredText(context,
                     Text.literal("Assign: " + assignedSkills[i]).formatted(Formatting.WHITE),
-                    centerX, top + 36, 0xFFFFFFFF, 1);
+                    centerX, top + 36, 0xFFFFFFFF, 1.2f);
             drawScaledCenteredText(context,
                     Text.literal("Original: " + skillPointPlan.finalSkills()[i])
                             .formatted(Formatting.WHITE),
-                    centerX, top + 48, 0xFFFFFFFF, 1);
+                    centerX, top + 48, 0xFFFFFFFF, 1.2f);
             drawScaledCenteredText(context,
                     Text.literal(String.format("%.1f%% %s",
                                     BuildCalculator.skillEffectPercentage(i, stats.skills()[i]), SKILL_EFFECTS[i]))
                             .formatted(SKILL_COLORS[i]),
-                    centerX, top + 61, 0xFFFFFFFF, 1);
+                    centerX, top + 61, 0xFFFFFFFF, 1.2f);
         }
     }
 
@@ -4068,12 +4083,9 @@ public final class BuilderScreen extends PlannerScreen {
                         cardX + cardWidth, Math.min(viewportBottom, y + cardHeight)));
                 int lineY = y + 9;
                 drawSpellTitle(context, spell, cardX + cardWidth / 2, lineY);
-                lineY += 18;
                 DamageCalculator.PartResult summary = spell.summaryPart();
-                if (summary == null) {
-                    drawDamageText("Ability Tree required",
-                            cardX + cardWidth / 2, lineY, 0xFF777777);
-                } else if (spell.index() == 0) {
+                lineY += 18;
+                if (summary != null && spell.index() == 0) {
                     double perAttack = summary.average(criticalChance);
                     drawDamageValue(context, cardX, cardWidth, lineY,
                             "Average DPS: ", perAttack * BuildCalculator.attacksPerSecond(stats.effectiveAttackTier()));
@@ -4083,10 +4095,9 @@ public final class BuilderScreen extends PlannerScreen {
                             cardX + cardWidth / 2, lineY, 0xFFFFFFFF);
                     lineY += DAMAGE_LINE_HEIGHT;
                     drawDamageValue(context, cardX, cardWidth, lineY, "Per Attack: ", perAttack);
-                } else {
+                } else if (summary != null) {
                     drawDamageValue(context, cardX, cardWidth, lineY,
-                            summary.name().toLowerCase(Locale.ROOT).contains("dps")
-                                    ? "DPS: " : "Total Damage: ",
+                            summary.name() + ": ",
                             summary.average(criticalChance));
                 }
                 drawExpandArrow(
@@ -4144,13 +4155,14 @@ public final class BuilderScreen extends PlannerScreen {
                     name, false, true, conversions, normalElements, criticalElements,
                     new double[]{normal.min(), normal.max()},
                     new double[]{critical.min(), critical.max()}, 0);
-            result.add(new DamageCalculator.SpellResult(10 + elements[index], name, 0, name, List.of(part)));
+            result.add(new DamageCalculator.SpellResult(-2 - index, name, 0, name, List.of(part)));
         }
         return List.copyOf(result);
     }
 
     private int damageCardHeight(DamageCalculator.SpellResult spell, boolean expanded) {
         if (!expanded) {
+            if (spell.summaryPart() == null) return 46;
             return spell.index() == 0 ? 80 : 64;
         }
 
@@ -4816,6 +4828,14 @@ public final class BuilderScreen extends PlannerScreen {
             ui.scale(TEXT_SCALE, TEXT_SCALE);
             ui.drawTextWithShadow(textRenderer, abilityClass.displayName(), 0, -4, abilityClass.color());
             ui.popMatrix();
+        }
+
+        private boolean consumesHover(int mouseX, int mouseY) {
+            if (!open) return false;
+            int optionsBottom = top + controlHeight + OPTION_GAP + 4
+                    + CharacterClass.playableValues().length * OPTION_HEIGHT;
+            return mouseX >= left && mouseX < left + controlWidth
+                    && mouseY >= top && mouseY < optionsBottom;
         }
 
         @Override

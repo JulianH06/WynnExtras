@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import julianh06.wynnextras.features.buildplanner.PlannerLog;
 import julianh06.wynnextras.wynncraft.codec.WynnBuilderVersions;
 
 public final class DamageCalculator {
@@ -23,8 +24,11 @@ public final class DamageCalculator {
     private static final double[] ATTACK_SPEED = {0.51, 0.83, 1.5, 2.05, 2.5, 3.1, 4.3};
     private static final double[] SKILL_DAMAGE = {1.0, 1.0, 1.0, 0.867, 0.951};
     private static volatile Map<String, JsonArray> trees = Map.of();
+    private static volatile Map<String, JsonObject> majorIds = Map.of();
     private static volatile String treeVersion = "";
     private static volatile long treeRevision = -1;
+    private static volatile String majorIdVersion = "";
+    private static volatile long majorIdRevision = -1;
 
     private DamageCalculator() {
     }
@@ -61,12 +65,12 @@ public final class DamageCalculator {
         Map<Integer, Spell> spells = defaultSpells(weaponSubtype);
         Stats stats = new Stats(build);
         externalModifiers.forEach(stats::add);
-        if (source != null && definition != null) {
-            applyAbilityTree(source, definition, selectedIds, aspects, spells, stats, build);
-        }
+        applyEffects(source, definition, selectedIds, aspects, spells, stats, build, abilityClass);
 
         List<SpellResult> results = new ArrayList<>();
-        for (int index = 0; index <= 4; index++) {
+        List<Integer> indices = new ArrayList<>(List.of(0, 1, 2, 3, 4));
+        spells.keySet().stream().filter(index -> index > 4).sorted().forEach(indices::add);
+        for (int index : indices) {
             Spell spell = spells.get(index);
             if (spell == null) {
                 results.add(new SpellResult(index, defaultSpellName(weaponSubtype, index), 0, "", List.of()));
@@ -83,7 +87,7 @@ public final class DamageCalculator {
             results.add(new SpellResult(
                     index,
                     spell.name,
-                    index == 0 ? 0 : spellCost(stats, build.skills()[2], spell),
+                    index == 0 || spell.cost <= 0 ? 0 : spellCost(stats, build.skills()[2], spell),
                     spell.display,
                     orderedParts));
         }
@@ -99,40 +103,42 @@ public final class DamageCalculator {
         return defaultRange(abilityClass);
     }
 
-    private static void applyAbilityTree(
+    private static void applyEffects(
             JsonArray source,
             AbilityTreeDefinition definition,
             Set<String> selectedIds,
             List<AspectSelection> aspects,
             Map<Integer, Spell> spells,
             Stats stats,
-            BuildCalculator.Result build
+            BuildCalculator.Result build,
+            CharacterClass abilityClass
     ) {
-        Set<String> selectedNames = selectedNames(definition, selectedIds);
-
         List<JsonObject> active = new ArrayList<>();
         Set<Integer> activeIds = new LinkedHashSet<>();
         Map<Integer, Map<String, Double>> properties = new LinkedHashMap<>();
         activeIds.add(999);
         properties.put(999, new LinkedHashMap<>(
-                Map.of("range", defaultRange(definition.abilityClass()))));
-        for (JsonElement element : source) {
-            JsonObject node = element.getAsJsonObject();
-            int id = integer(node, "id", -1);
-            Map<String, Double> nodeProperties = new LinkedHashMap<>();
-            JsonObject rawProperties = object(node, "properties");
-            if (rawProperties != null) {
-                for (Map.Entry<String, JsonElement> entry : rawProperties.entrySet()) {
-                    if (entry.getValue().isJsonPrimitive()
-                            && entry.getValue().getAsJsonPrimitive().isNumber()) {
-                        nodeProperties.put(entry.getKey(), entry.getValue().getAsDouble());
+                Map.of("range", defaultRange(abilityClass))));
+        if (source != null && definition != null) {
+            Set<String> selectedNames = selectedNames(definition, selectedIds);
+            for (JsonElement element : source) {
+                JsonObject node = element.getAsJsonObject();
+                int id = integer(node, "id", -1);
+                Map<String, Double> nodeProperties = new LinkedHashMap<>();
+                JsonObject rawProperties = object(node, "properties");
+                if (rawProperties != null) {
+                    for (Map.Entry<String, JsonElement> entry : rawProperties.entrySet()) {
+                        if (entry.getValue().isJsonPrimitive()
+                                && entry.getValue().getAsJsonPrimitive().isNumber()) {
+                            nodeProperties.put(entry.getKey(), entry.getValue().getAsDouble());
+                        }
                     }
                 }
-            }
-            properties.put(id, nodeProperties);
-            if (matchesSelectedName(string(node, "display_name", ""), selectedNames)) {
-                active.add(node);
-                activeIds.add(id);
+                properties.put(id, nodeProperties);
+                if (matchesSelectedName(string(node, "display_name", ""), selectedNames)) {
+                    active.add(node);
+                    activeIds.add(id);
+                }
             }
         }
 
@@ -146,13 +152,12 @@ public final class DamageCalculator {
             if (target != id) {
                 Map<String, Double> targetProperties =
                         properties.computeIfAbsent(target, ignored -> new LinkedHashMap<>());
-                for (Map.Entry<String, Double> entry
-                        : properties.getOrDefault(id, Map.of()).entrySet()) {
-                    targetProperties.merge(entry.getKey(), entry.getValue(), Double::sum);
-                }
+                mergeProperties(targetProperties, node,
+                        properties.getOrDefault(id, Map.of()));
             }
         }
         applyAspects(aspects, activeIds, properties, active);
+        applyMajorIds(build.activeItems(), abilityClass, activeIds, properties, active);
 
         for (JsonObject node : active) {
             JsonArray effects = array(node, "effects");
@@ -258,15 +263,110 @@ public final class DamageCalculator {
                 if (rawProperties != null) {
                     Map<String, Double> targetProperties =
                             properties.computeIfAbsent(target, ignored -> new LinkedHashMap<>());
-                    for (Map.Entry<String, JsonElement> entry : rawProperties.entrySet()) {
-                        if (entry.getValue().isJsonPrimitive()
-                                && entry.getValue().getAsJsonPrimitive().isNumber()) {
-                            targetProperties.merge(
-                                    entry.getKey(), entry.getValue().getAsDouble(), Double::sum);
-                        }
-                    }
+                    mergeProperties(targetProperties, ability, numericProperties(rawProperties));
                 }
                 active.add(ability);
+            }
+        }
+    }
+
+    private static void applyMajorIds(
+            List<WynnItem> items,
+            CharacterClass abilityClass,
+            Set<Integer> activeIds,
+            Map<Integer, Map<String, Double>> properties,
+            List<JsonObject> active
+    ) {
+        Set<String> applied = new LinkedHashSet<>();
+        for (WynnItem item : items) {
+            for (String name : item.majorIds().keySet()) {
+                applyMajorId(name, abilityClass, activeIds, properties, active, applied);
+            }
+        }
+        for (String name : WynnBuilderSetBonuses.majorIdsForItems(items)) {
+            applyMajorId(name, abilityClass, activeIds, properties, active, applied);
+        }
+    }
+
+    private static void applyMajorId(
+            String name,
+            CharacterClass abilityClass,
+            Set<Integer> activeIds,
+            Map<Integer, Map<String, Double>> properties,
+            List<JsonObject> active,
+            Set<String> applied
+    ) {
+        String normalized = normalizeName(name);
+        if (!applied.add(normalized)) return;
+        JsonObject majorId = majorIds().get(normalized);
+        JsonArray abilities = majorId == null ? null : array(majorId, "abilities");
+        if (abilities == null) return;
+        for (JsonElement element : abilities) {
+            try {
+                if (!element.isJsonObject()) {
+                    throw new IllegalArgumentException("Ability is not an object");
+                }
+                JsonObject ability = element.getAsJsonObject();
+                String requiredClass = string(ability, "class", "Any");
+                if (!"Any".equals(requiredClass)
+                        && !abilityClass.displayName().equals(requiredClass)) {
+                    continue;
+                }
+                if (!dependenciesSatisfied(ability, activeIds)) continue;
+                int target = integer(ability, "base_abil", -1);
+                if (target >= 0 && !activeIds.contains(target)) continue;
+                JsonObject rawProperties = object(ability, "properties");
+                if (target >= 0 && rawProperties != null) {
+                    Map<String, Double> targetProperties =
+                            properties.computeIfAbsent(target, ignored -> new LinkedHashMap<>());
+                    mergeProperties(targetProperties, ability, numericProperties(rawProperties));
+                }
+                active.add(ability);
+            } catch (RuntimeException exception) {
+                PlannerLog.LOGGER.debug(
+                        "Skipping malformed ability for WynnBuilder Major ID {}.", name, exception);
+            }
+        }
+    }
+
+    private static boolean dependenciesSatisfied(JsonObject ability, Set<Integer> activeIds) {
+        JsonArray dependencies = array(ability, "dependencies");
+        if (dependencies == null) return true;
+        for (JsonElement dependency : dependencies) {
+            if (!dependency.isJsonPrimitive()
+                    || !dependency.getAsJsonPrimitive().isNumber()
+                    || !activeIds.contains(dependency.getAsInt())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static Map<String, Double> numericProperties(JsonObject source) {
+        Map<String, Double> result = new LinkedHashMap<>();
+        for (Map.Entry<String, JsonElement> entry : source.entrySet()) {
+            if (entry.getValue().isJsonPrimitive()
+                    && entry.getValue().getAsJsonPrimitive().isNumber()) {
+                result.put(entry.getKey(), entry.getValue().getAsDouble());
+            }
+        }
+        return result;
+    }
+
+    private static void mergeProperties(
+            Map<String, Double> target,
+            JsonObject ability,
+            Map<String, Double> additions
+    ) {
+        JsonObject propertyBehavior = object(ability, "prop_behavior");
+        boolean overwriteAll = "overwrite".equals(string(ability, "behavior", ""));
+        for (Map.Entry<String, Double> entry : additions.entrySet()) {
+            boolean overwrite = overwriteAll || propertyBehavior != null
+                    && "overwrite".equals(string(propertyBehavior, entry.getKey(), ""));
+            if (overwrite) {
+                target.put(entry.getKey(), entry.getValue());
+            } else {
+                target.merge(entry.getKey(), entry.getValue(), Double::sum);
             }
         }
     }
@@ -819,6 +919,17 @@ public final class DamageCalculator {
         return trees;
     }
 
+    private static synchronized Map<String, JsonObject> majorIds() {
+        String version = WynnBuilderVersions.latest();
+        long revision = WynnBuilderDataFiles.revision(version);
+        if (!version.equals(majorIdVersion) || revision != majorIdRevision) {
+            majorIds = loadMajorIds();
+            majorIdVersion = version;
+            majorIdRevision = revision;
+        }
+        return majorIds;
+    }
+
     private static Map<String, JsonArray> loadTrees() {
         try {
             JsonObject root = WynnBuilderDataFiles.read(
@@ -831,6 +942,36 @@ public final class DamageCalculator {
         } catch (Exception ignored) {
             return Map.of();
         }
+    }
+
+    private static Map<String, JsonObject> loadMajorIds() {
+        try {
+            return parseMajorIds(WynnBuilderDataFiles.read(WynnBuilderDataFiles.File.MAJOR_IDS));
+        } catch (RuntimeException exception) {
+            PlannerLog.LOGGER.warn("Could not load WynnBuilder Major ID data.", exception);
+            return Map.of();
+        }
+    }
+
+    private static Map<String, JsonObject> parseMajorIds(JsonElement source) {
+        if (source == null || !source.isJsonObject()) {
+            throw new IllegalArgumentException("Major ID data is not an object");
+        }
+        Map<String, JsonObject> result = new LinkedHashMap<>();
+        for (Map.Entry<String, JsonElement> entry : source.getAsJsonObject().entrySet()) {
+            try {
+                if (!entry.getValue().isJsonObject()) {
+                    throw new IllegalArgumentException("Major ID is not an object");
+                }
+                JsonObject majorId = entry.getValue().getAsJsonObject();
+                result.put(normalizeName(entry.getKey()), majorId);
+                result.put(normalizeName(string(majorId, "displayName", entry.getKey())), majorId);
+            } catch (RuntimeException exception) {
+                PlannerLog.LOGGER.debug(
+                        "Skipping malformed WynnBuilder Major ID {}.", entry.getKey(), exception);
+            }
+        }
+        return Map.copyOf(result);
     }
 
     private static double[] doubles(JsonArray values) {
@@ -876,11 +1017,11 @@ public final class DamageCalculator {
     ) {
         public PartResult summaryPart() {
             for (PartResult part : parts) {
-                if (part.name().equalsIgnoreCase(displayPart)) {
+                if (part.name().equals(displayPart)) {
                     return part;
                 }
             }
-            return parts.stream().filter(PartResult::display).findFirst().orElse(null);
+            return null;
         }
     }
 

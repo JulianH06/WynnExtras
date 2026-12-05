@@ -19,7 +19,9 @@ import org.lwjgl.glfw.GLFW;
 public final class WorkspaceTabs {
     private static final int TAB_GAP = 3;
     private static final int TAB_WIDTH = 118;
+    private static final int HISTORY_WIDTH = 45;
     private static final int CONTROL_HEIGHT = 22;
+    private static final int END_CONTROL_WIDTH = 28;
     private static final int CONTROL_GAP = 4;
     private static final int TAB_HEIGHT = 28;
     private static final int TAB_SCROLLBAR_GAP = 5;
@@ -108,7 +110,6 @@ public final class WorkspaceTabs {
             int x, int y, int width, Consumer<ThemedButton> add) {
         var workspace = ToolWorkspaceManager.getInstance();
 
-        int historyWidth = 45;
         ThemedButton back = new ThemedButton(x, y, 21, CONTROL_HEIGHT, Text.literal("<"),
                 () -> WorkspaceNavigation.back(parent)).setTextScale(CONTROL_TEXT_SCALE);
         back.setEnabled(WorkspaceNavigation.canGoBack());
@@ -120,11 +121,9 @@ public final class WorkspaceTabs {
         forward.setHoverText(Text.literal("Forward"));
         add.accept(forward);
 
-        int toolX = x + historyWidth + 6;
-        int controlsWidth = 22;
-        int controls = x + width - controlsWidth;
-        int toolWidth = Math.max(45, (controls - toolX - 3)
-                / ToolWorkspaceManager.Type.values().length);
+        int toolX = x + HISTORY_WIDTH + 6;
+        int controls = x + width - END_CONTROL_WIDTH;
+        int toolWidth = toolButtonWidth(width);
         int buttonX = toolX;
         for (var type : ToolWorkspaceManager.Type.values()) {
             ThemedButton tool = new ThemedButton(buttonX, y, toolWidth - 3, CONTROL_HEIGHT,
@@ -136,34 +135,44 @@ public final class WorkspaceTabs {
             add.accept(tool);
             buttonX += toolWidth;
         }
-        ThemedButton info = new ThemedButton(controls, y, 21, CONTROL_HEIGHT, Text.literal("i"), () -> {})
+        ThemedButton info = new ThemedButton(controls, y, END_CONTROL_WIDTH, CONTROL_HEIGHT, Text.literal("i"), () -> {})
                 .setTextScale(1.5F).setTextOffset(0.5F, 0.0F);
         info.setHoverLines(List.of(
-                Text.literal("Info"),
-                Text.literal("This Menu is heavily inspired by WynnBuilder, WynnCrafter and WynnAtlas and it could not exist without their amazing work"),
+                Text.literal("About WEBuilder"),
+                Text.literal("This is the first version of WEBuilder. It has been tested a lot, but some bugs might remain due to its scale."),
+                Text.literal("We plan to integrate it more closely with other WynnExtras features in the future, most notably the bank overlay."),
+                Text.literal("If you find any bugs or have any suggestions on how to improve this we'd gladly hear from you!"),
+                Text.literal("The best place to do that is our Discord! You can join it with /we discord"),
+                Text.literal(""),
+                Text.literal("WEBuilder is heavily inspired by WynnBuilder, WynnCrafter and WynnAtlas and could not exist without their amazing work"),
                 Text.literal("You can find their website at https://wynnbuilder.github.io or by clicking the \"Browser\" button in the bottom right"),
-                Text.literal("Thanks to hppeng, ferricles, reschan, blankman, davidwnguyen and all other WynnBuilder contributors for making this possible")
+                Text.literal("Thanks to hppeng, ferricles, reschan, blankman, davidwnguyen, and all other WynnBuilder contributors for making this possible!")
         ));
         add.accept(info);
 
         int tabY = y + CONTROL_HEIGHT + CONTROL_GAP;
         var tabs = workspace.tabs(currentType);
-        int stripWidth = width - controlsWidth - 3;
+        int tabsWidth = tabs.isEmpty() ? 0 : tabs.size() * (TAB_WIDTH + TAB_GAP) - TAB_GAP;
+        int alignedTabWidth = tabAlignmentWidth(width);
         SmoothScroll scroll = SCROLL.computeIfAbsent(currentType, ignored -> new SmoothScroll());
-        int maxScroll = Math.max(0, tabs.size() * (TAB_WIDTH + TAB_GAP) - TAB_GAP - stripWidth);
+        int maxScroll = Math.max(0, tabsWidth - alignedTabWidth);
+        int stripWidth = maxScroll > 0 ? alignedTabWidth : tabsWidth + TAB_GAP;
+        int visibleTabWidth = maxScroll > 0 ? alignedTabWidth : stripWidth;
         scroll.clamp(0, maxScroll);
         int active = 0;
         for (int i = 0; i < tabs.size(); i++) if (tabs.get(i).id().equals(activeId)) active = i;
         if (!tabs.isEmpty()) {
             int activeLeft = active * (TAB_WIDTH + TAB_GAP);
             if (activeLeft < scroll.position()) scroll.jump(activeLeft);
-            else if (activeLeft + TAB_WIDTH > scroll.position() + stripWidth) {
-                scroll.jump(Math.min(maxScroll, activeLeft + TAB_WIDTH - stripWidth));
+            else if (activeLeft + TAB_WIDTH > scroll.position() + visibleTabWidth) {
+                scroll.jump(Math.min(maxScroll, activeLeft + TAB_WIDTH - visibleTabWidth));
             }
             add.accept(new TabStrip(parent, activeId, x, tabY, stripWidth, tabs, scroll, maxScroll, active));
         }
 
-        ThemedButton plus = new ThemedButton(controls, tabY, 21, CONTROL_HEIGHT, Text.literal("+"),
+        int plusX = maxScroll > 0 ? controls : tabs.isEmpty() ? x : x + tabsWidth + TAB_GAP;
+        ThemedButton plus = new ThemedButton(
+                plusX, tabY, END_CONTROL_WIDTH, TAB_HEIGHT, Text.literal("+"),
                 () -> WorkspaceNavigation.add(parent, currentType))
                 .setTextScale(1.5F).setTextOffset(0.5F, 0.0F);
         plus.setHoverText(Text.literal("New " + toolName(currentType) + " tab"));
@@ -174,19 +183,30 @@ public final class WorkspaceTabs {
             double mouseX, double mouseY, double horizontal, double vertical) {
         double amount = vertical != 0 ? vertical : horizontal;
         int tabY = y + CONTROL_HEIGHT + CONTROL_GAP;
-        if (amount == 0 || mouseX < x || mouseX >= x + width - 25
-                || mouseY < tabY || mouseY >= tabY + TAB_STRIP_HEIGHT) {
+        if (amount == 0 || mouseY < tabY || mouseY >= tabY + TAB_STRIP_HEIGHT) {
             return false;
         }
         var workspace = ToolWorkspaceManager.getInstance();
         var current = workspace.find(id);
         if (current == null) return false;
         List<ToolWorkspaceManager.Tab> tabs = workspace.tabs(current.type());
-        int stripWidth = width - 25;
-        int maxScroll = Math.max(0, tabs.size() * (TAB_WIDTH + TAB_GAP) - TAB_GAP - stripWidth);
+        int stripWidth = tabAlignmentWidth(width);
+        int maxScroll = Math.max(0, tabs.size() * (TAB_WIDTH + TAB_GAP) - TAB_GAP
+                - tabAlignmentWidth(width));
+        if (maxScroll == 0 || mouseX < x || mouseX >= x + stripWidth) return false;
         SCROLL.computeIfAbsent(current.type(), ignored -> new SmoothScroll())
                 .move((float) -amount * 54.0F, 0, maxScroll);
         return true;
+    }
+
+    private static int toolButtonWidth(int width) {
+        int toolX = HISTORY_WIDTH + 6;
+        int controls = width - END_CONTROL_WIDTH;
+        return Math.max(45, (controls - toolX - 3) / ToolWorkspaceManager.Type.values().length);
+    }
+
+    private static int tabAlignmentWidth(int width) {
+        return HISTORY_WIDTH + 6 + toolButtonWidth(width) * ToolWorkspaceManager.Type.values().length - 3;
     }
 
     static TextFieldWidget nameField(String id, int x, int y, int width, Consumer<String> renamed) {
@@ -233,7 +253,9 @@ public final class WorkspaceTabs {
         protected void drawContent(DrawContext context, int mouseX, int mouseY, float delta) {
             setHoverText(null);
             float offset = scroll.update(delta);
-            ui.enableScissor(getX(), getY(), getX() + getWidth(), getY() + getHeight());
+            int scissorOffset = maxScroll > 0 ? 1 : 0;
+            ui.enableScissor(getX() + scissorOffset, getY(),
+                    getX() + getWidth() + scissorOffset, getY() + getHeight());
             try {
                 for (int i = 0; i < tabs.size(); i++) {
                     var tab = tabs.get(i);

@@ -419,6 +419,7 @@ public final class WynnBuilderDataFiles {
         ITEMS("items.json"),
         ASPECTS("aspects.json"),
         ABILITY_TREE("atree.json"),
+        MAJOR_IDS("majid.json"),
         INGREDIENTS("ingreds.json"),
         RECIPES("recipes.json"),
         TOMES("tomes.json"),

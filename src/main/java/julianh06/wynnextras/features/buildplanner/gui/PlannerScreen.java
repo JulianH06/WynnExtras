@@ -29,6 +29,13 @@ abstract class PlannerScreen extends WEScreen {
     @Override protected int getMinLogicalHeight() { return (int) Math.round(600 * scaleFactor); }
 
     @Override
+    public void computeScaleAndOffsets() {
+        super.computeScaleAndOffsets();
+        scaleFactor = getTargetScaleFactor();
+        if (ui != null) ui.updateContext(drawContext, scaleFactor, xStart, yStart);
+    }
+
+    @Override
     protected void init() {
         if (focusedWidget instanceof ThemedButton) setFocusedWidget(null);
         rootWidgets.removeIf(ThemedButton.class::isInstance);

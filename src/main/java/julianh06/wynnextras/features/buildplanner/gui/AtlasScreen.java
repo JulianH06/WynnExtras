@@ -338,24 +338,33 @@ final class AtlasScreen extends PlannerScreen {
                     fitted(AtlasSearch.label(filter.key()), selectorWidth, CONTROL_TEXT_SCALE),
                     () -> chooseItemProperty(chosen -> {
                         var list = new ArrayList<>(state.strings());
-                        list.set(index, chosen);
+                        list.set(index, new AtlasState.StringFilter(chosen.key(), chosen.value(), filter.excluded()));
                         updateLists(state.filters(), state.excluded(), list);
                     }));
-            int valueWidth = w - selectorWidth - 44;
+            int modeWidth = 82;
+            button(x + selectorWidth + 6, y, modeWidth, CONTROL_HEIGHT,
+                    fitted(filter.excluded() ? "Without" : "With", modeWidth, CONTROL_TEXT_SCALE), () -> {
+                var list = new ArrayList<>(state.strings());
+                list.set(index, new AtlasState.StringFilter(filter.key(), filter.value(), !filter.excluded()));
+                updateLists(state.filters(), state.excluded(), list);
+            }).setHoverText(Text.literal(filter.excluded()
+                    ? "Show items without this property" : "Show items with this property"));
+            int valueX = x + selectorWidth + modeWidth + 12;
+            int valueWidth = w - selectorWidth - modeWidth - 50;
             if (selectableProperty(filter.key())) {
-                button(x + selectorWidth + 6, y, valueWidth, CONTROL_HEIGHT,
+                button(valueX, y, valueWidth, CONTROL_HEIGHT,
                         fitted(filter.value().isBlank() ? "Choose..." : propertyValueLabel(filter.key(), filter.value()),
                                 valueWidth, CONTROL_TEXT_SCALE),
                         () -> choosePropertyValue(filter.key(), value -> {
                             var list = new ArrayList<>(state.strings());
-                            list.set(index, new AtlasState.StringFilter(filter.key(), value));
+                            list.set(index, new AtlasState.StringFilter(filter.key(), value, filter.excluded()));
                             updateLists(state.filters(), state.excluded(), list);
                         }));
             } else {
-                field(x + selectorWidth + 6, y, valueWidth, filter.value(),
+                field(valueX, y, valueWidth, filter.value(),
                         filter.key().equals("lore") ? "Search lore..." : "Contains...", value -> {
                             var list = new ArrayList<>(state.strings());
-                            list.set(index, new AtlasState.StringFilter(filter.key(), value));
+                            list.set(index, new AtlasState.StringFilter(filter.key(), value, filter.excluded()));
                             updateInputs(state.query(), state.category(), state.rarity(), state.filters(),
                                     state.excluded(), list);
                         });
@@ -583,6 +592,7 @@ final class AtlasScreen extends PlannerScreen {
         field.setTextColor(CustomColor.fromInt(UiTheme.TEXT));
         field.setPlaceholderColor(CustomColor.fromInt(UiTheme.MUTED));
         field.setCursorColor(CustomColor.fromInt(UiTheme.TEXT));
+        field.setDisabledTooltip(null);
         field.setOnChange(change);
         inputFields.add(field);
         addRootWidget(field);

@@ -98,8 +98,21 @@ final class SavedBuildsScreen extends PlannerScreen {
     }
 
     @Override
+    protected boolean shouldRenderBlur() {
+        return false;
+    }
+
+    @Override
+    protected boolean shouldRenderBackground() {
+        return false;
+    }
+
+    @Override
     protected void init() {
         String query = search == null ? "" : search.getText();
+        if (parent instanceof BuilderScreen builder) builder.init();
+        else if (parent instanceof CrafterScreen crafter) crafter.init();
+        else if (parent instanceof EmptyWorkspaceScreen emptyWorkspace) emptyWorkspace.init();
         super.init();
         clearChildren();
         actions.clear();
@@ -346,6 +359,11 @@ final class SavedBuildsScreen extends PlannerScreen {
     @Override
     public boolean mouseClicked(Click click, boolean doubled) {
         Click logical = logicalClick(click);
+        if (logical.button() == 0 && (logical.x() < left || logical.x() >= left + panelWidth
+                || logical.y() < top || logical.y() >= top + panelHeight)) {
+            close();
+            return true;
+        }
         if (scrollbar.mouseClicked(logical.x(), logical.y(), logical.button())) return true;
         positionCards();
         if (logical.y() >= viewportTop && logical.y() < viewportBottom) {
@@ -357,6 +375,12 @@ final class SavedBuildsScreen extends PlannerScreen {
         } finally {
             restoreCardControlVisibility();
         }
+    }
+
+    @Override
+    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+        parent.render(context, -1, -1, delta);
+        super.render(context, mouseX, mouseY, delta);
     }
 
     @Override
@@ -376,6 +400,7 @@ final class SavedBuildsScreen extends PlannerScreen {
 
     @Override
     protected void drawPlannerContent(DrawContext context, int mouseX, int mouseY, float delta) {
+        ui.fill(0, 0, width, height, 0x99000000);
         UiTheme.drawPanel(context, ui, left, top, panelWidth, panelHeight);
         scroll.update(delta);
         positionCards();

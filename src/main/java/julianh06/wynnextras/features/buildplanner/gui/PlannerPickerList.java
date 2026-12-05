@@ -72,6 +72,7 @@ final class PlannerPickerList<T> extends Widget {
                         ui.popMatrix();
                     } else {
                         boolean hovered = mouseX >= left && mouseX < left + listWidth - 6
+                                && mouseY >= top && mouseY < top + listHeight
                                 && mouseY >= rowY && mouseY < rowY + row.height();
                         renderer.render(context, ui, textRenderer(), row.value(), left, rowY,
                                 listWidth - 6, row.height(), hovered);

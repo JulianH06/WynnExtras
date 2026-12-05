@@ -77,8 +77,7 @@ public final class AtlasSearch {
                         || matchesSelection(state.rarity(), entry.rarity()))
                 .filter(entry -> ranges.stream().allMatch(range -> range.matches(entry)))
                 .filter(entry -> state.excluded().stream().allMatch(key -> entry.stats().getOrDefault(key, 0D) == 0))
-                .filter(entry -> state.strings().stream().allMatch(filter ->
-                        normalized(stringValue(entry, filter.key())).contains(normalized(filter.value()))))
+                .filter(entry -> state.strings().stream().allMatch(filter -> matchesProperty(entry, filter)))
                 .filter(entry -> query.isEmpty() || entry.searchText().contains(query))
                 .sorted(order.thenComparing(Entry::name, String.CASE_INSENSITIVE_ORDER)).toList();
     }
@@ -271,6 +270,11 @@ public final class AtlasSearch {
             case "attackSpeed" -> item.attackSpeed();
             default -> throw new IllegalArgumentException("Unknown item property filter: " + key);
         };
+    }
+
+    private static boolean matchesProperty(Entry entry, AtlasState.StringFilter filter) {
+        boolean matches = normalized(stringValue(entry, filter.key())).contains(normalized(filter.value()));
+        return filter.excluded() ? !matches : matches;
     }
 
     private static double bound(String input, double empty) {

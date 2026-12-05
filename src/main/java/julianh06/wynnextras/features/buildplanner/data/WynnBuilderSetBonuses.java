@@ -5,12 +5,13 @@ import com.google.gson.JsonObject;
 import julianh06.wynnextras.features.buildplanner.PlannerLog;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
 public final class WynnBuilderSetBonuses {
-    private static final Data EMPTY = new Data(Map.of(), Map.of(), Map.of());
+    private static final Data EMPTY = new Data(Map.of(), Map.of(), Map.of(), Map.of());
     private static volatile Data data;
 
     private WynnBuilderSetBonuses() {}
@@ -31,6 +32,22 @@ public final class WynnBuilderSetBonuses {
             }
         });
         return result;
+    }
+
+    public static List<String> majorIdsForItems(List<WynnItem> items) {
+        Data current = data();
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        for (WynnItem item : items) {
+            for (String set : current.itemSets.getOrDefault(normalize(item.displayName()), List.of())) {
+                counts.merge(set, 1, Integer::sum);
+            }
+        }
+        LinkedHashSet<String> result = new LinkedHashSet<>();
+        counts.forEach((set, count) -> {
+            List<List<String>> tiers = current.majorIds.getOrDefault(set, List.of());
+            if (count <= tiers.size()) result.addAll(tiers.get(count - 1));
+        });
+        return List.copyOf(result);
     }
 
     public static List<SetInfo> forItem(WynnItem item) {
@@ -76,6 +93,7 @@ public final class WynnBuilderSetBonuses {
             Map<String, List<String>> itemSets = new LinkedHashMap<>();
             Map<String, List<String>> setItems = new LinkedHashMap<>();
             Map<String, List<Map<String, Integer>>> bonuses = new LinkedHashMap<>();
+            Map<String, List<List<String>>> majorIds = new LinkedHashMap<>();
             for (Map.Entry<String, JsonElement> entry : sets.entrySet()) {
                 try {
                     JsonObject set = entry.getValue().getAsJsonObject();
@@ -88,13 +106,19 @@ public final class WynnBuilderSetBonuses {
                     }
                     setItems.put(entry.getKey(), List.copyOf(items));
                     List<Map<String, Integer>> tiers = new ArrayList<>();
-                    for (JsonElement tier : set.getAsJsonArray("bonuses")) tiers.add(parseBonus(tier));
+                    List<List<String>> majorIdTiers = new ArrayList<>();
+                    for (JsonElement tier : set.getAsJsonArray("bonuses")) {
+                        tiers.add(parseBonus(tier));
+                        majorIdTiers.add(parseMajorIds(tier));
+                    }
                     bonuses.put(entry.getKey(), List.copyOf(tiers));
+                    majorIds.put(entry.getKey(), List.copyOf(majorIdTiers));
                 } catch (RuntimeException exception) {
                     PlannerLog.LOGGER.debug("Skipping malformed WynnBuilder set {}.", entry.getKey(), exception);
                 }
             }
-            return new Data(immutableLists(itemSets), Map.copyOf(setItems), Map.copyOf(bonuses));
+            return new Data(immutableLists(itemSets), Map.copyOf(setItems), Map.copyOf(bonuses),
+                    Map.copyOf(majorIds));
         } catch (RuntimeException exception) {
             PlannerLog.LOGGER.warn("Could not load WynnBuilder set bonuses.", exception);
             return EMPTY;
@@ -111,6 +135,18 @@ public final class WynnBuilderSetBonuses {
             }
         }
         return Map.copyOf(result);
+    }
+
+    private static List<String> parseMajorIds(JsonElement element) {
+        JsonElement rawMajorIds = element.getAsJsonObject().get("majorIds");
+        if (rawMajorIds == null || !rawMajorIds.isJsonArray()) return List.of();
+        List<String> result = new ArrayList<>();
+        for (JsonElement majorId : rawMajorIds.getAsJsonArray()) {
+            if (majorId.isJsonPrimitive() && majorId.getAsJsonPrimitive().isString()) {
+                result.add(majorId.getAsString());
+            }
+        }
+        return List.copyOf(result);
     }
 
     private static Map<String, List<String>> immutableLists(Map<String, List<String>> source) {
@@ -155,6 +191,7 @@ public final class WynnBuilderSetBonuses {
     private record Data(
             Map<String, List<String>> itemSets,
             Map<String, List<String>> setItems,
-            Map<String, List<Map<String, Integer>>> bonuses
+            Map<String, List<Map<String, Integer>>> bonuses,
+            Map<String, List<List<String>>> majorIds
     ) {}
 }

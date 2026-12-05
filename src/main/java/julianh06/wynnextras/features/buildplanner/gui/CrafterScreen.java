@@ -215,13 +215,14 @@ public final class CrafterScreen extends PlannerScreen {
             pageButton(cellX, cellY, cellWidth, 36, "", () -> selectSlot(slot), true);
         }
         List<String> copies = List.of("Reset", "Copy Hash", "Copy Short", "Copy Long");
-        int copyWidth = (w - 60) / 4;
         for (int i = 0; i < copies.size(); i++) {
             String action = copies.get(i);
-            pageButton(8 + i * (copyWidth + 4), 347, copyWidth, 28, action,
+            int buttonX = 8 + (w - 44) * i / 4;
+            int nextButtonX = 8 + (w - 44) * (i + 1) / 4;
+            pageButton(buttonX, 347, nextButtonX - buttonX - 4, 28, action,
                     () -> footerAction(action), i == 0 || preview != null).setHoverText(null);
         }
-        pageButton(24 + copyWidth * 4, 347, 28, 28, "i", () -> {}, true)
+        pageButton(w - 36, 347, 28, 28, "i", () -> {}, true)
                 .setTextScale(1.5F).setTextOffset(0.5F, 0.0F).setHoverLines(List.of(
                 Text.literal("Controls").formatted(Formatting.UNDERLINE),
                 Text.literal("Click: ").formatted(Formatting.WHITE)
@@ -240,16 +241,20 @@ public final class CrafterScreen extends PlannerScreen {
                         .append(Text.literal("Undo/redo craft changes").formatted(Formatting.GRAY)),
                 Text.literal("Right-click: ").formatted(Formatting.WHITE)
                         .append(Text.literal("Clear slot").formatted(Formatting.GRAY))));
-        List<String> labels = new ArrayList<>(List.of("Back", "Save", "Saved", "Paste", "Browser"));
+        List<String> labels = new ArrayList<>(List.of(
+                "Import", "WynnBuilder", "Share", "Save Craft", "Saved Crafts", "Close"));
         var destination = workspace.craftTarget(toolTabId);
-        if (destination != null) labels.add("Equip");
+        if (destination != null) labels.add(labels.size() - 1, "Equip");
         int buttonWidth = (panelWidth - 24 - (labels.size() - 1) * 5) / labels.size();
         for (int i = 0; i < labels.size(); i++) {
             String label = labels.get(i);
             ThemedButton button = new ThemedButton(left + 12 + i * (buttonWidth + 5), top + panelHeight - 30,
                     buttonWidth, 22, Text.literal(label), () -> footerAction(label))
                     .setTextScale(BUTTON_TEXT_SCALE);
-            if (label.equals("Save")) button.setEnabled(preview != null);
+            if (label.equals("Share")) {
+                button.setHoverText(Text.literal("Copy the current craft as a WynnBuilder link to the clipboard."));
+            }
+            if (label.equals("Save Craft")) button.setEnabled(preview != null);
             if (label.equals("Equip")) {
                 button.setEnabled(preview != null && CraftedItemCodec.matchesSlot(preview, destination.slotType()));
                 button.setHoverText(Text.literal("Equip in the original builder slot. Consumables cannot be equipped."));
@@ -296,6 +301,7 @@ public final class CrafterScreen extends PlannerScreen {
         field.setTextColor(CustomColor.fromInt(UiTheme.TEXT));
         field.setPlaceholderColor(CustomColor.fromInt(UiTheme.MUTED));
         field.setCursorColor(CustomColor.fromInt(UiTheme.TEXT));
+        field.setDisabledTooltip(null);
         return field;
     }
 
@@ -430,20 +436,22 @@ public final class CrafterScreen extends PlannerScreen {
 
     private void footerAction(String action) {
         switch (action) {
-            case "Back" -> close();
-            case "Save" -> client.setScreen(new SaveCraftScreen(this, workspace.find(toolTabId).name(),
+            case "Close" -> close();
+            case "Save Craft" -> client.setScreen(new SaveCraftScreen(this, workspace.find(toolTabId).name(),
                     CraftedItemCodec.encode(craft)));
-            case "Saved" -> client.setScreen(new SavedBuildsScreen(this, parent, true));
+            case "Saved Crafts" -> client.setScreen(new SavedBuildsScreen(this, parent, true));
             case "Reset" -> client.setScreen(new ThemedConfirmScreen(confirmed -> {
                 if (confirmed) change(CraftedItemCodec.emptyCraft(recipe().type()));
                 client.setScreen(this);
             }, Text.literal("Reset this craft?"), Text.literal("This clears all six ingredients and resets materials.")));
-            case "Paste" -> importCode(client.keyboard.getClipboard());
-            case "Browser" -> {
+            case "Import" -> importCode(client.keyboard.getClipboard());
+            case "WynnBuilder" -> {
                 LinkUtils.openLink("https://wynnbuilder.github.io/crafter/#"
                         + CraftedItemCodec.encode(craft).substring(3));
                 notice = "Opened current recipe in WynnBuilder.";
             }
+            case "Share" -> client.keyboard.setClipboard("https://wynnbuilder.github.io/crafter/#"
+                    + CraftedItemCodec.encode(craft).substring(3));
             case "Copy Hash", "Copy Short", "Copy Long" -> {
                 String code = CraftedItemCodec.encode(craft);
                 client.keyboard.setClipboard(action.equals("Copy Hash") ? code
