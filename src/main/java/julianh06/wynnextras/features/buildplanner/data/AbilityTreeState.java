@@ -21,8 +21,8 @@ public final class AbilityTreeState {
     private final Map<CharacterClass, LinkedHashSet<String>> selectedByClass = new LinkedHashMap<>();
 
     public Set<String> selected(CharacterClass abilityClass) {
-        return Collections.unmodifiableSet(
-                selectedByClass.computeIfAbsent(abilityClass, ignored -> new LinkedHashSet<>()));
+        Set<String> selected = selectedByClass.get(abilityClass);
+        return selected == null ? Set.of() : Collections.unmodifiableSet(selected);
     }
 
     public int spent(AbilityTreeDefinition definition) {

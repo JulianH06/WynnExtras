@@ -496,6 +496,7 @@ public final class BuilderScreen extends PlannerScreen {
                 powderCodes.put(slot, text.toLowerCase());
                 invalidateStats();
             });
+            powderField.setOnBlur(ignored -> commitBuildChange());
             addDynamicField(powderField);
         }
         for (int i = 0; i < offhands.size(); i++) {
@@ -532,6 +533,7 @@ public final class BuilderScreen extends PlannerScreen {
                 Offhand current = offhands.get(index);
                 offhands.set(index, new Offhand(current.item(), text.toLowerCase(Locale.ROOT)));
             });
+            powderField.setOnBlur(ignored -> commitBuildChange());
             addDynamicField(powderField);
         }
 
@@ -561,7 +563,10 @@ public final class BuilderScreen extends PlannerScreen {
                 skillPointSuccess = "";
                 refreshSkillFields(false);
             });
-            skillField.setOnBlur(ignored -> refreshSkillFields(true));
+            skillField.setOnBlur(ignored -> {
+                refreshSkillFields(true);
+                commitBuildChange();
+            });
             skillFields.add(skillField);
             addDynamicField(skillField);
         }
@@ -856,7 +861,7 @@ public final class BuilderScreen extends PlannerScreen {
         recalculateSkillPointPlan();
         closePicker();
         rebuildWidgets();
-        saveWorkspace();
+        commitBuildChange();
     }
 
     private void openPicker(BuildSlot slot) {
@@ -905,7 +910,7 @@ public final class BuilderScreen extends PlannerScreen {
         recalculateSkillPointPlan();
         closePicker();
         rebuildWidgets();
-        saveWorkspace();
+        commitBuildChange();
     }
 
     private boolean hasDuplicateOffhand(WynnItem item, int replacedIndex) {
@@ -919,7 +924,7 @@ public final class BuilderScreen extends PlannerScreen {
         if (index < 0 || index >= offhands.size()) return;
         offhands.remove(index);
         recalculateSkillPointPlan();
-        saveWorkspace();
+        commitBuildChange();
         rebuildWidgets();
     }
 
@@ -939,6 +944,7 @@ public final class BuilderScreen extends PlannerScreen {
         powderCodes.remove(pickerSlot);
         recalculateSkillPointPlan();
         closePicker();
+        commitBuildChange();
     }
 
     private boolean pickerOpen() {
@@ -1091,14 +1097,14 @@ public final class BuilderScreen extends PlannerScreen {
     private void clearTomeSlot(String slot) {
         selectTome(slot, null);
         invalidateStats();
-        saveWorkspace();
+        commitBuildChange();
         rebuildWidgets();
     }
 
     private void clearAspectSlot(String slot) {
         selectAspect(slot, null);
         invalidateStats();
-        saveWorkspace();
+        commitBuildChange();
         rebuildWidgets();
     }
 
@@ -1107,7 +1113,7 @@ public final class BuilderScreen extends PlannerScreen {
         if (selection == null) return;
         int tier = selection.tier() >= selection.aspect().tiers().size() ? 1 : selection.tier() + 1;
         selectAspect(slot, new AspectSelection(selection.aspect(), tier));
-        saveWorkspace();
+        commitBuildChange();
         rebuildWidgets();
     }
 
@@ -1127,7 +1133,7 @@ public final class BuilderScreen extends PlannerScreen {
         client.setScreen(new CraftingChoiceScreen(this, "Choose " + slot.label(), choices, choice -> {
             selectTome(slot.key(), choice.id() < 0 ? null : tomes.get(choice.id()));
             invalidateStats();
-            saveWorkspace();
+            commitBuildChange();
         }));
     }
 
@@ -1390,7 +1396,7 @@ public final class BuilderScreen extends PlannerScreen {
                 selectAspect(slot, new AspectSelection(aspect, aspect.tiers().size()));
             }
             invalidateStats();
-            saveWorkspace();
+            commitBuildChange();
         }));
     }
 
@@ -1423,7 +1429,7 @@ public final class BuilderScreen extends PlannerScreen {
     private void toggleAbilityBoost(String id) {
         if (!selectedAbilityBoosts.remove(id)) selectedAbilityBoosts.add(id);
         invalidateStats();
-        saveWorkspace();
+        commitBuildChange();
         rebuildWidgets();
     }
 
@@ -1485,6 +1491,7 @@ public final class BuilderScreen extends PlannerScreen {
                     invalidateStats();
                     saveWorkspace();
                 });
+        slider.setOnBlur(ignored -> commitBuildChange());
         slider.setUiScaleFactor(1.0D);
         powderBoostSliders.add(slider);
         addRootWidget(slider);
@@ -1502,7 +1509,7 @@ public final class BuilderScreen extends PlannerScreen {
             selectedPowderSpecials.put(name, level);
         }
         invalidateStats();
-        saveWorkspace();
+        commitBuildChange();
         rebuildWidgets();
     }
 
@@ -1574,7 +1581,7 @@ public final class BuilderScreen extends PlannerScreen {
     private void toggleRaidBuff(BuildBoosts.Raid raid, int tier, String buff) {
         if (selectedRaidBuffs.remove(buff)) {
             invalidateStats();
-            saveWorkspace();
+            commitBuildChange();
             rebuildWidgets();
             return;
         }
@@ -1588,7 +1595,7 @@ public final class BuilderScreen extends PlannerScreen {
         selectedRaidBuffs.add(buff);
         selectedRaid = raid.id();
         invalidateStats();
-        saveWorkspace();
+        commitBuildChange();
         rebuildWidgets();
     }
 
@@ -1629,7 +1636,7 @@ public final class BuilderScreen extends PlannerScreen {
                     abilityTreeWidget.setSelectedIds(abilityTreeState.selected(selectedClass));
                     invalidateStats();
                     setAbilityTreeStatus("Tree reset");
-                    saveWorkspace();
+                    commitBuildChange();
                 }).setTextScale(SECONDARY_BUTTON_TEXT_SCALE));
         addDynamic(new ThemedButton(
                 toolbarX + buttonWidth + gap, toolbarY, buttonWidth, SECONDARY_BUTTON_HEIGHT,
@@ -1706,7 +1713,7 @@ public final class BuilderScreen extends PlannerScreen {
         MinecraftUtils.playSoundUI(SoundEvents.UI_BUTTON_CLICK.value());
         invalidateStats();
         abilityTreeStatus = "";
-        saveWorkspace();
+        commitBuildChange();
     }
 
     private void copyAbilityTree() {
@@ -1750,7 +1757,7 @@ public final class BuilderScreen extends PlannerScreen {
                 setAbilityTreeStatus(selectedClass.displayName() + " tree imported");
                 abilityTreeWidget.setSelectedIds(abilityTreeState.selected(selectedClass));
                 invalidateStats();
-                saveWorkspace();
+                commitBuildChange();
             } else {
                 setAbilityTreeWarning(result.message());
             }
@@ -1884,7 +1891,7 @@ public final class BuilderScreen extends PlannerScreen {
                 definition, encoded, level);
         if (result.changed()) {
             invalidateStats();
-            saveWorkspace();
+            commitBuildChange();
             closeAbilityPresetOverlay();
             setAbilityTreeStatus("Tree preset equipped");
         } else {
@@ -2059,7 +2066,7 @@ public final class BuilderScreen extends PlannerScreen {
         boolean saved = SavedBuildManager.getInstance().save(snapshotBuild(name, abilityClass, false));
         if (saved) {
             tabName = name;
-            saveWorkspace();
+            commitBuildChange();
         }
         return saved;
     }
@@ -2107,7 +2114,8 @@ public final class BuilderScreen extends PlannerScreen {
         pendingBuild = build;
         tabName = build.name();
         restorePendingBuild();
-        saveWorkspace();
+        if (pendingBuild == null) commitBuildChange();
+        else saveWorkspace();
         rebuildWidgets();
     }
 
@@ -2324,6 +2332,11 @@ public final class BuilderScreen extends PlannerScreen {
         lastHistoryState = current;
     }
 
+    private void commitBuildChange() {
+        if (pendingBuild == null) captureHistoryChange();
+        saveWorkspace();
+    }
+
     private void undoBuildChange() {
         captureHistoryChange();
         if (undoHistory.isEmpty()) return;
@@ -2390,6 +2403,7 @@ public final class BuilderScreen extends PlannerScreen {
             } catch (IllegalArgumentException ignored) {
             }
         });
+        nameField.setOnBlur(ignored -> commitBuildChange());
         addDynamicField(nameField);
 
         TextWidget levelLabel = new TextWidget(levelLabelText, this.textRenderer);
@@ -2414,6 +2428,7 @@ public final class BuilderScreen extends PlannerScreen {
                 skillPointSuccess = "";
             }
         });
+        levelField.setOnBlur(ignored -> commitBuildChange());
         addDynamicField(levelField);
         addDynamic(new ThemedButton(
                 resetX, headerY, resetWidth, HEADER_CONTROL_HEIGHT,
@@ -2445,7 +2460,7 @@ public final class BuilderScreen extends PlannerScreen {
         skillPointError = "";
         skillPointSuccess = "";
         tabName = workspace.defaultBuildName(toolTabId);
-        saveWorkspace();
+        commitBuildChange();
         rebuildWidgets();
     }
 
@@ -2473,11 +2488,11 @@ public final class BuilderScreen extends PlannerScreen {
         if (abilityPresetOverlay == AbilityPresetOverlay.NONE && !pickerOpen()) {
             updateLoadTreeButton();
         }
-        if (pendingBuild == null) captureHistoryChange();
         if (++workspaceTicks % 40 == 0) {
             if (pendingBuild != null) {
                 restorePendingBuild();
                 if (pendingBuild == null) {
+                    commitBuildChange();
                     rebuildWidgets();
                 }
             }
@@ -2505,7 +2520,7 @@ public final class BuilderScreen extends PlannerScreen {
 
     @Override
     public void removed() {
-        saveWorkspace();
+        commitBuildChange();
         super.removed();
     }
 
@@ -4879,7 +4894,7 @@ public final class BuilderScreen extends PlannerScreen {
                 recalculateSkillPointPlan();
             }
             AbilityTreeDatabase.getInstance().loadAsync(abilityClass);
-            saveWorkspace();
+            commitBuildChange();
         }
         rebuildWidgets();
     }
@@ -5144,7 +5159,7 @@ public final class BuilderScreen extends PlannerScreen {
         skillPointSuccess = "Assigned the required skill points for "
                 + (includeOffhands ? "all weapons. " : "the main weapon. ")
                 + remaining + " remain freely assignable.";
-        saveWorkspace();
+        commitBuildChange();
         rebuildWidgets();
     }
 
