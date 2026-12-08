@@ -7,6 +7,7 @@ import julianh06.wynnextras.core.command.Command;
 import julianh06.wynnextras.core.WynnExtras;
 import julianh06.wynnextras.event.ChatEvent;
 import julianh06.wynnextras.features.buildplanner.config.ToolWorkspaceManager;
+import julianh06.wynnextras.features.buildplanner.data.CraftedItemCodec;
 import julianh06.wynnextras.features.buildplanner.data.ItemDatabase;
 import julianh06.wynnextras.features.buildplanner.data.WynnBuilderLinkImporter;
 import julianh06.wynnextras.features.buildplanner.data.WEBuilderCompatibilityService;
@@ -41,12 +42,13 @@ public final class BuildPlannerFeature {
     private static final String CHAT_LINK_TOKEN_PREFIX = "chatlink-";
     private static final int CHAT_LINK_LIMIT = 100;
     private static final Pattern WYNNBUILDER_LINK_PREFIX = Pattern.compile(
-            "https?://(?:www\\.)?wynnbuilder\\.github\\.io/builder/#");
+            "https?://(?:www\\.)?wynnbuilder\\.github\\.io/builder/(?:\\?[^\\s#]*)?#");
     private static final Map<String, String> CHAT_LINKS = new LinkedHashMap<>();
     private static long nextChatLinkToken;
     private static final AtomicBoolean FETCH_PENDING = new AtomicBoolean();
     private static volatile CompletableFuture<Void> initialItemLoad = CompletableFuture.completedFuture(null);
     private static volatile CompletableFuture<Void> databaseLoad = CompletableFuture.completedFuture(null);
+    private static volatile CompletableFuture<Void> workspaceLoad;
     private static final ExecutorService DATABASE_EXECUTOR = Executors.newFixedThreadPool(2, task -> {
         Thread thread = new Thread(task, "WynnExtras-PlannerItems");
         thread.setDaemon(true);
@@ -87,6 +89,7 @@ public final class BuildPlannerFeature {
         ClientLifecycleEvents.CLIENT_STARTED.register(client -> {
             WEBuilderCompatibilityService.activateCached();
             initialItemLoad = CompletableFuture.runAsync(ItemDatabase.getInstance()::fetchAll, DATABASE_EXECUTOR);
+            prepareWorkspaceData();
             loadPlannerData(false);
             REFRESH_EXECUTOR.scheduleWithFixedDelay(
                     () -> loadPlannerData(false), 60, 60, TimeUnit.MINUTES);
@@ -137,7 +140,8 @@ public final class BuildPlannerFeature {
                 break;
             }
         }
-        return hash.isEmpty() ? null : hash.toString();
+        if (hash.isEmpty()) return null;
+        return matcher.group().indexOf('?') >= 0 ? matcher.group() + hash : hash.toString();
     }
 
     private static boolean isWynnBuilderHashCharacter(int codePoint) {
@@ -171,16 +175,17 @@ public final class BuildPlannerFeature {
 
     public static void open(Screen parent) {
         loadPlannerData(true);
-        MinecraftClient.getInstance().setScreen(WorkspaceTabs.open(parent));
+        openWhenWorkspaceReady(() -> MinecraftClient.getInstance().setScreen(WorkspaceTabs.open(parent)));
     }
 
     private static void open(Screen parent, ToolWorkspaceManager.Type type) {
         loadPlannerData(true);
-        MinecraftClient.getInstance().setScreen(WorkspaceTabs.open(parent, type));
+        openWhenWorkspaceReady(() -> MinecraftClient.getInstance().setScreen(WorkspaceTabs.open(parent, type)));
     }
 
     private static void openWynnBuilderLink(String link) {
-        loadPlannerData(true).thenApplyAsync(ignored -> WynnBuilderLinkImporter.importLink(link), DATABASE_EXECUTOR)
+        CompletableFuture.allOf(loadPlannerData(true), prepareWorkspaceData())
+                .thenApplyAsync(ignored -> WynnBuilderLinkImporter.importLink(link), DATABASE_EXECUTOR)
                 .whenComplete((imported, error) -> MinecraftClient.getInstance().send(() -> {
                     if (error != null) {
                         Throwable cause = error.getCause() == null ? error : error.getCause();
@@ -190,6 +195,48 @@ public final class BuildPlannerFeature {
                     }
                     WorkspaceTabs.openImported(null, imported);
                 }));
+    }
+
+    private static void openWhenWorkspaceReady(Runnable action) {
+        prepareWorkspaceData().whenComplete((ignored, error) -> MinecraftClient.getInstance().send(() -> {
+            if (error != null) {
+                Throwable cause = error.getCause() == null ? error : error.getCause();
+                MinecraftUtils.sendMessageToClient(WynnExtras.addWynnExtrasPrefix(
+                        "§cCould not open WEBuilder: " + cause.getMessage()));
+                return;
+            }
+            try {
+                action.run();
+            } catch (RuntimeException exception) {
+                PlannerLog.LOGGER.error("Could not construct the requested WEBuilder screen.", exception);
+                MinecraftUtils.sendMessageToClient(WynnExtras.addWynnExtrasPrefix(
+                        "§cCould not open WEBuilder: " + exception.getMessage()));
+            }
+        }));
+    }
+
+    private static synchronized CompletableFuture<Void> prepareWorkspaceData() {
+        if (workspaceLoad != null && !workspaceLoad.isDone()) return workspaceLoad;
+        if (workspaceLoad != null && !workspaceLoad.isCompletedExceptionally()
+                && CraftedItemCodec.isPreloaded()) {
+            return workspaceLoad;
+        }
+        CompletableFuture<Void> created = CompletableFuture.runAsync(() -> {
+            try {
+                CraftedItemCodec.preload();
+            } catch (RuntimeException exception) {
+                PlannerLog.LOGGER.warn("Could not preload WynnBuilder crafting data.", exception);
+            }
+            ToolWorkspaceManager.getInstance();
+        }, DATABASE_EXECUTOR);
+        workspaceLoad = created;
+        created.whenComplete((ignored, error) -> {
+            if (error == null) return;
+            synchronized (BuildPlannerFeature.class) {
+                if (workspaceLoad == created) workspaceLoad = null;
+            }
+        });
+        return created;
     }
 
     private static synchronized CompletableFuture<Void> loadPlannerData(boolean activateCachedUpdates) {

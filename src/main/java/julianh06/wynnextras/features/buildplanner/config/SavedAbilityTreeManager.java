@@ -68,12 +68,18 @@ public final class SavedAbilityTreeManager {
         try {
             List<SavedAbilityTree> loaded = GSON.fromJson(
                     Files.readString(file, StandardCharsets.UTF_8), TREE_LIST_TYPE);
-            if (loaded != null) {
-                loaded.stream()
-                        .filter(tree -> tree != null
-                                && !tree.name().isBlank()
-                                && !tree.characterClass().isBlank())
-                        .forEach(trees::add);
+            if (loaded == null) throw new IllegalArgumentException("Missing saved ability trees");
+            for (SavedAbilityTree tree : loaded) {
+                try {
+                    if (tree == null || tree.name().isBlank() || tree.characterClass().isBlank()) {
+                        throw new IllegalArgumentException("Invalid saved ability tree");
+                    }
+                    trees.add(tree);
+                } catch (RuntimeException exception) {
+                    unreadable = true;
+                    PlannerLog.LOGGER.warn(
+                            "Could not read a saved ability tree; preserving the original file.", exception);
+                }
             }
         } catch (IOException | RuntimeException exception) {
             unreadable = true;

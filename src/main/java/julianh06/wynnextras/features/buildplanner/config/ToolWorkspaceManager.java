@@ -41,11 +41,6 @@ public final class ToolWorkspaceManager {
                 JsonElement parsed = JsonParser.parseString(Files.readString(file, StandardCharsets.UTF_8));
                 if (!parsed.isJsonObject()) throw new JsonParseException("Tool workspace root is not an object");
                 JsonObject root = parsed.getAsJsonObject();
-                if (!root.has("schemaVersion") && root.has("version")
-                        && root.get("version").getAsInt() == 3) {
-                    root.remove("version");
-                    root.addProperty("schemaVersion", SCHEMA_VERSION);
-                }
                 WorkspaceData data = GSON.fromJson(root, WorkspaceData.class);
                 if (data == null || data.schemaVersion() != SCHEMA_VERSION || data.tabs() == null
                         || data.activeType() == null || data.activeByType() == null
@@ -56,28 +51,52 @@ public final class ToolWorkspaceManager {
                 HashSet<String> ids = new HashSet<>();
                 for (TabData entry : data.tabs()) {
                     if (entry == null) throw new JsonParseException("Missing tab");
-                    Tab tab = new Tab(entry.id(), entry.type(), entry.name(), entry.build(), entry.craftCode(), entry.atlas());
+                    Tab tab;
+                    try {
+                        tab = new Tab(entry.id(), entry.type(), entry.name(), entry.build(),
+                                entry.craftCode(), entry.atlas());
+                    } catch (RuntimeException exception) {
+                        if (entry.type() != Type.CRAFTER) throw exception;
+                        unreadable = true;
+                        error = "Some saved crafter tabs could not be loaded. Your saved tabs were not changed";
+                        PlannerLog.LOGGER.warn("Skipping invalid saved crafter tab {}.", entry.id(), exception);
+                        continue;
+                    }
                     if (!ids.add(tab.id())) throw new JsonParseException("Duplicate tab ID");
                     loaded.add(tab);
                 }
-                if (data.activeId() != null && !ids.contains(data.activeId())) {
-                    throw new JsonParseException("Missing active tab");
+                if (loaded.isEmpty()) {
+                    Tab fallback = builder("Build 1", emptyBuild("Build 1"));
+                    loaded.add(fallback);
+                    ids.add(fallback.id());
                 }
                 tabs.addAll(loaded);
-                activeId = data.activeId();
                 activeType = data.activeType();
+                activeId = ids.contains(data.activeId()) ? data.activeId() : null;
                 for (var entry : data.activeByType().entrySet()) {
                     Tab active = find(entry.getValue());
-                    if (active == null || active.type() != entry.getKey()) {
+                    if (active == null) continue;
+                    if (active.type() != entry.getKey()) {
                         throw new JsonParseException("Invalid active tool tab");
                     }
                     activeByType.put(entry.getKey(), entry.getValue());
                 }
+                if (activeId == null) activeId = activeByType.get(activeType);
+                if (activeId == null) {
+                    Tab fallback = loaded.getFirst();
+                    activeId = fallback.id();
+                    activeType = fallback.type();
+                }
                 rememberAllActiveTabs();
                 for (var entry : data.craftTargets().entrySet()) {
-                    requireType(entry.getKey(), Type.CRAFTER);
                     CraftTarget target = entry.getValue();
                     if (target == null || target.buildId() == null || !validSlot(target.slot())) {
+                        throw new JsonParseException("Invalid craft destination");
+                    }
+                    Tab crafter = find(entry.getKey());
+                    Tab build = find(target.buildId());
+                    if (crafter == null || build == null) continue;
+                    if (crafter.type() != Type.CRAFTER || build.type() != Type.BUILDER) {
                         throw new JsonParseException("Invalid craft destination");
                     }
                     craftTargets.put(entry.getKey(), target);
@@ -307,7 +326,6 @@ public final class ToolWorkspaceManager {
                 case BUILDER -> { if (build == null || craftCode != null || atlas != null) throw new IllegalArgumentException("Invalid build tab"); }
                 case CRAFTER -> {
                     if (craftCode == null || build != null || atlas != null) throw new IllegalArgumentException("Invalid crafter tab");
-                    CraftedItemCodec.readCraft(craftCode);
                 }
                 case ATLAS -> { if (atlas == null || build != null || craftCode != null) throw new IllegalArgumentException("Invalid atlas tab"); }
             }

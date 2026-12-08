@@ -133,6 +133,24 @@ public final class WynnBuilderBuildCodec {
     public static WynnBuilderBuild decode(
             String payload, IntFunction<Boolean> weaponRecipeLookup, WynnBuilderEncodingProfile profile
     ) {
+        return decode(payload, weaponRecipeLookup, profile, null);
+    }
+
+    public static WynnBuilderBuild decode(
+            String payload,
+            IntFunction<Boolean> weaponRecipeLookup,
+            WynnBuilderEncodingProfile profile,
+            int abilityTreeBitLength
+    ) {
+        return decode(payload, weaponRecipeLookup, profile, Integer.valueOf(abilityTreeBitLength));
+    }
+
+    private static WynnBuilderBuild decode(
+            String payload,
+            IntFunction<Boolean> weaponRecipeLookup,
+            WynnBuilderEncodingProfile profile,
+            Integer abilityTreeBitLength
+    ) {
         validateProfile(profile);
         WynnBuilderBitCursor cursor = cursor(payload);
         cursor.read(6);
@@ -188,7 +206,17 @@ public final class WynnBuilderBuildCodec {
                         cursor.read(profile.aspectIdBits()), cursor.read(profile.aspectTierBits()) + 1));
             }
         }
-        WynnBuilderBuild.BitPayload tree = readPayload(cursor, cursor.remaining());
+        int remaining = cursor.remaining();
+        int treeBits = abilityTreeBitLength == null ? remaining : abilityTreeBitLength;
+        if (treeBits < 0 || treeBits > remaining || remaining - treeBits > 5) {
+            throw new IllegalArgumentException("Invalid ability tree bit length");
+        }
+        WynnBuilderBuild.BitPayload tree = readPayload(cursor, treeBits);
+        while (cursor.remaining() > 0) {
+            if (cursor.read(1) != 0) {
+                throw new IllegalArgumentException("Ability tree is followed by non-zero padding");
+            }
+        }
         return new WynnBuilderBuild(version, equipment, powders, tomes, skills, level, aspects, tree);
     }
 

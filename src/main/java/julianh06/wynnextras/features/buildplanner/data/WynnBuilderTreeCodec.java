@@ -66,7 +66,7 @@ public final class WynnBuilderTreeCodec {
         List<String> skipped = skippedIds.stream()
                 .map(id -> definition.nodes().containsKey(id) ? definition.nodes().get(id).name() : id)
                 .toList();
-        return new EncodeResult(result.toBase64(), Set.copyOf(encoded), skipped);
+        return new EncodeResult(result.toBase64(), result.size(), Set.copyOf(encoded), skipped);
     }
 
     public static Set<String> decode(AbilityTreeDefinition definition, String hash) {
@@ -303,7 +303,7 @@ public final class WynnBuilderTreeCodec {
     private record GraphKey(String version, long revision, CharacterClass abilityClass) {
     }
 
-    public record EncodeResult(String hash, Set<String> encoded, List<String> skippedAbilities) {
+    public record EncodeResult(String hash, int bitLength, Set<String> encoded, List<String> skippedAbilities) {
     }
 
     public record DecodeResult(Set<String> selected, List<String> skippedAbilities) {

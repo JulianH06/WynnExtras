@@ -1966,7 +1966,7 @@ public final class BuilderScreen extends PlannerScreen {
         noticeSource = NoticeSource.BROWSER;
         try {
             EncodedBuild encoded = encodeCurrentBuild();
-            LinkUtils.openLink("https://wynnbuilder.github.io/builder/#" + encoded.hash());
+            LinkUtils.openLink(encoded.shareUrl());
             abilityTreeNotices = encoded.warnings();
             abilityTreeNoticeNodeIds = encoded.warningNodeIds();
             notice = "";
@@ -1981,7 +1981,7 @@ public final class BuilderScreen extends PlannerScreen {
         noticeSource = NoticeSource.BROWSER;
         try {
             EncodedBuild encoded = encodeCurrentBuild();
-            client.keyboard.setClipboard("https://wynnbuilder.github.io/builder/#" + encoded.hash());
+            client.keyboard.setClipboard(encoded.shareUrl());
             abilityTreeNotices = encoded.warnings();
             abilityTreeNoticeNodeIds = encoded.warningNodeIds();
             notice = "";
@@ -2024,6 +2024,7 @@ public final class BuilderScreen extends PlannerScreen {
         }
         CharacterClass abilityClass = selectedAbilityClass();
         String tree = "";
+        int treeBitLength = 0;
         List<String> warnings = new ArrayList<>();
         Set<String> warningNodeIds = new LinkedHashSet<>();
         if (abilityClass != null && !abilityTreeState.selected(abilityClass).isEmpty()) {
@@ -2032,6 +2033,7 @@ public final class BuilderScreen extends PlannerScreen {
             WynnBuilderTreeCodec.EncodeResult encodedTree = WynnBuilderTreeCodec.encodeBestEffort(
                     definition, abilityTreeState.selected(abilityClass));
             tree = encodedTree.hash();
+            treeBitLength = encodedTree.bitLength();
             if (!encodedTree.skippedAbilities().isEmpty()) {
                 warnings.add("Skipped incompatible abilities: "
                         + String.join(", ", encodedTree.skippedAbilities()) + ".");
@@ -2043,12 +2045,13 @@ public final class BuilderScreen extends PlannerScreen {
                 .boxed().toArray(Integer[]::new);
         WynnBuilderBuild build = new WynnBuilderBuild(
                 WynnBuilderVersions.latestIndex(), equipment, powders, tomes, skills, level, aspects,
-                new WynnBuilderBuild.BitPayload(tree, tree.length() * 6));
+                new WynnBuilderBuild.BitPayload(tree, treeBitLength));
         String hash = equipment.get(WynnBuilderBuild.EquipmentSlot.WEAPON) instanceof WynnBuilderBuild.Equipment.None
                 ? WynnBuilderLegacyBuildCodec.encodeWithoutWeapon(build)
                 : WynnBuilderBuildCodec.encode(build, WynnBuilderEncodingProfile.parse(
                         WynnBuilderDataFiles.read(WynnBuilderDataFiles.File.ENCODING_CONSTANTS)));
-        return new EncodedBuild(hash, List.copyOf(warnings), Set.copyOf(warningNodeIds));
+        return new EncodedBuild(hash, abilityClass, treeBitLength,
+                List.copyOf(warnings), Set.copyOf(warningNodeIds));
     }
 
     private static List<WynnBuilderBuild.Powder> parsePowders(String code) {
@@ -5582,7 +5585,20 @@ public final class BuilderScreen extends PlannerScreen {
     private record BuilderFooterLayout(int buttonX, int buttonWidth, int buttonRight) {
     }
 
-    private record EncodedBuild(String hash, List<String> warnings, Set<String> warningNodeIds) {
+    private record EncodedBuild(
+            String hash,
+            CharacterClass abilityClass,
+            int treeBitLength,
+            List<String> warnings,
+            Set<String> warningNodeIds
+    ) {
+        private String shareUrl() {
+            StringBuilder result = new StringBuilder("https://wynnbuilder.github.io/builder/?we-tree-bits=")
+                    .append(treeBitLength);
+            if (abilityClass != null) result.append("&we-class=").append(abilityClass.apiName());
+            result.append("&we-check=").append(Integer.toUnsignedString(hash.hashCode(), 36));
+            return result.append('#').append(hash).toString();
+        }
     }
 
     private record Layout(

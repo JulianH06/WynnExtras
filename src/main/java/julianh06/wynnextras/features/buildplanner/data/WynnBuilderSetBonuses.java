@@ -3,6 +3,7 @@ package julianh06.wynnextras.features.buildplanner.data;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import julianh06.wynnextras.features.buildplanner.PlannerLog;
+import julianh06.wynnextras.wynncraft.codec.WynnBuilderVersions;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -13,6 +14,8 @@ import java.util.Map;
 public final class WynnBuilderSetBonuses {
     private static final Data EMPTY = new Data(Map.of(), Map.of(), Map.of(), Map.of());
     private static volatile Data data;
+    private static volatile String dataVersion;
+    private static volatile long dataRevision = -1;
 
     private WynnBuilderSetBonuses() {}
 
@@ -75,13 +78,22 @@ public final class WynnBuilderSetBonuses {
     }
 
     private static Data data() {
+        String version = WynnBuilderVersions.latest();
+        long revision = WynnBuilderDataFiles.revision(version);
         Data current = data;
-        if (current != null) return current;
+        if (current != null && version.equals(dataVersion) && revision == dataRevision) return current;
         synchronized (WynnBuilderSetBonuses.class) {
-            if (data != null) return data;
+            if (data != null && version.equals(dataVersion) && revision == dataRevision) return data;
             Data loaded = load();
-            if (loaded != null) data = loaded;
-            return loaded == null ? EMPTY : loaded;
+            if (loaded != null) {
+                data = loaded;
+                dataVersion = version;
+                dataRevision = revision;
+            } else if (data != null) {
+                dataVersion = version;
+                dataRevision = revision;
+            }
+            return loaded == null ? data == null ? EMPTY : data : loaded;
         }
     }
 
@@ -121,7 +133,7 @@ public final class WynnBuilderSetBonuses {
                     Map.copyOf(majorIds));
         } catch (RuntimeException exception) {
             PlannerLog.LOGGER.warn("Could not load WynnBuilder set bonuses.", exception);
-            return EMPTY;
+            return null;
         }
     }
 

@@ -1251,13 +1251,27 @@ public class WynncraftApiHandler {
     }
 
     public static synchronized CompletableFuture<JsonObject> fetchClassAbilityMapJson(String className) {
-        return CLASS_ABILITY_MAPS.computeIfAbsent(className,
-                ignored -> fetchClassAbilityJson("map", className));
+        return fetchClassAbilityJson(CLASS_ABILITY_MAPS, "map", className);
     }
 
     public static synchronized CompletableFuture<JsonObject> fetchClassAbilityTreeJson(String className) {
-        return CLASS_ABILITY_TREES.computeIfAbsent(className,
-                ignored -> fetchClassAbilityJson("tree", className));
+        return fetchClassAbilityJson(CLASS_ABILITY_TREES, "tree", className);
+    }
+
+    private static CompletableFuture<JsonObject> fetchClassAbilityJson(
+            Map<String, CompletableFuture<JsonObject>> cache, String type, String className
+    ) {
+        CompletableFuture<JsonObject> existing = cache.get(className);
+        if (existing != null) return existing;
+        CompletableFuture<JsonObject> created = fetchClassAbilityJson(type, className);
+        cache.put(className, created);
+        created.whenComplete((result, exception) -> {
+            if (exception == null) return;
+            synchronized (WynncraftApiHandler.class) {
+                cache.remove(className, created);
+            }
+        });
+        return created;
     }
 
     private static CompletableFuture<JsonObject> fetchClassAbilityJson(String type, String className) {

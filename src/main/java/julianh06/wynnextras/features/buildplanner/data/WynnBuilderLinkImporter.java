@@ -5,6 +5,7 @@ import julianh06.wynnextras.wynncraft.state.CharacterClass;
 import julianh06.wynnextras.features.buildplanner.config.SavedBuild;
 import julianh06.wynnextras.wynncraft.codec.WynnBuilderBuild;
 import julianh06.wynnextras.wynncraft.codec.WynnBuilderBuildCodec;
+import julianh06.wynnextras.wynncraft.codec.WynnBuilderEncoding;
 import julianh06.wynnextras.wynncraft.codec.WynnBuilderEncodingProfile;
 import julianh06.wynnextras.wynncraft.codec.WynnBuilderVersions;
 import java.util.ArrayList;
@@ -13,13 +14,19 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public final class WynnBuilderLinkImporter {
     private static final char[] POWDERS = {'e', 't', 'w', 'f', 'a'};
+    private static final Pattern CLASS_HINT = Pattern.compile("[?&]we-class=([^&#\\s]+)");
+    private static final Pattern TREE_BITS_HINT = Pattern.compile("[?&]we-tree-bits=([^&#\\s]+)");
+    private static final Pattern METADATA_CHECK = Pattern.compile("[?&]we-check=([^&#\\s]+)");
 
     private WynnBuilderLinkImporter() {}
 
     public static Result importLink(String input) {
+        LinkMetadata metadata = metadata(input);
         WynnBuilderItemIndex index = WynnBuilderItemIndex.getInstance();
         int versionIndex = WynnBuilderBuildCodec.dataVersionIndex(input);
         String version = WynnBuilderVersions.byIndex(versionIndex);
@@ -32,8 +39,10 @@ public final class WynnBuilderLinkImporter {
         }
         WynnBuilderEncodingProfile profile = WynnBuilderEncodingProfile.parse(WynnBuilderDataFiles.read(
                 version, WynnBuilderDataFiles.File.ENCODING_CONSTANTS));
-        WynnBuilderBuild decoded = WynnBuilderBuildCodec.decode(
-                input, CraftedItemCodec::isWeaponRecipe, profile);
+        WynnBuilderBuild decoded = metadata.treeBitLength() == null
+                ? WynnBuilderBuildCodec.decode(input, CraftedItemCodec::isWeaponRecipe, profile)
+                : WynnBuilderBuildCodec.decode(
+                        input, CraftedItemCodec::isWeaponRecipe, profile, metadata.treeBitLength());
 
         List<String> warnings = new ArrayList<>();
         Map<String, String> equipment = new LinkedHashMap<>();
@@ -43,8 +52,7 @@ public final class WynnBuilderLinkImporter {
             switch (entry.getValue()) {
                 case WynnBuilderBuild.Equipment.None ignored -> { }
                 case WynnBuilderBuild.Equipment.Normal normal -> {
-                    String reference = index.name(WynnBuilderVersions.latest(), normal.itemId());
-                    if (reference == null) reference = index.name(version, normal.itemId());
+                    String reference = index.name(version, normal.itemId());
                     WynnItem item = ItemDatabase.getInstance().getItem(reference);
                     if (item == null) {
                         warnings.add("Skipped unknown item ID " + normal.itemId() + " in " + readable(slot));
@@ -81,9 +89,14 @@ public final class WynnBuilderLinkImporter {
         WynnItem weapon = equipment.containsKey("WEAPON")
                 ? ItemDatabase.getInstance().getItem(equipment.get("WEAPON")) : null;
         CharacterClass abilityClass = weapon == null
-                ? CharacterClass.ARCHER : CharacterClass.fromWeaponSubtype(weapon.subType());
-        if (weapon == null && (!decoded.aspects().isEmpty() || decoded.abilityTree().bitLength() > 0)) {
-            warnings.add("Could not determine the class; class-specific data may be skipped");
+                ? metadata.abilityClass() : CharacterClass.fromWeaponSubtype(weapon.subType());
+        if (weapon != null && metadata.abilityClass() != null && metadata.abilityClass() != abilityClass) {
+            warnings.add("Ignored conflicting WEBuilder class metadata");
+        }
+        boolean hasClassData = decoded.aspects().stream().anyMatch(java.util.Objects::nonNull)
+                || decoded.abilityTree().bitLength() > 0;
+        if (weapon == null && abilityClass == null && hasClassData) {
+            warnings.add("Skipped class-specific data because the link has no weapon or class metadata");
         }
 
         Map<String, SavedBuild.SavedTome> tomes = new LinkedHashMap<>();
@@ -91,8 +104,7 @@ public final class WynnBuilderLinkImporter {
         for (int i = 0; i < Math.min(WynnBuilderTomeSlots.size(), decoded.tomeIds().size()); i++) {
             Integer id = decoded.tomeIds().get(i);
             if (id == null) continue;
-            WynnTome tome = TomeDatabase.getInstance().get(WynnBuilderVersions.latest(), id);
-            if (tome == null) tome = TomeDatabase.getInstance().get(version, id);
+            WynnTome tome = TomeDatabase.getInstance().get(version, id);
             if (tome == null) warnings.add("Skipped unknown tome ID " + id);
             else {
                 tomes.put(WynnBuilderTomeSlots.slot(i), new SavedBuild.SavedTome(tome.id(), tome.displayName()));
@@ -101,19 +113,18 @@ public final class WynnBuilderLinkImporter {
         }
 
         Map<String, SavedBuild.SavedAspect> aspects = new LinkedHashMap<>();
-        for (int i = 0; i < decoded.aspects().size(); i++) {
+        for (int i = 0; abilityClass != null && i < decoded.aspects().size(); i++) {
             WynnBuilderBuild.Aspect encoded = decoded.aspects().get(i);
             if (encoded == null) continue;
             WynnAspect aspect = AspectDatabase.getInstance().get(
-                    WynnBuilderVersions.latest(), abilityClass, encoded.id());
-            if (aspect == null) aspect = AspectDatabase.getInstance().get(version, abilityClass, encoded.id());
+                    version, abilityClass, encoded.id());
             if (aspect == null) warnings.add("Skipped unknown " + abilityClass.displayName() + " aspect ID " + encoded.id());
             else aspects.put("aspect" + (i + 1), new SavedBuild.SavedAspect(
                     aspect.id(), aspect.displayName(), Math.clamp(encoded.tier(), 1, aspect.tiers().size())));
         }
 
         Map<String, Set<String>> trees = new LinkedHashMap<>();
-        if (decoded.abilityTree().bitLength() > 0) {
+        if (abilityClass != null && decoded.abilityTree().bitLength() > 0) {
             AbilityTreeDefinition definition = AbilityTreeDatabase.getInstance().getCachedOrLoadAsync(abilityClass);
             if (definition == null) {
                 warnings.add("Ability tree is loading; paste the link again to import it");
@@ -147,9 +158,40 @@ public final class WynnBuilderLinkImporter {
         for (int i = 0; i < skills.length; i++) {
             if (encodedSkills[i] != null) skills[i] += encodedSkills[i] - automatic.finalSkills()[i];
         }
-        SavedBuild build = new SavedBuild("Imported Build", abilityClass.apiName(), decoded.level(), equipment,
+        CharacterClass buildClass = abilityClass == null ? CharacterClass.ARCHER : abilityClass;
+        SavedBuild build = new SavedBuild("Imported Build", buildClass.apiName(), decoded.level(), equipment,
                 powders, List.of(), skills, tomes, aspects, Map.of(), trees, 0);
         return new Result(version, build, List.copyOf(warnings));
+    }
+
+    private static LinkMetadata metadata(String input) {
+        String source = input == null ? "" : input;
+        Matcher checkMatcher = METADATA_CHECK.matcher(source);
+        if (checkMatcher.find() && !checkMatcher.group(1).equals(
+                Integer.toUnsignedString(WynnBuilderEncoding.hash(source).hashCode(), 36))) {
+            return new LinkMetadata(null, null);
+        }
+        CharacterClass abilityClass = null;
+        Matcher classMatcher = CLASS_HINT.matcher(source);
+        if (classMatcher.find()) {
+            for (CharacterClass candidate : CharacterClass.playableValues()) {
+                if (candidate.apiName().equalsIgnoreCase(classMatcher.group(1))) {
+                    abilityClass = candidate;
+                    break;
+                }
+            }
+            if (abilityClass == null) throw new IllegalArgumentException("Invalid WEBuilder class metadata");
+        }
+        Integer treeBitLength = null;
+        Matcher treeMatcher = TREE_BITS_HINT.matcher(source);
+        if (treeMatcher.find()) {
+            try {
+                treeBitLength = Integer.valueOf(treeMatcher.group(1));
+            } catch (NumberFormatException exception) {
+                throw new IllegalArgumentException("Invalid WEBuilder ability tree length", exception);
+            }
+        }
+        return new LinkMetadata(abilityClass, treeBitLength);
     }
 
     private static String readable(String slot) {
@@ -157,4 +199,5 @@ public final class WynnBuilderLinkImporter {
     }
 
     public record Result(String dataVersion, SavedBuild build, List<String> warnings) {}
+    private record LinkMetadata(CharacterClass abilityClass, Integer treeBitLength) {}
 }

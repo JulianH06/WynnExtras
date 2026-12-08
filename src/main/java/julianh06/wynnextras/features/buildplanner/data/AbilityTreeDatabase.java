@@ -20,8 +20,10 @@ import julianh06.wynnextras.features.profileviewer.data.NodeDeserializer;
 import julianh06.wynnextras.utils.WynncraftApiHandler;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -67,10 +69,9 @@ public final class AbilityTreeDatabase {
         AbilityTreeDefinition definition = definitions.get(abilityClass);
         if (definition != null) return definition;
         try {
-            JsonObject tree = readCache(abilityClass, "tree");
-            JsonObject map = readCache(abilityClass, "map");
-            cacheSharedAbilityData(abilityClass, tree, map);
-            definition = parse(abilityClass, tree, map);
+            CachedAbilityData cached = readCache(abilityClass);
+            definition = parse(abilityClass, cached.tree(), cached.map());
+            cacheSharedAbilityData(abilityClass, cached.tree(), cached.map());
             definitions.put(abilityClass, definition);
             errors.remove(abilityClass);
             return definition;
@@ -104,18 +105,22 @@ public final class AbilityTreeDatabase {
     }
 
     private void load(CharacterClass abilityClass) {
-        JsonObject tree = null;
-        JsonObject map = null;
+        JsonObject tree;
+        JsonObject map;
+        AbilityTreeDefinition definition;
+        boolean refreshed = false;
         try {
             tree = WynncraftApiHandler.fetchClassAbilityTreeJson(abilityClass.apiName()).join();
             map = WynncraftApiHandler.fetchClassAbilityMapJson(abilityClass.apiName()).join();
-            saveCache(abilityClass, "tree", tree);
-            saveCache(abilityClass, "map", map);
+            definition = parse(abilityClass, tree, map, true);
+            refreshed = true;
         } catch (Exception exception) {
             PlannerLog.LOGGER.warn("Failed to refresh {} ability tree.", abilityClass.apiName(), exception);
             try {
-                tree = readCache(abilityClass, "tree");
-                map = readCache(abilityClass, "map");
+                CachedAbilityData cached = readCache(abilityClass);
+                tree = cached.tree();
+                map = cached.map();
+                definition = parse(abilityClass, tree, map, true);
             } catch (Exception cacheException) {
                 errors.put(abilityClass, "Could not load the Wynncraft ability tree");
                 PlannerLog.LOGGER.error("No cached {} ability tree is available.", abilityClass.apiName(), cacheException);
@@ -123,14 +128,17 @@ public final class AbilityTreeDatabase {
             }
         }
 
-        try {
-            cacheSharedAbilityData(abilityClass, tree, map);
-            definitions.put(abilityClass, parse(abilityClass, tree, map, true));
-            errors.remove(abilityClass);
-        } catch (Exception exception) {
-            errors.put(abilityClass, "The Wynncraft ability tree response was invalid");
-            PlannerLog.LOGGER.error("Failed to parse {} ability tree.", abilityClass.apiName(), exception);
+        if (refreshed) {
+            try {
+                saveCache(abilityClass, tree, map);
+            } catch (IOException exception) {
+                PlannerLog.LOGGER.warn("Could not cache the refreshed {} ability tree.",
+                        abilityClass.apiName(), exception);
+            }
         }
+        cacheSharedAbilityData(abilityClass, tree, map);
+        definitions.put(abilityClass, definition);
+        errors.remove(abilityClass);
     }
 
     private void cacheSharedAbilityData(
@@ -483,21 +491,45 @@ public final class AbilityTreeDatabase {
                 : fallback;
     }
 
-    private void saveCache(CharacterClass abilityClass, String kind, JsonObject json) throws IOException {
-        Path path = cachePath(abilityClass, kind);
+    private void saveCache(CharacterClass abilityClass, JsonObject tree, JsonObject map) throws IOException {
+        Path path = cachePath(abilityClass);
         Files.createDirectories(path.getParent());
-        Files.writeString(path, json.toString(), StandardCharsets.UTF_8);
+        Path temporary = Files.createTempFile(path.getParent(), "ability-" + abilityClass.apiName() + "-", ".tmp");
+        JsonObject cached = new JsonObject();
+        cached.add("tree", tree.deepCopy());
+        cached.add("map", map.deepCopy());
+        try {
+            Files.writeString(temporary, cached.toString(), StandardCharsets.UTF_8);
+            try {
+                Files.move(temporary, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException exception) {
+                Files.move(temporary, path, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(temporary);
+        }
     }
 
-    private JsonObject readCache(CharacterClass abilityClass, String kind) throws IOException {
-        return JsonParser.parseString(Files.readString(
-                cachePath(abilityClass, kind), StandardCharsets.UTF_8)).getAsJsonObject();
+    private CachedAbilityData readCache(CharacterClass abilityClass) throws IOException {
+        Path path = cachePath(abilityClass);
+        try {
+            JsonObject cached = JsonParser.parseString(
+                    Files.readString(path, StandardCharsets.UTF_8)).getAsJsonObject();
+            JsonObject tree = cached.getAsJsonObject("tree");
+            JsonObject map = cached.getAsJsonObject("map");
+            if (tree == null || map == null) throw new IOException("Incomplete ability tree cache");
+            parse(abilityClass, tree, map);
+            return new CachedAbilityData(tree, map);
+        } catch (RuntimeException exception) {
+            throw new IOException("Invalid ability tree cache", exception);
+        }
     }
 
-    private Path cachePath(CharacterClass abilityClass, String kind) {
-        return WEBuilderRuntime.configDirectory()
-                .resolve("ability_" + abilityClass.apiName() + "_" + kind + ".json");
+    private Path cachePath(CharacterClass abilityClass) {
+        return WEBuilderRuntime.configDirectory().resolve("ability_" + abilityClass.apiName() + ".json");
     }
+
+    private record CachedAbilityData(JsonObject tree, JsonObject map) {}
 
     private record Position(int x, int y) {
     }

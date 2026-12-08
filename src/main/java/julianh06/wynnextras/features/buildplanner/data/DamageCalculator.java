@@ -912,7 +912,8 @@ public final class DamageCalculator {
         String version = WynnBuilderVersions.latest();
         long revision = WynnBuilderDataFiles.revision(version);
         if (!version.equals(treeVersion) || revision != treeRevision) {
-            trees = loadTrees();
+            Map<String, JsonArray> loaded = loadTrees();
+            if (loaded != null) trees = loaded;
             treeVersion = version;
             treeRevision = revision;
         }
@@ -923,7 +924,8 @@ public final class DamageCalculator {
         String version = WynnBuilderVersions.latest();
         long revision = WynnBuilderDataFiles.revision(version);
         if (!version.equals(majorIdVersion) || revision != majorIdRevision) {
-            majorIds = loadMajorIds();
+            Map<String, JsonObject> loaded = loadMajorIds();
+            if (loaded != null) majorIds = loaded;
             majorIdVersion = version;
             majorIdRevision = revision;
         }
@@ -936,11 +938,17 @@ public final class DamageCalculator {
                     WynnBuilderDataFiles.File.ABILITY_TREE).getAsJsonObject();
             Map<String, JsonArray> result = new LinkedHashMap<>();
             for (Map.Entry<String, JsonElement> entry : root.entrySet()) {
-                result.put(entry.getKey(), entry.getValue().getAsJsonArray());
+                try {
+                    result.put(entry.getKey(), entry.getValue().getAsJsonArray());
+                } catch (RuntimeException exception) {
+                    PlannerLog.LOGGER.warn("Skipping invalid WynnBuilder ability tree data for {}.",
+                            entry.getKey(), exception);
+                }
             }
             return Map.copyOf(result);
-        } catch (Exception ignored) {
-            return Map.of();
+        } catch (RuntimeException exception) {
+            PlannerLog.LOGGER.warn("Could not load WynnBuilder ability tree data.", exception);
+            return null;
         }
     }
 
@@ -949,7 +957,7 @@ public final class DamageCalculator {
             return parseMajorIds(WynnBuilderDataFiles.read(WynnBuilderDataFiles.File.MAJOR_IDS));
         } catch (RuntimeException exception) {
             PlannerLog.LOGGER.warn("Could not load WynnBuilder Major ID data.", exception);
-            return Map.of();
+            return null;
         }
     }
 

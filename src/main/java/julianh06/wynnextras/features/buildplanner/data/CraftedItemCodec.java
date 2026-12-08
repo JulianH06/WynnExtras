@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import julianh06.wynnextras.features.buildplanner.PlannerLog;
 import julianh06.wynnextras.wynncraft.codec.WynnBuilderBitCursor;
 import julianh06.wynnextras.wynncraft.codec.WynnBuilderCraft;
 import julianh06.wynnextras.wynncraft.codec.WynnBuilderCraftCodec;
@@ -33,10 +34,24 @@ public final class CraftedItemCodec {
     private static final Map<String, WynnItem> CACHE = new LinkedHashMap<>();
     private static Map<Integer, JsonObject> ingredients;
     private static Map<Integer, JsonObject> recipes;
+    private static List<Ingredient> cachedIngredientChoices;
+    private static List<Recipe> cachedRecipeChoices;
     private static String loadedVersion;
     private static long loadedRevision = -1;
 
     private CraftedItemCodec() {
+    }
+
+    public static synchronized void preload() {
+        recipeChoices();
+        ingredientChoices();
+    }
+
+    public static synchronized boolean isPreloaded() {
+        String version = WynnBuilderVersions.latest();
+        return cachedRecipeChoices != null && cachedIngredientChoices != null
+                && version.equals(loadedVersion)
+                && WynnBuilderDataFiles.revision(version) == loadedRevision;
     }
 
     public static synchronized WynnItem decode(String input) {
@@ -77,10 +92,14 @@ public final class CraftedItemCodec {
                 || decoded.material1Tier() > 3 || decoded.material2Tier() < 1 || decoded.material2Tier() > 3) {
             throw new IllegalArgumentException("Invalid crafting material tier or attack speed");
         }
-        for (int id : decoded.ingredientIds()) {
+        int[] ingredientIds = decoded.ingredientIds();
+        for (int i = 0; i < ingredientIds.length; i++) {
+            if (WynnBuilderCraftCodec.isNoIngredient(ingredientIds[i])) ingredientIds[i] = 4000;
+        }
+        for (int id : ingredientIds) {
             require(ingredients, id, "ingredient");
         }
-        return new Craft(decoded.recipeId(), Arrays.stream(decoded.ingredientIds()).boxed().toList(),
+        return new Craft(decoded.recipeId(), Arrays.stream(ingredientIds).boxed().toList(),
                 decoded.material1Tier(), decoded.material2Tier(), speed);
     }
 
@@ -88,11 +107,13 @@ public final class CraftedItemCodec {
         load();
         boolean weapon = WEAPONS.contains(text(require(recipes, craft.recipeId(), "recipe"), "type")
                 .toLowerCase(Locale.ROOT));
-        for (int id : craft.ingredients()) {
+        int[] ingredientIds = craft.ingredients().stream()
+                .mapToInt(id -> WynnBuilderCraftCodec.isNoIngredient(id) ? 4000 : id).toArray();
+        for (int id : ingredientIds) {
             require(ingredients, id, "ingredient");
         }
         WynnBuilderCraft encoded = new WynnBuilderCraft(
-                craft.ingredients().stream().mapToInt(Integer::intValue).toArray(), craft.recipeId(),
+                ingredientIds, craft.recipeId(),
                 craft.material1(), craft.material2(), craft.speed());
         return "CR-" + WynnBuilderCraftCodec.encode(encoded, weapon);
     }
@@ -211,75 +232,103 @@ public final class CraftedItemCodec {
 
     public static synchronized List<Recipe> recipeChoices() {
         load();
-        return recipes.values().stream().map(recipe -> {
-            List<Material> materials = new ArrayList<>();
-            for (JsonElement entry : recipe.getAsJsonArray("materials")) {
-                JsonObject material = entry.getAsJsonObject();
-                materials.add(new Material(text(material, "item"), material.get("amount").getAsInt()));
+        if (cachedRecipeChoices != null) return cachedRecipeChoices;
+        List<Recipe> choices = new ArrayList<>();
+        for (Map.Entry<Integer, JsonObject> entry : recipes.entrySet()) {
+            try {
+                JsonObject recipe = entry.getValue();
+                List<Material> materials = new ArrayList<>();
+                for (JsonElement materialElement : recipe.getAsJsonArray("materials")) {
+                    JsonObject material = materialElement.getAsJsonObject();
+                    materials.add(new Material(text(material, "item"), material.get("amount").getAsInt()));
+                }
+                choices.add(new Recipe(entry.getKey(), text(recipe, "name"),
+                        text(recipe, "type").toLowerCase(Locale.ROOT), text(recipe, "skill"),
+                        range(recipe, "lvl", "minimum"), range(recipe, "lvl", "maximum"),
+                        List.copyOf(materials)));
+            } catch (RuntimeException exception) {
+                PlannerLog.LOGGER.warn("Skipping invalid WynnBuilder recipe {}.", entry.getKey(), exception);
             }
-            return new Recipe(recipe.get("id").getAsInt(), text(recipe, "name"),
-                    text(recipe, "type").toLowerCase(Locale.ROOT), text(recipe, "skill"),
-                    range(recipe, "lvl", "minimum"), range(recipe, "lvl", "maximum"), List.copyOf(materials));
-        }).sorted(java.util.Comparator.comparing(Recipe::type).thenComparingInt(Recipe::levelLow)
-                .thenComparing(Recipe::name)).toList();
+        }
+        choices.sort(java.util.Comparator.comparing(Recipe::type).thenComparingInt(Recipe::levelLow)
+                .thenComparing(Recipe::name));
+        cachedRecipeChoices = List.copyOf(choices);
+        return cachedRecipeChoices;
     }
 
     public static synchronized List<Ingredient> ingredientChoices() {
         load();
-        return ingredients.entrySet().stream().map(entry -> {
-            JsonObject ingredient = entry.getValue();
-            List<String> skills = new ArrayList<>();
-            ingredient.getAsJsonArray("skills").forEach(skill -> skills.add(skill.getAsString()));
-            List<String> details = new ArrayList<>();
-            List<ItemInspection.Row> rows = new ArrayList<>();
-            for (String section : List.of("ids", "posMods", "itemIDs", "consumableIDs")) {
-                if (!ingredient.has(section)) continue;
-                ingredient.getAsJsonObject(section).entrySet().stream().sorted(Map.Entry.comparingByKey())
-                        .forEach(stat -> {
-                            if (stat.getValue().isJsonObject()) {
-                                JsonObject rolls = stat.getValue().getAsJsonObject();
-                                int min = rolls.get("minimum").getAsInt();
-                                int max = rolls.get("maximum").getAsInt();
-                                if (min != 0 || max != 0) {
-                                    String key = WynnBuilderIdentifications.name(stat.getKey());
-                                    details.add(ItemInspection.readable(key) + ": " + IdentificationUnits.format(key, min)
-                                            + (min == max ? "" : " to " + IdentificationUnits.format(key, max)));
-                                    boolean reversed = key.matches("(?i)(raw)?[1-4](st|nd|rd|th)SpellCost");
-                                    rows.add(new ItemInspection.Row(ItemInspection.readable(key)
-                                            + (IdentificationUnits.unit(key) == IdentificationUnits.Unit.PERCENT ? " %" : ""),
-                                            IdentificationUnits.format(key, min) + " to " + IdentificationUnits.format(key, max),
-                                            ItemInspection.Kind.IDENTIFICATION, -1, reversed ? max < 0 : max > 0));
-                                }
-                            } else if (stat.getValue().getAsDouble() != 0) {
-                                String label = stat.getKey();
-                                if ("dura".equals(label)) {
-                                    label = section.equals("consumableIDs") ? "Duration" : "Durability";
-                                } else if (section.equals("posMods")) {
-                                    label = "Effectiveness " + label;
-                                }
-                                details.add(ItemInspection.readable(label) + ": " + stat.getValue().getAsString()
-                                        + (section.equals("posMods") ? "%" : ""));
-                                label = switch (label) {
-                                    case "strReq" -> "Strength Min";
-                                    case "dexReq" -> "Dexterity Min";
-                                    case "intReq" -> "Intelligence Min";
-                                    case "defReq" -> "Defense Min";
-                                    case "agiReq" -> "Agility Min";
-                                    default -> ItemInspection.readable(label);
-                                };
-                                boolean lowerBetter = section.equals("itemIDs") && stat.getKey().endsWith("Req");
-                                rows.add(new ItemInspection.Row(label,
-                                        (stat.getValue().getAsDouble() > 0 ? "+" : "") + stat.getValue().getAsString()
-                                                + (section.equals("posMods") ? "%" : ""),
-                                        ItemInspection.Kind.MODIFIER, -1,
-                                        lowerBetter ? stat.getValue().getAsDouble() < 0 : stat.getValue().getAsDouble() > 0));
-                            }
-                        });
+        if (cachedIngredientChoices != null) return cachedIngredientChoices;
+        List<Ingredient> choices = new ArrayList<>();
+        for (Map.Entry<Integer, JsonObject> entry : ingredients.entrySet()) {
+            try {
+                JsonObject ingredient = entry.getValue();
+                List<String> skills = new ArrayList<>();
+                ingredient.getAsJsonArray("skills").forEach(skill -> skills.add(skill.getAsString()));
+                List<String> details = new ArrayList<>();
+                List<ItemInspection.Row> rows = new ArrayList<>();
+                for (String section : List.of("ids", "posMods", "itemIDs", "consumableIDs")) {
+                    if (!ingredient.has(section)) continue;
+                    ingredient.getAsJsonObject(section).entrySet().stream().sorted(Map.Entry.comparingByKey())
+                            .forEach(stat -> addIngredientStat(section, stat, details, rows));
+                }
+                choices.add(new Ingredient(entry.getKey(), text(ingredient, "name"),
+                        ingredient.get("lvl").getAsInt(), ingredient.has("tier")
+                        ? ingredient.get("tier").getAsInt() : 0, List.copyOf(skills),
+                        List.copyOf(details), List.copyOf(rows), ingredientIcon(ingredient)));
+            } catch (RuntimeException exception) {
+                PlannerLog.LOGGER.warn("Skipping invalid WynnBuilder ingredient {}.", entry.getKey(), exception);
             }
-            return new Ingredient(entry.getKey(), text(ingredient, "name"), ingredient.get("lvl").getAsInt(),
-                    ingredient.has("tier") ? ingredient.get("tier").getAsInt() : 0,
-                    List.copyOf(skills), List.copyOf(details), List.copyOf(rows), ingredientIcon(ingredient));
-        }).sorted(java.util.Comparator.comparing(Ingredient::name, String.CASE_INSENSITIVE_ORDER)).toList();
+        }
+        choices.sort(java.util.Comparator.comparing(Ingredient::name, String.CASE_INSENSITIVE_ORDER));
+        cachedIngredientChoices = List.copyOf(choices);
+        return cachedIngredientChoices;
+    }
+
+    private static void addIngredientStat(
+            String section,
+            Map.Entry<String, JsonElement> stat,
+            List<String> details,
+            List<ItemInspection.Row> rows
+    ) {
+        if (stat.getValue().isJsonObject()) {
+            JsonObject rolls = stat.getValue().getAsJsonObject();
+            int min = rolls.get("minimum").getAsInt();
+            int max = rolls.get("maximum").getAsInt();
+            if (min == 0 && max == 0) return;
+            String key = WynnBuilderIdentifications.name(stat.getKey());
+            details.add(ItemInspection.readable(key) + ": " + IdentificationUnits.format(key, min)
+                    + (min == max ? "" : " to " + IdentificationUnits.format(key, max)));
+            boolean reversed = key.matches("(?i)(raw)?[1-4](st|nd|rd|th)SpellCost");
+            rows.add(new ItemInspection.Row(ItemInspection.readable(key)
+                    + (IdentificationUnits.unit(key) == IdentificationUnits.Unit.PERCENT ? " %" : ""),
+                    IdentificationUnits.format(key, min) + " to " + IdentificationUnits.format(key, max),
+                    ItemInspection.Kind.IDENTIFICATION, -1, reversed ? max < 0 : max > 0));
+            return;
+        }
+        if (stat.getValue().getAsDouble() == 0) return;
+        String label = stat.getKey();
+        if ("dura".equals(label)) {
+            label = section.equals("consumableIDs") ? "Duration" : "Durability";
+        } else if (section.equals("posMods")) {
+            label = "Effectiveness " + label;
+        }
+        details.add(ItemInspection.readable(label) + ": " + stat.getValue().getAsString()
+                + (section.equals("posMods") ? "%" : ""));
+        label = switch (label) {
+            case "strReq" -> "Strength Min";
+            case "dexReq" -> "Dexterity Min";
+            case "intReq" -> "Intelligence Min";
+            case "defReq" -> "Defense Min";
+            case "agiReq" -> "Agility Min";
+            default -> ItemInspection.readable(label);
+        };
+        boolean lowerBetter = section.equals("itemIDs") && stat.getKey().endsWith("Req");
+        rows.add(new ItemInspection.Row(label,
+                (stat.getValue().getAsDouble() > 0 ? "+" : "") + stat.getValue().getAsString()
+                        + (section.equals("posMods") ? "%" : ""),
+                ItemInspection.Kind.MODIFIER, -1,
+                lowerBetter ? stat.getValue().getAsDouble() < 0 : stat.getValue().getAsDouble() > 0));
     }
 
     private static IngredientIcon ingredientIcon(JsonObject ingredient) {
@@ -634,8 +683,18 @@ public final class CraftedItemCodec {
         if (ingredients != null && version.equals(loadedVersion) && revision == loadedRevision) {
             return;
         }
-        Map<Integer, JsonObject> loadedIngredients = read(WynnBuilderDataFiles.File.INGREDIENTS);
-        Map<Integer, JsonObject> loadedRecipes = read(WynnBuilderDataFiles.File.RECIPES);
+        Map<Integer, JsonObject> loadedIngredients;
+        Map<Integer, JsonObject> loadedRecipes;
+        try {
+            loadedIngredients = read(WynnBuilderDataFiles.File.INGREDIENTS);
+            loadedRecipes = read(WynnBuilderDataFiles.File.RECIPES);
+        } catch (RuntimeException exception) {
+            if (ingredients == null || recipes == null) throw exception;
+            loadedVersion = version;
+            loadedRevision = revision;
+            PlannerLog.LOGGER.warn("Could not reload WynnBuilder crafting data; keeping cached data.", exception);
+            return;
+        }
         loadedIngredients.put(4000, powderIngredient(-1));
         for (int powder = 0; powder < 35; powder++) {
             loadedIngredients.put(4001 + powder, powderIngredient(powder));
@@ -644,6 +703,8 @@ public final class CraftedItemCodec {
         recipes = Map.copyOf(loadedRecipes);
         loadedVersion = version;
         loadedRevision = revision;
+        cachedIngredientChoices = null;
+        cachedRecipeChoices = null;
         CACHE.clear();
     }
 
@@ -703,9 +764,16 @@ public final class CraftedItemCodec {
             if (data == null) throw new IllegalStateException("Missing crafting data array in " + file);
             Map<Integer, JsonObject> result = new HashMap<>();
             for (JsonElement element : data) {
-                JsonObject object = element.getAsJsonObject();
-                if (result.put(object.get("id").getAsInt(), object) != null) {
-                    throw new IllegalStateException("Duplicate crafting data ID in " + file);
+                try {
+                    JsonObject object = element.getAsJsonObject();
+                    int id = object.get("id").getAsInt();
+                    if (result.putIfAbsent(id, object) != null) {
+                        PlannerLog.LOGGER.warn("Skipping duplicate WynnBuilder crafting data ID {} in {}.",
+                                id, file);
+                    }
+                } catch (RuntimeException exception) {
+                    PlannerLog.LOGGER.warn("Skipping invalid WynnBuilder crafting data entry in {}.",
+                            file, exception);
                 }
             }
             return result;
