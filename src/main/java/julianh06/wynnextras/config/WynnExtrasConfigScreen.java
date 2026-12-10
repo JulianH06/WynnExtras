@@ -868,6 +868,10 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
                                 () -> config.quickRepairKey, v -> config.quickRepairKey = v,
                                 DEFAULT_CONFIG.quickRepairKey),
                         () -> config.quickRepairEnabled))
+            .sub("World Switch")
+                .add(dropdown("Switch data source", "How /we sw <player> finds the player's world",
+                        WynnExtrasConfig.WorldSwitchSource.class,
+                        () -> config.worldSwitchSource, v -> config.worldSwitchSource = v))
             .endSub()
             .sub("Dark Mode Toggles")
                 .add(toggle("Bank Overlay", "Dark mode for the Bank Overlay",
