@@ -9,6 +9,7 @@ import julianh06.wynnextras.wynncraft.menu.WynncraftMenuService;
 import julianh06.wynnextras.wynncraft.item.ItemCategory;
 import julianh06.wynnextras.wynncraft.item.WynnItemData;
 import julianh06.wynnextras.wynncraft.item.WynnItemParser;
+import julianh06.wynnextras.wynncraft.state.CharacterState;
 import julianh06.wynnextras.wynncraft.state.PartyState;
 import julianh06.wynnextras.utils.TooltipUtils;
 import julianh06.wynnextras.utils.render.FontRenderer;
@@ -79,6 +80,7 @@ import java.util.Collections;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -233,8 +235,8 @@ public class BankOverlay2 extends WEHandledScreen {
     private static boolean crossClassSearchActive = false;
     private static volatile String activeCrossClassSearchKey = "";
     private static volatile int crossClassSearchGeneration = 0;
-    private static volatile CrossClassSearchPayload completedCrossClassSearch = null;
-    private static CompletableFuture<List<CrossClassBankSearch.SearchResult>> pendingCrossClassSearchTask = null;
+    private static final ConcurrentLinkedQueue<CrossClassSearchPayload> pendingCrossClassSearchBatches = new ConcurrentLinkedQueue<>();
+    private static CompletableFuture<Void> pendingCrossClassSearchTask = null;
     private static CompletableFuture<CrossClassSearchPayload> pendingCrossClassSearch = null;
     private static boolean crossClassSearchLoading = false;
     private static boolean crossClassSearchQueued = false;
@@ -345,7 +347,8 @@ public class BankOverlay2 extends WEHandledScreen {
             String cacheKey,
             int generation,
             List<CrossClassBankSearch.SearchResult> results,
-            Throwable error
+            Throwable error,
+            boolean complete
     ) {}
 
     private record LocalCrossClassPageCache(
@@ -767,6 +770,10 @@ public class BankOverlay2 extends WEHandledScreen {
         return targetCharacterNameForClassMenu;
     }
 
+    public static String getTargetCharacterIdForClassMenu() {
+        return targetCharacterIdForClassMenu;
+    }
+
     public static int getTargetCharacterLevelForClassMenu() {
         return targetCharacterLevelForClassMenu;
     }
@@ -1106,7 +1113,7 @@ public class BankOverlay2 extends WEHandledScreen {
                 accountCrossClassPages = buildCachedAccountCrossClassPages(searchInput, yStart);
                 remainingCrossClassPages = new ArrayList<>();
                 for (CrossClassPageWidget ccPage : crossClassPages) {
-                    if (!ccPage.isAccountBank() && !ccPage.isCurrentCharacter()) {
+                    if (!ccPage.isAccountBank() && (!ccPage.isCurrentCharacter() || ccPage.isIngredientPouchPage())) {
                         remainingCrossClassPages.add(ccPage);
                     }
                 }
@@ -1133,7 +1140,7 @@ public class BankOverlay2 extends WEHandledScreen {
                 currentCharacterCrossClassPages = buildCachedCurrentCharacterCrossClassPages(searchInput, yStart);
                 remainingCrossClassPages = new ArrayList<>();
                 for (CrossClassPageWidget ccPage : crossClassPages) {
-                    if (!ccPage.isCurrentCharacter() && !ccPage.isAccountBank()) {
+                    if ((!ccPage.isCurrentCharacter() || ccPage.isIngredientPouchPage()) && !ccPage.isAccountBank()) {
                         remainingCrossClassPages.add(ccPage);
                     }
                 }
@@ -2218,14 +2225,37 @@ public class BankOverlay2 extends WEHandledScreen {
 
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc == null || mc.player == null) return;
-        if (mc.currentScreen instanceof HandledScreen<?>) return;
+        if (mc.currentScreen instanceof HandledScreen<?>) {
+            BankOverlay.updateOverlayType();
+            if (currentOverlayType == BankOverlayType.NONE) {
+                BankOverlay.playerInvSlots.clear();
+                return;
+            }
+            retryLoad();
+            if (BankOverlay.playerInvSlots.size() < 36) return;
+        } else {
+            BankOverlay.playerInvSlots.clear();
+        }
 
         List<ItemStack> inventory = snapshotCurrentPlayerInventory(mc.player);
         List<ItemStack> armor = snapshotCurrentPlayerArmor(mc.player);
-        if (sameItemLists(CharacterBankData.INSTANCE.getPlayerInventory(), inventory)
-                && sameItemLists(CharacterBankData.INSTANCE.getPlayerArmor(), armor)) {
+        String characterIdBeforeCompass = BankOverlay.currentCharacterID;
+        String compassCharacterId = inventory.size() > 34
+                ? CharacterState.readCharacterIdFromCompass(inventory.get(34)).orElse(null)
+                : null;
+        if (!Objects.equals(compassCharacterId, characterIdBeforeCompass)) {
             return;
         }
+        boolean pouchChanged = CharacterBankData.containsIngredientPouch(inventory)
+                && CharacterBankData.INSTANCE.updateIngredientPouchSnapshot(inventory);
+        boolean inventoryChanged = !sameItemLists(CharacterBankData.INSTANCE.getPlayerInventory(), inventory)
+                || !sameItemLists(CharacterBankData.INSTANCE.getPlayerArmor(), armor);
+        if (pouchChanged) {
+            WynnExtras.LOGGER.info("[WynnExtras] Updated ingredient pouch view for character {} ({} entries).",
+                    BankOverlay.currentCharacterID, CharacterBankData.INSTANCE.getIngredientPouch().size());
+            lastCrossClassSearchQuery = "";
+        }
+        if (!inventoryChanged) return;
 
         CharacterBankData.INSTANCE.setPlayerInventorySnapshot(inventory, armor);
         CharacterBankData.INSTANCE.saveAsyncDebounced();
@@ -2378,7 +2408,7 @@ public class BankOverlay2 extends WEHandledScreen {
         queuedCrossClassIncludeAccountBank = false;
         queuedCrossClassAllPages = false;
         queuedCrossClassSearchAt = 0L;
-        completedCrossClassSearch = null;
+        pendingCrossClassSearchBatches.clear();
         crossClassSearchGeneration++;
         cancelPendingCrossClassSearch();
     }
@@ -2392,13 +2422,14 @@ public class BankOverlay2 extends WEHandledScreen {
         }
         pendingCrossClassSearchTask = null;
         pendingCrossClassSearch = null;
+        pendingCrossClassSearchBatches.clear();
     }
 
     private static void queueCrossClassSearch(String cacheKey, String searchInput, boolean includeCurrentCharacter, boolean includeAccountBank, boolean allPages) {
         crossClassSearchGeneration++;
         activeCrossClassSearchKey = cacheKey;
-        completedCrossClassSearch = null;
         crossClassSearchLoading = true;
+        pendingCrossClassSearchBatches.clear();
         crossClassSearchQueued = true;
         queuedCrossClassSearchKey = cacheKey;
         queuedCrossClassSearchInput = searchInput == null ? "" : searchInput;
@@ -2427,7 +2458,6 @@ public class BankOverlay2 extends WEHandledScreen {
 
         int generation = ++crossClassSearchGeneration;
         activeCrossClassSearchKey = cacheKey;
-        completedCrossClassSearch = null;
         crossClassSearchLoading = true;
 
         String query = searchInput == null ? "" : searchInput;
@@ -2443,17 +2473,19 @@ public class BankOverlay2 extends WEHandledScreen {
                 allPages || query.isEmpty()
         );
 
-        pendingCrossClassSearchTask = CrossClassBankSearch.searchAsync(request);
-        pendingCrossClassSearch = pendingCrossClassSearchTask.handle((results, throwable) -> {
-            Throwable error = unwrapCompletionError(throwable);
-            List<CrossClassBankSearch.SearchResult> safeResults = results == null
-                    ? Collections.emptyList()
-                    : List.copyOf(results);
-            CrossClassSearchPayload payload = new CrossClassSearchPayload(cacheKey, generation, safeResults, error);
+        pendingCrossClassSearchTask = CrossClassBankSearch.searchAsyncProgressive(request, results -> {
             if (generation == crossClassSearchGeneration && Objects.equals(cacheKey, activeCrossClassSearchKey)) {
-                completedCrossClassSearch = payload;
+                pendingCrossClassSearchBatches.add(new CrossClassSearchPayload(
+                        cacheKey, generation, List.copyOf(results), null, false));
             }
-            return payload;
+        });
+        pendingCrossClassSearch = pendingCrossClassSearchTask.handle((ignored, throwable) -> {
+            Throwable error = unwrapCompletionError(throwable);
+            if (generation == crossClassSearchGeneration && Objects.equals(cacheKey, activeCrossClassSearchKey)) {
+                pendingCrossClassSearchBatches.add(new CrossClassSearchPayload(
+                        cacheKey, generation, Collections.emptyList(), error, true));
+            }
+            return null;
         });
     }
 
@@ -2466,25 +2498,16 @@ public class BankOverlay2 extends WEHandledScreen {
     }
 
     private void applyCompletedCrossClassSearch(int yStart) {
-        CrossClassSearchPayload payload = completedCrossClassSearch;
-        if (payload == null) return;
-        if (payload.generation() != crossClassSearchGeneration || !Objects.equals(payload.cacheKey(), activeCrossClassSearchKey)) {
-            return;
-        }
-
-        completedCrossClassSearch = null;
-        pendingCrossClassSearchTask = null;
-        pendingCrossClassSearch = null;
-        crossClassSearchLoading = false;
-        crossClassPages.clear();
-
-        if (payload.error() != null && !(payload.error() instanceof CancellationException)) {
-            WynnExtras.LOGGER.error("[WynnExtras] Error searching cross-class banks: " + payload.error().getMessage());
-            return;
-        }
-
         int bottomBorder = (int) (yStart + (yFitAmount) * (90 + 4 + 10) * Math.max(2, ui.getScaleFactor()));
-        for (CrossClassBankSearch.SearchResult result : payload.results()) {
+        CrossClassSearchPayload payload;
+        while ((payload = pendingCrossClassSearchBatches.poll()) != null) {
+            if (payload.generation() != crossClassSearchGeneration || !Objects.equals(payload.cacheKey(), activeCrossClassSearchKey)) {
+                continue;
+            }
+            if (payload.error() != null && !(payload.error() instanceof CancellationException)) {
+                WynnExtras.LOGGER.error("[WynnExtras] Error searching cross-class banks: " + payload.error().getMessage());
+            }
+            for (CrossClassBankSearch.SearchResult result : payload.results()) {
             if (!shouldShowCrossClassResult(result)) continue;
 
             CrossClassPageWidget ccPage = new CrossClassPageWidget(
@@ -2499,6 +2522,12 @@ public class BankOverlay2 extends WEHandledScreen {
                     bottomBorder
             );
             crossClassPages.add(ccPage);
+            }
+            if (payload.complete()) {
+                crossClassSearchLoading = false;
+                pendingCrossClassSearchTask = null;
+                pendingCrossClassSearch = null;
+            }
         }
     }
 
@@ -2506,6 +2535,7 @@ public class BankOverlay2 extends WEHandledScreen {
         if (result == null) return false;
         if ("__account__".equals(result.characterId) && currentOverlayType == BankOverlayType.ACCOUNT) return false;
         return switch (result.type) {
+            case INGREDIENT_POUCH -> true;
             case MISC_BUCKET -> currentOverlayType != BankOverlayType.MISC;
             case TOME_BOOKSHELF -> currentOverlayType != BankOverlayType.BOOKSHELF;
             default -> true;
@@ -5003,7 +5033,7 @@ public class BankOverlay2 extends WEHandledScreen {
 
                     ui.drawCenteredText(loadingText, x + width / 2f, y + height / 2f, WHITE_TEXT_COLOR, 1.5f);
                 } else {
-                    ui.drawRectBorders(x, y + 0.5f, width, height - 0.5f, YELLOW_TEXT_COLOR);
+                    ui.drawRectBorders(x, y, width, height + 0.5f, YELLOW_TEXT_COLOR);
                 }
                 CustomColor color = (!shouldWait)
                         ? YELLOW_TEXT_COLOR
@@ -5297,11 +5327,13 @@ public class BankOverlay2 extends WEHandledScreen {
             renderDurabilityOverlay(ctx, stack, itemX, itemY);
 
             try {
+                String countText = getStackCountText(renderStack);
                 ctx.drawStackOverlay(
                         frameTextRenderer != null ? frameTextRenderer : MinecraftClient.getInstance().textRenderer,
                         renderStack,
                         itemX,
-                        itemY
+                        itemY,
+                        countText
                 );
             } catch (Exception ignored) {}
 
@@ -5327,6 +5359,10 @@ public class BankOverlay2 extends WEHandledScreen {
 
         private boolean isOutsideScissor() {
             return x + width <= scissorx1 || x >= scissorx2 || y + height <= scissory1 || y >= scissory2;
+        }
+
+        protected String getStackCountText(ItemStack stack) {
+            return null;
         }
 
         public void setStack(ItemStack stack) {
@@ -6037,9 +6073,11 @@ public class BankOverlay2 extends WEHandledScreen {
             // Draw character label above the page
             boolean localBankPage = isLocalBankPage();
             String name = getDisplayName();
-            String levelStr = !localBankPage && !isStaticStoragePage() && characterLevel > 0 ? " Lv." + characterLevel : "";
-            String pageLabel = isPlayerInventoryPage() ? "Inventory" : "Page " + (pageNumber + 1);
-            String prefix = isStaticStoragePage() || localBankPage ? "§e" : "§e@";
+            String levelStr = !localBankPage && (!isStaticStoragePage() || isIngredientPouchPage()) && characterLevel > 0 ? " Lv." + characterLevel : "";
+            String pageLabel = isPlayerInventoryPage()
+                    ? "Inventory"
+                    : isIngredientPouchPage() ? "Ingredient Pouch" : "Page " + (pageNumber + 1);
+            String prefix = (isStaticStoragePage() && !isIngredientPouchPage()) || localBankPage ? "§e" : "§e@";
             drawCrossClassLabel(ctx, prefix + name + levelStr + " §7" + pageLabel);
 
             if (pagePlaceholder) {
@@ -6064,13 +6102,15 @@ public class BankOverlay2 extends WEHandledScreen {
                 int maxInventorySlots = isPlayerInventoryPage() ? 36 : Math.min(items.size(), 45);
                 for (int i = 0; i < maxInventorySlots; i++) {
                     ItemStack itemStack = i < items.size() ? items.get(i) : Items.AIR.getDefaultStack();
-                    CrossClassSlotWidget slot = new CrossClassSlotWidget(itemStack == null ? null : itemStack.copy(), i);
+                    CrossClassSlotWidget slot = new CrossClassSlotWidget(
+                            itemStack == null ? null : itemStack.copy(), i, isIngredientPouchPage());
                     slots.add(slot);
                 }
                 if (isPlayerInventoryPage()) {
                     for (int i = 0; i < Math.min(armorItems.size(), 4); i++) {
                         ItemStack itemStack = armorItems.get(i);
-                        CrossClassSlotWidget slot = new CrossClassSlotWidget(itemStack == null ? null : itemStack.copy(), 36 + i);
+                        CrossClassSlotWidget slot = new CrossClassSlotWidget(
+                                itemStack == null ? null : itemStack.copy(), 36 + i, false);
                         slots.add(slot);
                     }
                 }
@@ -6114,17 +6154,22 @@ public class BankOverlay2 extends WEHandledScreen {
             return type == CrossClassBankSearch.SearchResult.Type.MISC_BUCKET;
         }
 
+        private boolean isIngredientPouchPage() {
+            return type == CrossClassBankSearch.SearchResult.Type.INGREDIENT_POUCH;
+        }
+
         private boolean isTomeBookshelfPage() {
             return type == CrossClassBankSearch.SearchResult.Type.TOME_BOOKSHELF;
         }
 
         private boolean isStaticStoragePage() {
-            return isMiscBucketPage() || isTomeBookshelfPage();
+            return isIngredientPouchPage() || isMiscBucketPage() || isTomeBookshelfPage();
         }
 
         private String getDisplayName() {
             if (isMiscBucketPage()) return "Misc Bucket";
             if (isTomeBookshelfPage()) return "Tome Bookshelf";
+            if (isIngredientPouchPage() && characterNickname != null && !characterNickname.isEmpty()) return characterNickname;
             if (isAccountBank()) return "Account Bank";
             if (isCurrentCharacter()) return "Character Bank";
             if (characterNickname != null && !characterNickname.isEmpty()) return characterNickname;
@@ -6148,7 +6193,7 @@ public class BankOverlay2 extends WEHandledScreen {
         }
 
         private boolean isLocalBankPage() {
-            return isCurrentCharacter() || isAccountBank();
+            return !isIngredientPouchPage() && (isCurrentCharacter() || isAccountBank());
         }
 
         @Override
@@ -6170,11 +6215,13 @@ public class BankOverlay2 extends WEHandledScreen {
                     : isMiscBucketPage() ? "55FFFF"
                     : isTomeBookshelfPage() ? "AA55FF"
                     : "FFAA00";
-            ui.drawRectBorders(x, y + 0.5f, width, height - 0.5f, CustomColor.fromHexString(borderColor));
+            ui.drawRectBorders(x, y, width, height + 0.5f, CustomColor.fromHexString(borderColor));
 
             // Hint text
             String hint;
-            if (isStaticStoragePage()) {
+            if (isStaticStoragePage() && !isIngredientPouchPage()) {
+                hint = "";
+            } else if (isIngredientPouchPage() && isCurrentCharacter()) {
                 hint = "";
             } else if (isCurrentCharacter()) {
                 hint = currentOverlayType == BankOverlayType.CHARACTER ? "§7Click to go to page" : "§7Click to switch to character bank";
@@ -6189,13 +6236,13 @@ public class BankOverlay2 extends WEHandledScreen {
         @Override
         protected boolean onClick(int button) {
             if (pagePlaceholder) return true;
-            if (isStaticStoragePage()) return true;
+            if (isStaticStoragePage() && !isIngredientPouchPage()) return true;
             if (isJumpInProgress()) return true;
             if (button == 0) {
                 MinecraftUtils.playSoundUI(SoundEvents.UI_BUTTON_CLICK.value());
 
                 if (isCurrentCharacter()) {
-                    if (isPlayerInventoryPage()) return true;
+                    if (isPlayerInventoryPage() || isIngredientPouchPage()) return true;
                     switchBankAndJumpToPage(BankOverlayType.CHARACTER, pageNumber);
                     return true;
                 } else if (isAccountBank()) {
@@ -6208,7 +6255,7 @@ public class BankOverlay2 extends WEHandledScreen {
                     final int snapLevel = characterLevel;
 
                     // Tell ClassSelectionOverlay which character to auto-click
-                    setTargetCharacterForClassMenu(null, snapName, snapLevel);
+                    setTargetCharacterForClassMenu(characterId, snapName, snapLevel);
 
                     // Save current search so it persists after class swap
                     if (searchbar2 != null && searchbar2.getInput() != null && !searchbar2.getInput().isEmpty()) {
@@ -6265,7 +6312,7 @@ public class BankOverlay2 extends WEHandledScreen {
         public boolean mouseClicked(double mx, double my, int button) {
             if (!visible || !enabled) return false;
             if (isJumpInProgress()) return contains((int) mx, (int) my);
-            if (isStaticStoragePage() && contains((int) mx, (int) my)) return true;
+            if (isStaticStoragePage() && !isIngredientPouchPage() && contains((int) mx, (int) my)) return true;
             for (int i = slots.size() - 1; i >= 0; i--) {
                 if (slots.get(i).mouseClicked(mx, my, button)) return true;
             }
@@ -6329,8 +6376,17 @@ public class BankOverlay2 extends WEHandledScreen {
      * Slot widget for cross-class results (view-only, no interaction)
      */
     public static class CrossClassSlotWidget extends SlotWidget {
-        public CrossClassSlotWidget(ItemStack stack, int slotIndex) {
+        private final boolean alwaysShowCount;
+
+        public CrossClassSlotWidget(ItemStack stack, int slotIndex, boolean alwaysShowCount) {
             super(stack, slotIndex, false, -1);
+            this.alwaysShowCount = alwaysShowCount;
+        }
+
+        @Override
+        protected String getStackCountText(ItemStack stack) {
+            return alwaysShowCount && stack != null && !stack.isEmpty()
+                    ? Integer.toString(stack.getCount()) : null;
         }
 
         @Override

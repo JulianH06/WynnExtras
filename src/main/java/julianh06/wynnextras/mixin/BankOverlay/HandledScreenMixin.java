@@ -404,9 +404,10 @@ public abstract class HandledScreenMixin {
         // Only in character selection menu
         if (!WynncraftMenuService.isCurrent(MenuType.CLASS_SELECTION)) return;
 
+        String targetId = julianh06.wynnextras.features.bankoverlay.BankOverlay2.getTargetCharacterIdForClassMenu();
         String targetName = julianh06.wynnextras.features.bankoverlay.BankOverlay2.getTargetCharacterNameForClassMenu();
         int targetLevel = julianh06.wynnextras.features.bankoverlay.BankOverlay2.getTargetCharacterLevelForClassMenu();
-        if (targetName == null || targetName.isEmpty()) return;
+        if ((targetId == null || targetId.isEmpty()) && (targetName == null || targetName.isEmpty())) return;
 
         ScreenHandler handler = screen.getScreenHandler();
 
@@ -416,7 +417,7 @@ public abstract class HandledScreenMixin {
         for (Slot slot : handler.slots) {
             ItemStack stack = slot.getStack();
             if (stack == null || stack.isEmpty()) continue;
-            if (ClassSelectionOverlay.matchesCrossClassTarget(stack, targetName, targetLevel)) {
+            if (ClassSelectionOverlay.matchesCrossClassTarget(stack, targetId, targetName, targetLevel)) {
                 matchCount++;
                 matchSlot = slot;
             }
@@ -426,7 +427,7 @@ public abstract class HandledScreenMixin {
         for (Slot slot : handler.slots) {
             ItemStack stack = slot.getStack();
             if (stack == null || stack.isEmpty()) continue;
-            if (!ClassSelectionOverlay.matchesCrossClassTarget(stack, targetName, targetLevel)) continue;
+            if (!ClassSelectionOverlay.matchesCrossClassTarget(stack, targetId, targetName, targetLevel)) continue;
             int slotX = slot.x + this.x;
             int slotY = slot.y + this.y;
             context.fill(slotX - 2, slotY - 2, slotX + 18, slotY, 0xFFFFAA00);

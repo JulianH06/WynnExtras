@@ -42,6 +42,7 @@ public class MountOverlay {
     private static final String[] STAT_NAMES = {
             "Speed", "Acceleration", "Altitude", "Energy", "Handling", "Toughness", "Boost", "Training"
     };
+    private static final int AUTOMATIC_MATERIAL_LEVEL = -1;
     private static final int MATERIAL_SLOT_OFFSET = 2;
     private static final int STANDARD_SESSION_SIZE = 5;
     private static final int SUBSCRIBER_SESSION_SIZE = 7;
@@ -92,10 +93,11 @@ public class MountOverlay {
     private record InsertedMaterial(MaterialType type, int level) {}
 
     private record CachedPlan(String mountSignature, int materialLevel, String inputSignature,
-                              List<InsertedMaterial> insertedMaterials,
-                              List<MaterialPick> fullPlan, List<MaterialPick> picks) {}
+                              List<InsertedMaterial> baselineMaterials,
+                              List<MaterialPick> fullPlan, List<MaterialPick> picks,
+                              boolean statsChangedWithSameInput) {}
 
-    private record PendingInput(String inputSignature, long since) {}
+    private record PendingInput(String stateSignature, long since) {}
 
     public static void render(DrawContext context, int mouseX, int mouseY, float delta) {
         GenericContainerScreen container = getMountFeederScreen();
@@ -105,6 +107,7 @@ public class MountOverlay {
         }
 
         if (activeScreen != container) {
+            clearPlanState();
             activeScreen = container;
             int defaultLevel = WynnExtrasConfig.INSTANCE.mountHelperDefaultMaterialLevel == null
                     ? 0
@@ -194,7 +197,8 @@ public class MountOverlay {
                     .filter(inserted -> inserted != null)
                     .toList();
             String status = stats.size() == STAT_COUNT
-                    ? feedingStatus(saddleSlot.getStack(), stats, insertedMaterials, picks, selectedLevels[row])
+                    ? feedingStatus(saddleSlot.getStack(), stats, insertedMaterials, picks,
+                            materialLevel(row, stats))
                     : "";
             if (!status.isEmpty()) {
                 ExtraMaterialsWidget extra = new ExtraMaterialsWidget(
@@ -268,6 +272,12 @@ public class MountOverlay {
     private static void clearScreenState() {
         activeScreen = null;
         INTERACTIVE_CONTROLS.clear();
+        clearPlanState();
+    }
+
+    private static void clearPlanState() {
+        PLAN_CACHE.clear();
+        PENDING_INPUTS.clear();
     }
 
     private static void changeLevel(int row, int direction) {
@@ -302,6 +312,9 @@ public class MountOverlay {
     }
 
     private static int adjacentLevel(int current, int direction) {
+        if (current == AUTOMATIC_MATERIAL_LEVEL) {
+            return direction > 0 ? MATERIAL_LEVELS[0] : AUTOMATIC_MATERIAL_LEVEL;
+        }
         int index = 0;
         for (int i = 0; i < MATERIAL_LEVELS.length; i++) {
             if (MATERIAL_LEVELS[i] == current) {
@@ -309,7 +322,23 @@ public class MountOverlay {
                 break;
             }
         }
-        return MATERIAL_LEVELS[Math.clamp(index + direction, 0, MATERIAL_LEVELS.length - 1)];
+        int nextIndex = index + direction;
+        if (nextIndex < 0) return AUTOMATIC_MATERIAL_LEVEL;
+        return MATERIAL_LEVELS[Math.clamp(nextIndex, 0, MATERIAL_LEVELS.length - 1)];
+    }
+
+    private static int materialLevel(int row, Map<MountStat, StatEntry> stats) {
+        if (selectedLevels[row] != AUTOMATIC_MATERIAL_LEVEL) return selectedLevels[row];
+        int highestCurrentLevel = stats.values().stream()
+                .mapToInt(StatEntry::current)
+                .max()
+                .orElse(0);
+        int materialLevel = MATERIAL_LEVELS[0];
+        for (int level : MATERIAL_LEVELS) {
+            if (level > highestCurrentLevel) break;
+            materialLevel = level;
+        }
+        return materialLevel;
     }
 
     private static List<MaterialPick> getPlan(int row, Slot saddleSlot, List<Slot> materialSlots) {
@@ -335,43 +364,45 @@ public class MountOverlay {
             return List.of();
         }
         baseMountRows[row] = isBaseMount(stats);
+        if (isFullyFed(stats)) {
+            PLAN_CACHE.remove(row);
+            PENDING_INPUTS.remove(row);
+            return List.of();
+        }
         String mountSignature = mountSignature(saddle, stats);
+        int materialLevel = materialLevel(row, stats);
 
         CachedPlan cached = PLAN_CACHE.get(row);
-        if (cached != null && cached.materialLevel() == selectedLevels[row]) {
-            if (cached.inputSignature().equals(inputSignature)
-                    && !insertedMaterials.isEmpty()
-                    && cached.insertedMaterials().equals(insertedMaterials)) {
-                PENDING_INPUTS.remove(row);
-                PLAN_CACHE.put(row, new CachedPlan(mountSignature, selectedLevels[row], inputSignature,
-                        cached.insertedMaterials(), cached.fullPlan(), cached.picks()));
-                return cached.picks();
-            }
-            if (!cached.mountSignature().equals(mountSignature)) {
-                PENDING_INPUTS.remove(row);
-                cached = null;
-            }
-        }
-        if (cached != null) {
+        if (cached != null && cached.materialLevel() == materialLevel) {
             if (cached.inputSignature().equals(inputSignature)) {
-                PENDING_INPUTS.remove(row);
-                return cached.picks();
+                if (cached.mountSignature().equals(mountSignature)) {
+                    PENDING_INPUTS.remove(row);
+                    return cached.picks();
+                }
+                if (!insertedMaterials.isEmpty()) {
+                    PENDING_INPUTS.remove(row);
+                    PLAN_CACHE.put(row, new CachedPlan(mountSignature, materialLevel, inputSignature,
+                            cached.baselineMaterials(), cached.fullPlan(), cached.picks(), true));
+                    return cached.picks();
+                }
             }
-            if (hasOnlyRecognizedMaterials(materialSlots)) {
-                List<MaterialPick> remainingPicks = removeInsertedRecommendations(
-                        cached.fullPlan(), insertedMaterials, selectedLevels[row]);
+            if (cached.mountSignature().equals(mountSignature)
+                    && !cached.statsChangedWithSameInput()
+                    && hasOnlyRecognizedMaterials(materialSlots)) {
+                List<MaterialPick> remainingPicks = applyInsertedRecommendations(
+                        cached.fullPlan(), cached.baselineMaterials(), insertedMaterials, materialLevel);
                 if (remainingPicks != null) {
                     PENDING_INPUTS.remove(row);
-                    PLAN_CACHE.put(row, new CachedPlan(mountSignature, selectedLevels[row], inputSignature,
-                            List.copyOf(insertedMaterials), cached.fullPlan(), remainingPicks));
+                    PLAN_CACHE.put(row, new CachedPlan(mountSignature, materialLevel, inputSignature,
+                            cached.baselineMaterials(), cached.fullPlan(), remainingPicks, false));
                     return remainingPicks;
                 }
             }
-
+            String stateSignature = mountSignature + '\0' + inputSignature;
             long now = System.currentTimeMillis();
             PendingInput pending = PENDING_INPUTS.get(row);
-            if (pending == null || !pending.inputSignature().equals(inputSignature)) {
-                PENDING_INPUTS.put(row, new PendingInput(inputSignature, now));
+            if (pending == null || !pending.stateSignature().equals(stateSignature)) {
+                PENDING_INPUTS.put(row, new PendingInput(stateSignature, now));
                 return cached.picks();
             }
             if (now - pending.since() < INVALID_INPUT_DEBOUNCE_MS) return cached.picks();
@@ -401,18 +432,17 @@ public class MountOverlay {
                     stats,
                     insertedMaterials,
                     selectedStats,
-                    selectedLevels[row],
+                    materialLevel,
                     Math.max(0, targetCount - insertedMaterials.size()));
         } else {
-            Map<MaterialType, Integer> counts = optimizeNeeded(selectedLevels[row], needed);
-            orderedTypes = orderMaterials(selectedLevels[row], needed, counts);
+            Map<MaterialType, Integer> counts = optimizeNeeded(materialLevel, needed);
+            orderedTypes = orderMaterials(materialLevel, needed, counts);
         }
         List<MaterialPick> picks = orderedTypes.stream()
-                .map(type -> new MaterialPick(type, type.getTexture(selectedLevels[row]), type.getName(selectedLevels[row])))
+                .map(type -> new MaterialPick(type, type.getTexture(materialLevel), type.getName(materialLevel)))
                 .toList();
-        List<MaterialPick> fullPlan = createFullPlan(picks, insertedMaterials, selectedLevels[row]);
-        PLAN_CACHE.put(row, new CachedPlan(mountSignature, selectedLevels[row], inputSignature,
-                List.copyOf(insertedMaterials), fullPlan, picks));
+        PLAN_CACHE.put(row, new CachedPlan(mountSignature, materialLevel, inputSignature,
+                List.copyOf(insertedMaterials), picks, picks, false));
         return picks;
     }
 
@@ -433,28 +463,20 @@ public class MountOverlay {
         return signature.toString();
     }
 
-    private static List<MaterialPick> createFullPlan(List<MaterialPick> remaining,
-                                                     List<InsertedMaterial> insertedMaterials,
-                                                     int materialLevel) {
-        List<MaterialPick> fullPlan = new ArrayList<>(insertedMaterials.size() + remaining.size());
-        for (InsertedMaterial inserted : insertedMaterials) {
-            if (inserted.level() != materialLevel) return remaining;
-            MaterialType type = inserted.type();
-            fullPlan.add(new MaterialPick(type, type.getTexture(materialLevel), type.getName(materialLevel)));
+    private static List<MaterialPick> applyInsertedRecommendations(
+            List<MaterialPick> fullPlan, List<InsertedMaterial> baselineMaterials,
+            List<InsertedMaterial> insertedMaterials, int materialLevel) {
+        List<InsertedMaterial> addedMaterials = new ArrayList<>(insertedMaterials);
+        for (InsertedMaterial baseline : baselineMaterials) {
+            if (!addedMaterials.remove(baseline)) return null;
         }
-        fullPlan.addAll(remaining);
-        return List.copyOf(fullPlan);
-    }
-
-    private static List<MaterialPick> removeInsertedRecommendations(
-            List<MaterialPick> fullPlan, List<InsertedMaterial> insertedMaterials, int materialLevel) {
-        for (InsertedMaterial inserted : insertedMaterials) {
-            if (inserted.level() != materialLevel) return null;
+        for (InsertedMaterial added : addedMaterials) {
+            if (added.level() != materialLevel) return null;
         }
 
         List<MaterialType> remainingTypes = removeInsertedRecommendations(
                 fullPlan.stream().map(MaterialPick::type).toList(),
-                insertedMaterials.stream().map(InsertedMaterial::type).toList());
+                addedMaterials.stream().map(InsertedMaterial::type).toList());
         if (remainingTypes == null) return null;
         return remainingTypes.stream()
                 .map(type -> new MaterialPick(type, type.getTexture(materialLevel), type.getName(materialLevel)))
@@ -688,7 +710,7 @@ public class MountOverlay {
                 working[stat] = Math.min(maximum[stat], working[stat] + materialStats[bestMaterial][stat]);
             }
         }
-        return groupMaterials(result);
+        return List.copyOf(result);
     }
 
     public static Map<MountStat, StatEntry> getStats(ItemStack stack) {
@@ -880,19 +902,7 @@ public class MountOverlay {
             }
         }
 
-        return groupMaterials(result);
-    }
-
-    private static List<MaterialType> groupMaterials(List<MaterialType> materials) {
-        Map<MaterialType, Integer> grouped = new LinkedHashMap<>();
-        for (MaterialType type : materials) {
-            grouped.merge(type, 1, Integer::sum);
-        }
-        List<MaterialType> groupedResult = new ArrayList<>(materials.size());
-        grouped.forEach((type, amount) -> {
-            for (int i = 0; i < amount; i++) groupedResult.add(type);
-        });
-        return groupedResult;
+        return List.copyOf(result);
     }
 
     private static boolean hasLockedBonusColumns(List<Slot> slots) {
@@ -950,7 +960,10 @@ public class MountOverlay {
 
         @Override
         protected void drawContent(DrawContext context, int mouseX, int mouseY, float delta) {
-            ui.drawCenteredText(row < 0 ? "All" : String.valueOf(selectedLevels[row]),
+            String label = row < 0 ? "All"
+                    : selectedLevels[row] == AUTOMATIC_MATERIAL_LEVEL ? "Auto"
+                    : String.valueOf(selectedLevels[row]);
+            ui.drawCenteredText(label,
                     x + width / 2f, y + height / 2f, CustomColor.fromHexString("FFFFFF"), 1);
         }
     }

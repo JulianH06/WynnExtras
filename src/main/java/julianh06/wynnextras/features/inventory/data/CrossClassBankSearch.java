@@ -1,11 +1,13 @@
 package julianh06.wynnextras.features.inventory.data;
 
+import julianh06.wynnextras.core.WynnExtras;
 import julianh06.wynnextras.wynncraft.item.WynnItemData;
 import julianh06.wynnextras.wynncraft.item.WynnItemParser;
 import julianh06.wynnextras.utils.MinecraftUtils;
 import julianh06.wynnextras.features.inventory.BankOverlay;
 import julianh06.wynnextras.utils.SearchQueryParser;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.item.ItemStack;
 
 import java.io.IOException;
@@ -33,10 +35,8 @@ public class CrossClassBankSearch {
     private static final String JSON_SUFFIX = ".json";
     private static final int ACCOUNT_BANK_MAX_PAGES = 21;
     private static final int CHARACTER_BANK_MAX_PAGES = 12;
-    private static final int SEARCH_THREADS = Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors() - 1));
     private static final long CLASS_SELECTION_WEAPON_CACHE_MS = 30000L;
     private static final ExecutorService SEARCH_COORDINATOR = Executors.newSingleThreadExecutor(daemonThreadFactory("WynnExtras Bank Search Coordinator"));
-    private static final ExecutorService SEARCH_EXECUTOR = Executors.newFixedThreadPool(SEARCH_THREADS, daemonThreadFactory("WynnExtras Bank Search"));
     private static final Map<Path, CachedWeaponData> CLASS_SELECTION_WEAPON_CACHE = new ConcurrentHashMap<>();
     private static final Map<Path, CompletableFuture<CachedWeaponData>> CLASS_SELECTION_WEAPON_LOADS = new ConcurrentHashMap<>();
     private static final AtomicLong CLASS_SELECTION_WEAPON_CACHE_GENERATION = new AtomicLong();
@@ -53,7 +53,11 @@ public class CrossClassBankSearch {
             Map<Integer, List<ItemStack>> miscBucketPages,
             int miscBucketLastPage,
             Map<Integer, List<ItemStack>> bookshelfPages,
-            int bookshelfLastPage
+            int bookshelfLastPage,
+            String currentCharacterNickname,
+            int currentCharacterLevel,
+            boolean currentIngredientPouchAvailable,
+            List<ItemStack> currentIngredientPouch
     ) {}
 
     private record CachedWeaponData(List<CharacterWeaponData> characters, long loadedAtMs) {}
@@ -67,6 +71,7 @@ public class CrossClassBankSearch {
         public enum Type {
             BANK_PAGE,
             PLAYER_INVENTORY,
+            INGREDIENT_POUCH,
             MISC_BUCKET,
             TOME_BOOKSHELF
         }
@@ -130,7 +135,7 @@ public class CrossClassBankSearch {
                 ? BookshelfData.INSTANCE.getLastPage()
                 : 0;
 
-        return new SearchRequest(
+        SearchRequest request = new SearchRequest(
                 configDir,
                 BankOverlay.currentCharacterID,
                 query == null ? "" : query,
@@ -142,8 +147,13 @@ public class CrossClassBankSearch {
                 miscBucketPages,
                 miscBucketLastPage,
                 bookshelfPages,
-                bookshelfLastPage
+                bookshelfLastPage,
+                CharacterBankData.INSTANCE.getCharacterNickname(),
+                CharacterBankData.INSTANCE.getCharacterLevel(),
+                CharacterBankData.INSTANCE.hasIngredientPouchSnapshot(),
+                copyItemList(CharacterBankData.INSTANCE.getIngredientPouch())
         );
+        return request;
     }
 
     public static CompletableFuture<List<SearchResult>> searchAsync(SearchRequest request) {
@@ -152,6 +162,76 @@ public class CrossClassBankSearch {
         }
 
         return CompletableFuture.supplyAsync(() -> search(request), SEARCH_COORDINATOR);
+    }
+
+    /**
+     * Loads the same ordered result set as {@link #search(SearchRequest)}, but publishes each
+     * character as soon as its file has been read. The callback is invoked on the search worker.
+     */
+    public static CompletableFuture<Void> searchAsyncProgressive(SearchRequest request,
+                                                                  java.util.function.Consumer<List<SearchResult>> onBatch) {
+        if (request == null) {
+            onBatch.accept(Collections.emptyList());
+            return CompletableFuture.completedFuture(null);
+        }
+
+        return CompletableFuture.runAsync(() -> searchProgressively(request, onBatch), SEARCH_COORDINATOR);
+    }
+
+    private static void searchProgressively(SearchRequest request,
+                                            java.util.function.Consumer<List<SearchResult>> onBatch) {
+        SearchQueryParser.ParsedQuery parsedQuery = request.allPages()
+                ? null
+                : SearchQueryParser.parse(request.query());
+        if (request.includeAccountBank()) {
+            List<SearchResult> accountResults = request.allPages()
+                    ? getAccountBankPages(request.accountBankPages(), request.accountLastPage())
+                    : searchAccountBank(request.accountBankPages(), parsedQuery);
+            if (!accountResults.isEmpty()) onBatch.accept(accountResults);
+        }
+
+        List<SearchResult> pouchResults = new ArrayList<>();
+        if (request.configDir() != null && Files.exists(request.configDir())) {
+            List<Path> bankFiles = new ArrayList<>(listCharacterBankFiles(request.configDir()));
+            if (request.currentCharacterId() != null) {
+                for (int i = 0; i < bankFiles.size(); i++) {
+                    if (Objects.equals(getCharacterId(bankFiles.get(i)), request.currentCharacterId())) {
+                        Path currentFile = bankFiles.remove(i);
+                        bankFiles.add(0, currentFile);
+                        break;
+                    }
+                }
+            }
+            for (Path file : bankFiles) {
+                if (Thread.currentThread().isInterrupted()) return;
+                String characterId = getCharacterId(file);
+                if (isNullClassName(characterId)) continue;
+
+                List<SearchResult> characterResults = searchCharacterFile(file, request, parsedQuery);
+                characterResults.removeIf(result -> {
+                    if (result.type != SearchResult.Type.INGREDIENT_POUCH) return false;
+                    if (Objects.equals(result.characterId, request.currentCharacterId())) return true;
+                    pouchResults.add(result);
+                    return true;
+                });
+                if (!characterResults.isEmpty()) onBatch.accept(characterResults);
+            }
+
+            SearchResult currentPouch = searchCurrentIngredientPouch(request, parsedQuery);
+            if (currentPouch != null) pouchResults.add(currentPouch);
+        }
+        if (!pouchResults.isEmpty()) onBatch.accept(pouchResults);
+
+        if (request.includeAccountBank()) {
+            List<SearchResult> storageResults = new ArrayList<>();
+            storageResults.addAll(request.allPages()
+                    ? getStoragePages(request.miscBucketPages(), request.miscBucketLastPage(), "__misc_bucket__", "Misc Bucket", SearchResult.Type.MISC_BUCKET)
+                    : searchStoragePages(request.miscBucketPages(), parsedQuery, "__misc_bucket__", "Misc Bucket", SearchResult.Type.MISC_BUCKET));
+            storageResults.addAll(request.allPages()
+                    ? getStoragePages(request.bookshelfPages(), request.bookshelfLastPage(), "__tome_bookshelf__", "Tome Bookshelf", SearchResult.Type.TOME_BOOKSHELF)
+                    : searchStoragePages(request.bookshelfPages(), parsedQuery, "__tome_bookshelf__", "Tome Bookshelf", SearchResult.Type.TOME_BOOKSHELF));
+            if (!storageResults.isEmpty()) onBatch.accept(storageResults);
+        }
     }
 
     public static List<SearchResult> search(SearchRequest request) {
@@ -177,12 +257,42 @@ public class CrossClassBankSearch {
         }
 
         if (request.configDir() != null && Files.exists(request.configDir())) {
-            results.addAll(searchCharacterFiles(listCharacterBankFiles(request.configDir()), request, parsedQuery));
+            List<SearchResult> characterResults = searchCharacterFiles(listCharacterBankFiles(request.configDir()), request, parsedQuery);
+            characterResults.removeIf(result -> result.type == SearchResult.Type.INGREDIENT_POUCH
+                    && Objects.equals(result.characterId, request.currentCharacterId()));
+            SearchResult currentPouch = searchCurrentIngredientPouch(request, parsedQuery);
+            if (currentPouch != null) characterResults.add(currentPouch);
+            characterResults.stream()
+                    .filter(result -> result.type != SearchResult.Type.INGREDIENT_POUCH)
+                    .forEach(results::add);
+            characterResults.stream()
+                    .filter(result -> result.type == SearchResult.Type.INGREDIENT_POUCH)
+                    .forEach(results::add);
         }
 
         results.addAll(miscBucketResults);
         results.addAll(bookshelfResults);
         return results;
+    }
+
+    private static SearchResult searchCurrentIngredientPouch(SearchRequest request,
+                                                              SearchQueryParser.ParsedQuery query) {
+        if (!request.currentIngredientPouchAvailable() || request.currentCharacterId() == null) return null;
+        List<ItemStack> contents = request.currentIngredientPouch();
+        if (!request.allPages()) {
+            boolean hasMatch = contents.stream().anyMatch(stack -> matchesStack(stack, query));
+            if (!hasMatch) return null;
+        }
+        return new SearchResult(
+                request.currentCharacterId(),
+                request.currentCharacterNickname(),
+                request.currentCharacterLevel(),
+                -1,
+                contents,
+                contents,
+                Collections.emptyList(),
+                SearchResult.Type.INGREDIENT_POUCH
+        );
     }
 
     /**
@@ -194,11 +304,16 @@ public class CrossClassBankSearch {
         try (Reader reader = Files.newBufferedReader(file)) {
             BankData data = BankData.getGson().fromJson(reader, CharacterBankData.class);
             if (data == null || data.getBankPages() == null) return results;
+            ensureIngredientPouchSnapshot(data);
             if (isInvalidCharacterBank(characterId, data)) return results;
-            if (data.isIronmanCharacter()) return results;
 
             String nickname = data.getCharacterNickname();
             int level = data.getCharacterLevel();
+            if (data.isIronmanCharacter()) {
+                SearchResult pouchResult = searchIngredientPouch(characterId, nickname, level, data, query, false);
+                if (pouchResult != null) results.add(pouchResult);
+                return results;
+            }
 
             for (Map.Entry<Integer, List<ItemStack>> entry : data.getBankPages().entrySet()) {
                 int pageNum = entry.getKey();
@@ -226,7 +341,11 @@ public class CrossClassBankSearch {
                 SearchResult inventoryResult = searchPlayerInventory(characterId, nickname, level, data, query);
                 if (inventoryResult != null) results.add(inventoryResult);
             }
-        } catch (Exception ignored) { }
+            SearchResult pouchResult = searchIngredientPouch(characterId, nickname, level, data, query, false);
+            if (pouchResult != null) results.add(pouchResult);
+        } catch (Exception exception) {
+            WynnExtras.LOGGER.warn("Could not load character bank search data from {}", file, exception);
+        }
 
         return results;
     }
@@ -482,7 +601,7 @@ public class CrossClassBankSearch {
 
         if (isNullClassName(characterId)) return Collections.emptyList();
         if (!request.includeCurrentCharacter() && characterId.equals(request.currentCharacterId())) {
-            return Collections.emptyList();
+            return loadIngredientPouch(file, characterId, parsedQuery, request.allPages());
         }
 
         return request.allPages()
@@ -490,12 +609,29 @@ public class CrossClassBankSearch {
                 : searchCharacterBank(file, characterId, parsedQuery, request.currentCharacterId());
     }
 
+    private static List<SearchResult> loadIngredientPouch(Path file, String characterId,
+                                                          SearchQueryParser.ParsedQuery query, boolean allPages) {
+        try (Reader reader = Files.newBufferedReader(file)) {
+            BankData data = BankData.getGson().fromJson(reader, CharacterBankData.class);
+            if (data == null || isInvalidCharacterBank(characterId, data)) {
+                return Collections.emptyList();
+            }
+            ensureIngredientPouchSnapshot(data);
+            SearchResult result = searchIngredientPouch(characterId, data.getCharacterNickname(),
+                    data.getCharacterLevel(), data, query, allPages);
+            return result == null ? Collections.emptyList() : List.of(result);
+        } catch (Exception exception) {
+            WynnExtras.LOGGER.warn("Could not load ingredient pouch from {}", file, exception);
+            return Collections.emptyList();
+        }
+    }
+
     private static List<SearchResult> searchCharacterFiles(List<Path> bankFiles, SearchRequest request, SearchQueryParser.ParsedQuery parsedQuery) {
         List<SearchResult> results = new ArrayList<>();
         if (bankFiles.isEmpty()) return results;
 
         String currentCharacterId = request.currentCharacterId();
-        if (request.includeCurrentCharacter() && currentCharacterId != null) {
+        if (currentCharacterId != null) {
             for (Path file : bankFiles) {
                 if (Objects.equals(getCharacterId(file), currentCharacterId)) {
                     results.addAll(searchCharacterFile(file, request, parsedQuery));
@@ -504,15 +640,9 @@ public class CrossClassBankSearch {
             }
         }
 
-        List<CompletableFuture<List<SearchResult>>> futures = bankFiles.stream()
-                .filter(file -> !Objects.equals(getCharacterId(file), currentCharacterId))
-                .map(file -> CompletableFuture.supplyAsync(() -> searchCharacterFile(file, request, parsedQuery), SEARCH_EXECUTOR))
-                .toList();
-
-        for (CompletableFuture<List<SearchResult>> future : futures) {
-            try {
-                results.addAll(future.join());
-            } catch (CompletionException ignored) { }
+        for (Path file : bankFiles) {
+            if (Objects.equals(getCharacterId(file), currentCharacterId)) continue;
+            results.addAll(searchCharacterFile(file, request, parsedQuery));
         }
 
         return results;
@@ -522,6 +652,7 @@ public class CrossClassBankSearch {
         try (Stream<Path> files = Files.list(configDir)) {
             return files
                     .filter(CrossClassBankSearch::isCharacterBankFile)
+                    .sorted(Comparator.comparing(path -> path.getFileName().toString()))
                     .toList();
         } catch (IOException e) {
             return Collections.emptyList();
@@ -569,15 +700,17 @@ public class CrossClassBankSearch {
             if (data == null || data.getBankPages() == null) {
                 return results;
             }
+            ensureIngredientPouchSnapshot(data);
             if (isInvalidCharacterBank(characterId, data)) {
                 return results;
             }
-            if (data.isIronmanCharacter()) {
-                return results;
-            }
-
             String nickname = data.getCharacterNickname();
             int level = data.getCharacterLevel();
+            if (data.isIronmanCharacter()) {
+                SearchResult pouchResult = searchIngredientPouch(characterId, nickname, level, data, null, true);
+                if (pouchResult != null) results.add(pouchResult);
+                return results;
+            }
 
             int pageCount = Math.min(Math.max(data.getLastPage(), data.getBankPages().size()), CHARACTER_BANK_MAX_PAGES);
             for (int pageNum = 0; pageNum < pageCount; pageNum++) {
@@ -597,7 +730,11 @@ public class CrossClassBankSearch {
                         SearchResult.Type.PLAYER_INVENTORY
                 ));
             }
-        } catch (Exception ignored) { }
+            SearchResult pouchResult = searchIngredientPouch(characterId, nickname, level, data, null, true);
+            if (pouchResult != null) results.add(pouchResult);
+        } catch (Exception exception) {
+            WynnExtras.LOGGER.warn("Could not load character bank pages from {}", file, exception);
+        }
 
         return results;
     }
@@ -624,6 +761,51 @@ public class CrossClassBankSearch {
                 data.getPlayerArmor(),
                 SearchResult.Type.PLAYER_INVENTORY
         );
+    }
+
+    private static SearchResult searchIngredientPouch(String characterId, String nickname, int level, BankData data,
+                                                      SearchQueryParser.ParsedQuery query, boolean allPages) {
+        if (!data.hasIngredientPouchSnapshot()) return null;
+
+        List<ItemStack> contents = data.getIngredientPouch();
+        if (!allPages) {
+            List<ItemStack> matchingItems = contents.stream()
+                    .filter(stack -> matchesStack(stack, query))
+                    .toList();
+            if (matchingItems.isEmpty()) return null;
+        }
+        return new SearchResult(
+                characterId,
+                nickname,
+                level,
+                -1,
+                contents,
+                contents,
+                Collections.emptyList(),
+                SearchResult.Type.INGREDIENT_POUCH
+        );
+    }
+
+    private static void ensureIngredientPouchSnapshot(BankData data) {
+        if (data.hasIngredientPouchSnapshot()) return;
+        if (!(data instanceof CharacterBankData characterData)) return;
+
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client.isOnThread()) {
+            characterData.updateIngredientPouchSnapshot(data.getPlayerInventory());
+            return;
+        }
+
+        CompletableFuture<Void> reconstruction = new CompletableFuture<>();
+        client.execute(() -> {
+            try {
+                characterData.updateIngredientPouchSnapshot(data.getPlayerInventory());
+                reconstruction.complete(null);
+            } catch (RuntimeException exception) {
+                reconstruction.completeExceptionally(exception);
+            }
+        });
+        reconstruction.join();
     }
 
     private static boolean matchesStack(ItemStack stack, SearchQueryParser.ParsedQuery query) {

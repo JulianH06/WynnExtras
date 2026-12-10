@@ -651,17 +651,18 @@ public class CraftingHelperOverlay extends WEMenuExtension {
             return;
         }
 
-        if (!link.startsWith("http://") && !link.startsWith("https://")) {
-            wbStatusMessage = "Please paste a full WynnBuilder URL.";
-            return;
+        String normalizedLink = link.trim();
+        String lowerCaseLink = normalizedLink.toLowerCase(Locale.ROOT);
+        if (!lowerCaseLink.startsWith("http://") && !lowerCaseLink.startsWith("https://")) {
+            normalizedLink = "https://" + normalizedLink;
         }
 
-        if (!link.contains("#")) {
+        if (!normalizedLink.contains("#")) {
             wbStatusMessage = "No craft hash found in URL.";
             return;
         }
 
-        String urlPart = link.substring(0, link.lastIndexOf('#')).toLowerCase();
+        String urlPart = normalizedLink.substring(0, normalizedLink.lastIndexOf('#')).toLowerCase(Locale.ROOT);
         String host;
         try {
             host = URI.create(urlPart).getHost();
@@ -685,7 +686,7 @@ public class CraftingHelperOverlay extends WEMenuExtension {
             return;
         }
 
-        DecodedCraft craft = WynnBuilderDecoder.decode(link);
+        DecodedCraft craft = WynnBuilderDecoder.decode(normalizedLink);
         if (craft == null) {
             wbStatusMessage = "Invalid WynnBuilder link.";
             return;

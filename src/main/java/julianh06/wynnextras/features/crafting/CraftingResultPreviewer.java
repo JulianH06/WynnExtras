@@ -18,16 +18,21 @@ import net.minecraft.item.tooltip.TooltipType;
 import net.minecraft.text.Style;
 import net.minecraft.text.StyleSpriteSource;
 import net.minecraft.text.Text;
+import net.minecraft.text.OrderedText;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.Util;
 import net.minecraft.util.collection.DefaultedList;
 import org.joml.Vector2i;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class CraftingResultPreviewer {
+    private static final long WARNING_DURATION_MS = 10_000L;
+    private static final int[] CRAFT_SLOT_IDS = {0, 2, 3, 9, 11, 12, 20, 21};
     private static int xPos = 20;
     private static int yPos = 20;
 
@@ -45,6 +50,10 @@ public class CraftingResultPreviewer {
     private static DefaultedList<ItemStack> stacks = DefaultedList.of();
     private static CraftingResult result = null;
     private static GearAttackSpeed importedAttackSpeed = GearAttackSpeed.NORMAL;
+    private static WynnDataService.State lastDataState = WynnDataService.State.NOT_LOADED;
+    private static long warningStartedAt = 0L;
+    private static String warningMessage = "";
+    private static String lastWarnedCraft = "";
 
     public static void setImportedAttackSpeed(int encodedAttackSpeed) {
         importedAttackSpeed = switch (encodedAttackSpeed) {
@@ -79,12 +88,38 @@ public class CraftingResultPreviewer {
 
         loadConfig();
         WynnDataService dataService = WynnDataService.getInstance();
-        if (dataService.getState() != WynnDataService.State.READY) {
+        WynnDataService.State dataState = dataService.getState();
+        boolean stateChanged = dataState != lastDataState;
+        lastDataState = dataState;
+
+        if (MinecraftUtils.player() != null) {
+            DefaultedList<ItemStack> currentStacks = MinecraftUtils.containerMenu().getStacks();
+            if (stateChanged || !sameStacks(currentStacks, stacks)) {
+                stacks = copyStacks(currentStacks);
+                if (dataState == WynnDataService.State.READY) {
+                    update();
+                } else {
+                    result = null;
+                    if (dataState == WynnDataService.State.UNAVAILABLE && hasCraftReady(stacks)) {
+                        showWarning(dataService.getStatusMessage(), craftKey(stacks));
+                    } else if (!hasCraftReady(stacks)) {
+                        lastWarnedCraft = "";
+                    }
+                }
+            }
+        }
+
+        if (dataState == WynnDataService.State.NOT_LOADED || dataState == WynnDataService.State.LOADING) {
             Text status = Text.literal(dataService.getStatusMessage());
             context.drawText(MinecraftClient.getInstance().textRenderer, status, xPos, yPos, 0xFFFF5555, true);
             currentWidth = MinecraftClient.getInstance().textRenderer.getWidth(status);
             currentHeight = 11;
-            result = null;
+            return;
+        }
+        if (drawWarning(context)) return;
+        if (dataState == WynnDataService.State.UNAVAILABLE) {
+            currentWidth = 0;
+            currentHeight = 0;
             return;
         }
         if (result != null) {
@@ -116,14 +151,55 @@ public class CraftingResultPreviewer {
 
             currentWidth = width;
             currentHeight = height;
+        } else {
+            currentWidth = 0;
+            currentHeight = 0;
         }
+    }
 
-        if (MinecraftUtils.player() == null) return;
-        DefaultedList<ItemStack> stacks = MinecraftUtils.containerMenu().getStacks();
-        if (sameStacks(stacks, CraftingResultPreviewer.stacks))
-            return; // probably a slot changed even but i dont wanna find it
-        CraftingResultPreviewer.stacks = copyStacks(stacks);
-        update();
+    private static boolean drawWarning(DrawContext context) {
+        long elapsed = Util.getMeasuringTimeMs() - warningStartedAt;
+        if (warningMessage.isEmpty() || elapsed < 0 || elapsed >= WARNING_DURATION_MS) return false;
+
+        MinecraftClient client = MinecraftClient.getInstance();
+        int maxWidth = Math.max(40, client.getWindow().getScaledWidth() - xPos - 4);
+        List<OrderedText> lines = client.textRenderer.wrapLines(Text.literal(warningMessage), maxWidth);
+        int width = 0;
+        for (int index = 0; index < lines.size(); index++) {
+            OrderedText line = lines.get(index);
+            width = Math.max(width, client.textRenderer.getWidth(line));
+            context.drawText(client.textRenderer, line, xPos, yPos + index * 11, 0xFFFF5555, true);
+        }
+        int progressY = yPos + lines.size() * 11 - 1;
+        context.fill(xPos, progressY, xPos + width, progressY + 2, 0x66555555);
+        int progressWidth = (int) Math.ceil(width * (WARNING_DURATION_MS - elapsed) / (double) WARNING_DURATION_MS);
+        context.fill(xPos, progressY, xPos + progressWidth, progressY + 2, 0xFFFF5555);
+        currentWidth = width;
+        currentHeight = lines.size() * 11 + 1;
+        return true;
+    }
+
+    private static void showWarning(String message, String craftKey) {
+        if (message == null || message.isBlank() || craftKey.equals(lastWarnedCraft)) return;
+        warningMessage = message;
+        warningStartedAt = Util.getMeasuringTimeMs();
+        lastWarnedCraft = craftKey;
+    }
+
+    private static boolean hasCraftReady(DefaultedList<ItemStack> currentStacks) {
+        if (currentStacks.size() <= 13) return false;
+        List<Text> tooltip = getTooltip(currentStacks, 13);
+        return !tooltip.isEmpty() && tooltip.getFirst().getString().contains("Craft");
+    }
+
+    private static String craftKey(DefaultedList<ItemStack> currentStacks) {
+        StringBuilder key = new StringBuilder();
+        for (int slot : CRAFT_SLOT_IDS) {
+            if (slot >= currentStacks.size()) continue;
+            ItemStack stack = currentStacks.get(slot);
+            key.append(slot).append(':').append(stack.getName().getString()).append(':').append(stack.getCount()).append('|');
+        }
+        return key.toString();
     }
 
     private static DefaultedList<ItemStack> copyStacks(DefaultedList<ItemStack> source) {
@@ -149,6 +225,7 @@ public class CraftingResultPreviewer {
         List<Text> checkmarkTooltip = getTooltip(stacks, 13);
         if (checkmarkTooltip.isEmpty() || !checkmarkTooltip.getFirst().getString().contains("Craft")) {
             result = null;
+            lastWarnedCraft = "";
             return;
         }
 
@@ -182,6 +259,25 @@ public class CraftingResultPreviewer {
 
             String[] ingredients = {ing1, ing2, ing3, ing4, ing5, ing6};
 
+            int[] ingredientSlots = {2, 3, 11, 12, 20, 21};
+            WynnDataService dataService = WynnDataService.getInstance();
+            List<String> unavailableIngredients = new ArrayList<>();
+            for (int i = 0; i < ingredientSlots.length; i++) {
+                if (!stacks.get(ingredientSlots[i]).isEmpty() && dataService.getIngredient(ingredients[i]) == null) {
+                    unavailableIngredients.add(ingredients[i]);
+                }
+            }
+            if (!unavailableIngredients.isEmpty()) {
+                result = null;
+                showWarning("Wynn data unavailable for " + String.join(", ", unavailableIngredients), craftKey(stacks));
+                return;
+            }
+            if (dataService.getRecipe(type, lvl) == null) {
+                result = null;
+                showWarning("Wynn data unavailable for this recipe", craftKey(stacks));
+                return;
+            }
+
             Recipe recipe = new Recipe(
                     ingredients,
                     mats,
@@ -190,6 +286,7 @@ public class CraftingResultPreviewer {
             );
             if (type.isWeapon()) recipe.setAttackSpeed(importedAttackSpeed);
             result = recipe.craft();
+            if (result != null) lastWarnedCraft = "";
         }
     }
 

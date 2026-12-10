@@ -137,6 +137,7 @@ public class BankOverlay {
 
         currentCharacterID = characterId;
         Pages = null;
+        playerInvSlots.clear();
         activeInvSlots.clear();
         annotationCache.clear();
         CharacterBankData.INSTANCE.load();
@@ -344,6 +345,7 @@ public class BankOverlay {
         Pages = null;
         activeInv = -1;
         currentCharacterID = null;
+        playerInvSlots.clear();
         activeInvSlots.clear();
         annotationCache.clear();
         heldItem = Items.AIR.getDefaultStack();

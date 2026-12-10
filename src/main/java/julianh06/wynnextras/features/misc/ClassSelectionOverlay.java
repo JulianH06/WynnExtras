@@ -255,7 +255,7 @@ public class ClassSelectionOverlay extends WEHandledScreen {
         return "detail-" + characterSlotIndex + "-" + Integer.toHexString(detailHash);
     }
 
-    private String extractStableCharacterId(ItemStack stack) {
+    private static String extractStableCharacterId(ItemStack stack) {
         try {
             NbtComponent customData = stack.get(DataComponentTypes.CUSTOM_DATA);
             if (customData == null || customData.isEmpty()) return "";
@@ -265,7 +265,7 @@ public class ClassSelectionOverlay extends WEHandledScreen {
         }
     }
 
-    private String findStableCharacterId(NbtCompound compound, String path) {
+    private static String findStableCharacterId(NbtCompound compound, String path) {
         for (Map.Entry<String, NbtElement> entry : compound.entrySet()) {
             String key = entry.getKey();
             NbtElement value = entry.getValue();
@@ -285,7 +285,7 @@ public class ClassSelectionOverlay extends WEHandledScreen {
         return "";
     }
 
-    private boolean isLikelyCharacterIdKey(String key, String path) {
+    private static boolean isLikelyCharacterIdKey(String key, String path) {
         String combined = path + "." + key;
         if (combined.contains("player")) return false;
         return key.equals("characterid")
@@ -304,7 +304,7 @@ public class ClassSelectionOverlay extends WEHandledScreen {
                 || (key.equals("uuid") && (path.contains("character") || path.contains("class") || path.contains("profile")));
     }
 
-    private boolean isLikelyStableCharacterId(String value) {
+    private static boolean isLikelyStableCharacterId(String value) {
         if (value.length() < 8 || value.length() > 80) return false;
         return value.matches("[A-Za-z0-9_:-]+");
     }
@@ -920,6 +920,20 @@ public class ClassSelectionOverlay extends WEHandledScreen {
 
         int level = extractLevel(stack);
         return targetLevel <= 0 || level <= 0 || Math.abs(level - targetLevel) <= 5;
+    }
+
+    public static boolean matchesCrossClassTarget(ItemStack stack, String targetId, String targetName, int targetLevel) {
+        if (stack == null || stack.isEmpty()) return false;
+
+        String stableId = extractStableCharacterId(stack);
+        if (targetId != null && !targetId.isBlank() && !stableId.isBlank()) {
+            String normalizedTarget = targetId.replace("-", "").toLowerCase(Locale.ROOT);
+            String normalizedStable = stableId.replace("-", "").toLowerCase(Locale.ROOT);
+            return normalizedTarget.equals(normalizedStable)
+                    || normalizedTarget.contains(normalizedStable)
+                    || normalizedStable.contains(normalizedTarget);
+        }
+        return matchesCrossClassTarget(stack, targetName, targetLevel);
     }
 
     /** Convert desired screen pixels to logical UIUtils coordinates */
@@ -1794,13 +1808,14 @@ public class ClassSelectionOverlay extends WEHandledScreen {
      * Matches by name + level, or by level alone as fallback. Only clicks if exactly one match.
      */
     private void tryAutoSelectCharacter(List<CharIdentity> charDataList, List<Integer> charSlotIndices, List<ItemStack> stacks) {
+        String targetId = BankOverlay2.getTargetCharacterIdForClassMenu();
         String targetName = BankOverlay2.getTargetCharacterNameForClassMenu();
         int targetLevel = BankOverlay2.getTargetCharacterLevelForClassMenu();
 
         // Clear the target so it doesn't trigger again
         BankOverlay2.clearTargetCharacterForClassMenu();
 
-        if (targetName == null && targetLevel <= 0) return;
+        if ((targetId == null || targetId.isBlank()) && targetName == null && targetLevel <= 0) return;
 
         // Find matching visible cards
         int matchCount = 0;
@@ -1818,11 +1833,8 @@ public class ClassSelectionOverlay extends WEHandledScreen {
             }
             if (origIdx < 0 || origIdx >= charDataList.size()) continue;
 
-            boolean match = false;
-            if (targetName != null && !targetName.isEmpty()) {
-                // Name + level matching
-                match = matchesCrossClassTarget(stacks.get(CHARACTER_SLOTS[arrayIdx]), targetName, targetLevel);
-            }
+            boolean match = matchesCrossClassTarget(
+                    stacks.get(CHARACTER_SLOTS[arrayIdx]), targetId, targetName, targetLevel);
 
             if (match) {
                 matchCount++;
