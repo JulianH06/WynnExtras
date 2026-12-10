@@ -240,7 +240,10 @@ public final class ChatMediaPreview {
             String normalized = unwrapUrl(raw);
             String url = trimTrailingPunctuation(normalized);
             String suffix = normalized.substring(url.length());
-            URI uri = parseAllowedMediaUri(url);
+            StyledMediaLink styledLink = findStyledMediaLink(segments, matcher.start(), matcher.end(), url);
+            Style originalStyle = styledLink.style;
+            URI uri = styledLink.uri;
+            if (uri == null) uri = parseAllowedMediaUri(url);
             if (uri == null) {
                 appendStyledRange(result, string, segments, matcher.start(), matcher.end());
             } else {
@@ -251,7 +254,7 @@ public final class ChatMediaPreview {
                     }
                     showAutomatically(uri, sender);
                 }
-                Style linkStyle = styleAt(segments, matcher.start())
+                Style linkStyle = originalStyle
                         .withUnderline(true)
                         .withClickEvent(new ClickEvent.OpenUrl(uri));
                 result.append(Text.literal(url).setStyle(linkStyle));
@@ -281,6 +284,29 @@ public final class ChatMediaPreview {
             if (index >= segment.start && index < segment.end) return segment.style;
         }
         return Style.EMPTY;
+    }
+
+    private static StyledMediaLink findStyledMediaLink(List<StyledSegment> segments, int start, int end, String visibleUrl) {
+        URI visibleUri = parseAllowedMediaUri(visibleUrl);
+        Style fallback = styleAt(segments, start);
+        for (StyledSegment segment : segments) {
+            if (segment.end <= start || segment.start >= end) continue;
+            URI styledUri = getAllowedMediaUri(segment.style);
+            if (styledUri == null) continue;
+            if (visibleUri == null || sameMediaPath(visibleUri, styledUri)) {
+                return new StyledMediaLink(segment.style, styledUri);
+            }
+        }
+        return new StyledMediaLink(fallback, getAllowedMediaUri(fallback));
+    }
+
+    private static boolean sameMediaPath(URI first, URI second) {
+        String firstHost = normalizedHost(first);
+        String secondHost = normalizedHost(second);
+        return first.getPath() != null
+                && first.getPath().equals(second.getPath())
+                && ((isDiscordHost(firstHost) && isDiscordHost(secondHost))
+                || firstHost.equals(secondHost));
     }
 
     private static String unwrapUrl(String url) {
@@ -1203,6 +1229,9 @@ public final class ChatMediaPreview {
     }
 
     private record StyledSegment(int start, int end, Style style) {
+    }
+
+    private record StyledMediaLink(Style style, URI uri) {
     }
 
     private record DecodedMedia(List<DecodedFrame> frames, boolean animated, long decodedBytes) {

@@ -157,6 +157,7 @@ public class BankOverlay2 extends WEHandledScreen {
     private static boolean signMidsDarkMode = false; // Track which mode signMids was built for
 
     static String priceText;
+    static String requiredLevelText;
 
     static String confirmText = "";
 
@@ -423,6 +424,7 @@ public class BankOverlay2 extends WEHandledScreen {
         searchbar2 = null;
         readOnlyNoticeWidget = null;
         priceText = null;
+        requiredLevelText = null;
         activeInv = 0;
         shownPages = 0;
         scissorx1 = 0;
@@ -1083,7 +1085,7 @@ public class BankOverlay2 extends WEHandledScreen {
                     crossClassSearchActive = true;
                     crossClassPages.clear();
                     boolean includeCurrentCharacter = currentOverlayType != BankOverlayType.CHARACTER;
-                    queueCrossClassSearch(cacheKey, searchInput, includeCurrentCharacter, true, effectiveAllCharactersBrowseMode || showAllSearchPages);
+                    queueCrossClassSearch(cacheKey, searchInput, includeCurrentCharacter, true, showAllSearchPages);
                 }
                 startQueuedCrossClassSearchIfReady();
                 applyCompletedCrossClassSearch(yStart);
@@ -4361,6 +4363,12 @@ public class BankOverlay2 extends WEHandledScreen {
         });
     }
 
+    private static String getPageLevelRequirementText(String text) {
+        String cleanedText = MINECRAFT_FORMATTING_CODE_PATTERN.matcher(text).replaceAll("");
+        String lowerText = cleanedText.toLowerCase(Locale.ROOT);
+        return cleanedText.contains("✖") && lowerText.contains("combat lv. min") ? text : null;
+    }
+
     public static void drawVanillaBankBagsOverlay(DrawContext context, HandledScreen<?> screen) {
         if (!WynnExtrasConfig.INSTANCE.bankBagOverlay) return;
         // Bank's own custom overlay already draws this — don't double-paint.
@@ -4932,7 +4940,7 @@ public class BankOverlay2 extends WEHandledScreen {
         protected void drawForeground(DrawContext ctx, int mouseX, int mouseY, float tickDelta) {
             if(MinecraftUtils.containerMenu() != null && index == currentData.getLastPage()) {
                 if (isCurrentBankRankLockedAtLimit()) {
-                    ui.drawCenteredText("§c✖ §Rank required: §f" + rankLockedRequiredRank + "§7.", x + 81, y + 14, WHITE_TEXT_COLOR, 0.9f);
+                    ui.drawCenteredText("§c✖ Rank required: §f" + rankLockedRequiredRank + "§7.", x + 81, y + 14, WHITE_TEXT_COLOR, 0.9f);
                     ui.drawCenteredText("§7Upgrade to unlock this page.", x + 81, y + 78, WHITE_TEXT_COLOR, 0.8f);
                     ui.drawImage(WynnExtrasConfig.INSTANCE.darkmodeToggle ? lock_locked_dark : lock_locked, x + 82 - 25, y + 46 - 19, 50, 50);
                     return;
@@ -4945,7 +4953,11 @@ public class BankOverlay2 extends WEHandledScreen {
                     ui.drawCenteredText(text, x + 81, y + 10, WHITE_TEXT_COLOR, 1);
                     ui.drawCenteredText(text2, x + 81, y + 20, WHITE_TEXT_COLOR, 1);
                 } else {
-                    ui.drawCenteredText(priceText, x + 81, y + 15, WHITE_TEXT_COLOR, 1);
+                    float priceY = requiredLevelText == null ? y + 15 : y + 10;
+                    ui.drawCenteredText(priceText, x + 81, priceY, WHITE_TEXT_COLOR, 1);
+                    if (requiredLevelText != null) {
+                        ui.drawCenteredText(requiredLevelText, x + 81, y + 20, WHITE_TEXT_COLOR, 1);
+                    }
                 }
 
                 if (hovered) {
@@ -5026,11 +5038,14 @@ public class BankOverlay2 extends WEHandledScreen {
                             pageBuyCustomModelData = rightArrow.getComponents().get(DataComponentTypes.CUSTOM_MODEL_DATA).getFloat(0);
                         } catch (Exception ignored) {}
 
+                        requiredLevelText = null;
                         for (Text text : lore) {
                             if (text.getString().contains("§7Price")) {
                                 priceText = text.getString();
                                 confirmText = "";
-                                break;
+                            } else {
+                                String levelText = getPageLevelRequirementText(text.getString());
+                                if (levelText != null) requiredLevelText = levelText;
                             }
                         }
                     } else if (rightArrow.getComponents().get(DataComponentTypes.CUSTOM_NAME).getString().contains(">§4>§c>§4>§c>") &&
@@ -5041,6 +5056,7 @@ public class BankOverlay2 extends WEHandledScreen {
                         currentData.incrementLastPage();
                         pageBuyCustomModelData = 0;
                         priceText = null;
+                        requiredLevelText = null;
                         retryLoad();
                     }
                 } else {
