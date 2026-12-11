@@ -123,7 +123,7 @@ public class WaypointEditMode {
 
         exit();
         if (mc.player != null) {
-            mc.player.playSound(SoundEvents.UI_BUTTON_CLICK.value(), 1f, 1f);
+            MinecraftUtils.playSoundUI(SoundEvents.UI_BUTTON_CLICK.value());
         }
     }
 
