@@ -30,6 +30,20 @@ public class WynnExtrasConfig {
         }
     }
     public enum DurabilityFormat { RAW, PERCENT, BOTH }
+    public enum WorldSwitchSource {
+        FIND("/find"), API("API");
+
+        private final String displayName;
+
+        WorldSwitchSource(String displayName) {
+            this.displayName = displayName;
+        }
+
+        @Override
+        public String toString() {
+            return displayName;
+        }
+    }
     public enum ConsumableSort { DRINK_ORDER, TIME_LEFT }
     public enum GrowDirection {
         DOWN("Down"), UP("Up");
@@ -767,6 +781,8 @@ public class WynnExtrasConfig {
     public List<String> durabilityActiveItems = new ArrayList<>(List.of(DURABILITY_ITEM_WEAPON));
     public List<String> durabilityAvailableItems = new ArrayList<>(DURABILITY_ITEM_IDS.subList(1, DURABILITY_ITEM_IDS.size()));
 
+    //==================== WORLD SWITCH ====================
+    public WorldSwitchSource worldSwitchSource = WorldSwitchSource.FIND;
     //==================== CONSUMABLE TIMERS HUD ====================
     public boolean consumableTimersToggle = false;
     public boolean consumableShowPotions = true;
