@@ -9,6 +9,7 @@ import julianh06.wynnextras.features.misc.ProfessionOverlay;
 import julianh06.wynnextras.features.profileviewer.data.CharacterData;
 import julianh06.wynnextras.features.profileviewer.data.Profession;
 import julianh06.wynnextras.utils.enums.WEProfessionType;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
 import net.minecraft.component.DataComponentTypes;
@@ -52,7 +53,7 @@ public final class ProfessionState {
 
     @SubscribeEvent
     public void onTick(TickEvent event) {
-        if (event.ticks % 2 == 0) observeGatheringLabels();
+        if (!FabricLoader.getInstance().isModLoaded("wynntils") && event.ticks % 2 == 0) observeGatheringLabels();
         if (event.ticks % 10 != 0) return;
         try {
             boolean changed = syncFromWynntils();
@@ -66,7 +67,7 @@ public final class ProfessionState {
 
     @SubscribeEvent
     public void onChat(ChatEvent event) {
-        observeXpText(event.message.getString());
+        if (!FabricLoader.getInstance().isModLoaded("wynntils")) observeXpText(event.message.getString());
         String line = clean(event.message.getString());
         Matcher levelUp = LEVEL_UP.matcher(line);
         if (levelUp.find() && update(WEProfessionType.fromString(levelUp.group(2)), intValue(levelUp.group(1)), 0.0)) {
