@@ -955,6 +955,12 @@ public abstract class HandledScreenMixin {
 
         if(bankOverlay != null) {
             if (WynnExtrasConfig.INSTANCE.toggleBankOverlay) {
+                if (bankOverlay.handleDropKeyPressed(keyCode, scanCode, modifiers)) {
+                    cir.setReturnValue(true);
+                    cir.cancel();
+                    return;
+                }
+
                 // Offhand swap (F key) in custom bank overlay
                 Slot touchHoveredSlot = bankOverlay.getTouchHoveredSlot();
                 if (touchHoveredSlot != null) {

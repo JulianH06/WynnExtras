@@ -496,6 +496,7 @@ public class RaidItemsPage extends PageWidget {
         private String formatDisplayName(LootrunLootPoolData.LootrunItem item) {
             String name = formatRewardName(item.name);
             if (item.always) name += " §7(always)";
+            if (item.amount > 1) name += " (" + item.amount + "x)";
             return name;
         }
 

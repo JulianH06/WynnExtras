@@ -59,7 +59,8 @@ public final class IdentifierRollResolver {
     public static OptionalDouble overallPercentage(ItemStack stack) {
         Map<String, ActualStat> actualStats = actualStats(stack);
         if (actualStats.isEmpty()) return OptionalDouble.empty();
-        WynnDataService.ItemData item = selectItemData(findItemData(stack), actualStats);
+        List<WynnDataService.ItemData> candidates = findItemData(stack);
+        WynnDataService.ItemData item = selectItemData(candidates, actualStats);
         if (item == null) return OptionalDouble.empty();
 
         double sum = 0;
@@ -81,7 +82,10 @@ public final class IdentifierRollResolver {
                 count++;
             }
         }
-        return count == 0 ? OptionalDouble.empty() : OptionalDouble.of(sum / count);
+        if (count == 0) {
+            return OptionalDouble.empty();
+        }
+        return OptionalDouble.of(sum / count);
     }
 
     public static OptionalDouble nearestPossiblePercentage(String itemName, double targetPercentage) {

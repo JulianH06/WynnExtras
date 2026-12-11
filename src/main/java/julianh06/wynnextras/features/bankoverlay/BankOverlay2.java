@@ -48,6 +48,7 @@ import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
+import net.minecraft.client.input.KeyInput;
 import net.minecraft.client.gui.tooltip.TooltipBackgroundRenderer;
 import net.minecraft.client.gui.tooltip.TooltipComponent;
 import net.minecraft.component.DataComponentTypes;
@@ -526,6 +527,31 @@ public class BankOverlay2 extends WEHandledScreen {
 
     public Slot getTouchHoveredSlot() {
         return touchHoveredSlot;
+    }
+
+    public boolean handleDropKeyPressed(int keyCode, int scanCode, int modifiers) {
+        if (readOnlyViewer || !MinecraftClient.getInstance().options.dropKey.matchesKey(new KeyInput(keyCode, scanCode, modifiers))
+                || currentOverlayType == BankOverlayType.NONE || isAnyTextInputFocused()) return false;
+        if (!WynnExtrasConfig.INSTANCE.bankOverlayAllowDropKey) return true;
+
+        MinecraftClient mc = MinecraftClient.getInstance();
+        ScreenHandler handler = getLiveScreenHandlerForClick();
+        Slot slot = touchHoveredSlot;
+        if (slot == null || handler == null || mc.player == null || mc.interactionManager == null
+                || isJumpInProgress() || !handler.getCursorStack().isEmpty() || !slot.hasStack()
+                || slot.id < 0 || slot.id >= handler.slots.size() || handler.slots.get(slot.id) != slot
+                || !slot.canTakeItems(mc.player)) return true;
+
+        boolean wholeStack = (modifiers & GLFW.GLFW_MOD_CONTROL) != 0;
+        mc.interactionManager.clickSlot(handler.syncId, slot.id, 0, SlotActionType.PICKUP, mc.player);
+        if (handler.getCursorStack().isEmpty()) return true;
+        mc.interactionManager.clickSlot(handler.syncId, -999, wholeStack ? 0 : 1, SlotActionType.PICKUP, mc.player);
+        if (!handler.getCursorStack().isEmpty()) {
+            mc.interactionManager.clickSlot(handler.syncId, slot.id, 0, SlotActionType.PICKUP, mc.player);
+        }
+        syncHeldItemFromLiveHandler(handler);
+        bankSyncid = handler.syncId;
+        return true;
     }
 
     public static void handleKeyPressed(int keyCode, int scanCode, int modifiers) {
@@ -2912,6 +2938,7 @@ public class BankOverlay2 extends WEHandledScreen {
 
     private boolean dropHeldItemOutsideBankArea(double x, double y, int button) {
         if (!hasHeldItem() || button != 0 && button != 1 || isPointInsideBankArea(x, y)) return false;
+        if (!WynnExtrasConfig.INSTANCE.bankOverlayAllowItemDropping) return true;
 
         ScreenHandler liveHandler = getLiveScreenHandlerForClick();
         MinecraftClient mc = MinecraftClient.getInstance();

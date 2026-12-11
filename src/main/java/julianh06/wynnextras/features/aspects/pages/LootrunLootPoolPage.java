@@ -509,10 +509,8 @@ public class LootrunLootPoolPage extends PageWidget {
                                       float colWidth, float mouseX, float mouseY, float contentStartY, float contentHeight, float scrollOffset) {
             int itemSpacing = 32;
 
-            java.util.Set<String> seenWards = new java.util.HashSet<>();
             List<LootrunLootPoolData.LootrunItem> wardItems = items.stream()
                     .filter(i -> i.name.contains("Ward"))
-                    .filter(i -> seenWards.add(i.name)) //to prevent two of the same wards from being rendered
                     .toList();
 
             if (wardItems.isEmpty()) {
@@ -619,6 +617,7 @@ public class LootrunLootPoolPage extends PageWidget {
         private String formatDisplayName(LootrunLootPoolData.LootrunItem item) {
             String name = item.name;
             if (item.always) name += " §7(always)";
+            if (item.amount > 1) name += " (" + item.amount + "x)";
             return name;
         }
 

@@ -150,8 +150,9 @@ public class AttackTimer {
             // Guildmate defense broadcast
             Matcher m = DEFENSE_BROADCAST.matcher(raw);
             if (m.find()) {
-                cachedDefenses.put(territoryKey(m.group("terr")), m.group("def").trim());
-                TerritoryState.cacheDefense(m.group("terr").trim(), m.group("def").trim());
+                String territory = m.group("terr").trim();
+                String defense = m.group("def").trim();
+                cacheBroadcastDefense(territory, defense);
                 return;
             }
 
@@ -335,6 +336,17 @@ public class AttackTimer {
         menuDefenses.put(key, defense);
     }
 
+    private static void cacheBroadcastDefense(String territory, String defense) {
+        String key = territoryKey(territory);
+        cachedDefenses.put(key, defense);
+        TerritoryState.cacheDefense(territory, defense);
+
+        QueuedDefense queued = queuedAttackDefenses.get(key);
+        if (queued != null && !queued.used && queued.startsAt > System.currentTimeMillis()) {
+            queuedAttackDefenses.put(key, new QueuedDefense(queued.territory, defense, queued.startsAt, false));
+        }
+    }
+
     private static String territoryKey(String territory) {
         return territory == null ? "" : territory.trim().toLowerCase(Locale.ROOT);
     }
@@ -449,7 +461,8 @@ public class AttackTimer {
         for (QueuedDefense attack : attacks) {
             String time = formatTimerTime(attack.startsAt - now);
             boolean isCurrentTerritory = currentTerritory != null && currentTerritory.equalsIgnoreCase(attack.territory);
-            lines.add(buildAttackLine(time, attack.territory, attack.defense, isCurrentTerritory));
+            String defense = attack.defense != null ? attack.defense : getDefenseLevel(attack.territory);
+            lines.add(buildAttackLine(time, attack.territory, defense, isCurrentTerritory));
         }
 
         int maxW = 0;

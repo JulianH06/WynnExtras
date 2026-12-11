@@ -107,17 +107,17 @@ public class ResetTimeConfig {
     }
 
     private void resetToFallbackDefaults() {
-        lootpoolHour = 17;
+        lootpoolHour = 18;
         lootpoolMinute = 0;
         lootpoolDay = "FRIDAY";
         lootpoolTimezone = "UTC";
 
-        lootrunHour = 18;
+        lootrunHour = 19;
         lootrunMinute = 0;
         lootrunDay = "FRIDAY";
         lootrunTimezone = "UTC";
 
-        gambitHour = 17;
+        gambitHour = 18;
         gambitMinute = 0;
         gambitTimezone = "UTC";
     }

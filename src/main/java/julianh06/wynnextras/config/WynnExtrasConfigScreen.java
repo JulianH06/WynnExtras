@@ -463,6 +463,10 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
                 .add(visibleWhen(toggle("Wynntils Page Jump Buttons", "Show the normal Wynntils bank page jump buttons on the left",
                         () -> config.showWynntilsBankPageJumpButtons, v -> config.showWynntilsBankPageJumpButtons = v),
                         () -> config.bankOverlayMaxRows == 1 && config.bankOverlayMaxColumns == 1))
+                .add(toggle("Allow dropping items", "Allow dropping held items outside of the bank area",
+                        () -> config.bankOverlayAllowItemDropping, v -> config.bankOverlayAllowItemDropping = v))
+                .add(toggle("Allow drop key", "Allow using the drop key on hovered items",
+                        () -> config.bankOverlayAllowDropKey, v -> config.bankOverlayAllowDropKey = v))
                 .add(toggle("Hide empty rows", "Hides rows that only have locked pages",
                         () -> config.bankOverlayHideEmptyRows, v -> config.bankOverlayHideEmptyRows = v))
                 .add(toggle("Disable sticky nameplates", "Makes bank page nameplates scroll without sticking to the top",

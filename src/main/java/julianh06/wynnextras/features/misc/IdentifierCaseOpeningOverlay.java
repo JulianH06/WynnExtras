@@ -1,5 +1,6 @@
 package julianh06.wynnextras.features.misc;
 
+import julianh06.wynnextras.features.crafting.data.WynnDataService;
 import julianh06.wynnextras.utils.MinecraftUtils;
 import julianh06.wynnextras.utils.UI.WEMenuExtension;
 import julianh06.wynnextras.utils.UI.Widget;
@@ -29,6 +30,7 @@ public final class IdentifierCaseOpeningOverlay extends WEMenuExtension {
     private static final int[] AUGMENT_INPUT_SLOTS = {11};
     private static final long FADE_IN_MS = 320;
     private static final long RESULT_LOOKUP_GRACE_MS = 700;
+    private static final long RESULT_LOOKUP_TIMEOUT_MS = 15_000;
     private static final long FADE_OUT_MS = 280;
     private static final long MINIMUM_SETTLE_MS = 3_000;
     private static final long DONE_FADE_IN_MS = 350;
@@ -195,7 +197,12 @@ public final class IdentifierCaseOpeningOverlay extends WEMenuExtension {
             found.add(new IdentifiedResult(stack, overall.isPresent() ? (float) overall.getAsDouble() : Float.NaN));
         }
 
-        if (allRollsAvailable || now - resultCandidateSince >= RESULT_LOOKUP_GRACE_MS) {
+        WynnDataService.State dataState = WynnDataService.getInstance().getState();
+        boolean lookupTimedOut = now - resultCandidateSince >= RESULT_LOOKUP_TIMEOUT_MS;
+        boolean lookupFinished = dataState != WynnDataService.State.NOT_LOADED
+                && dataState != WynnDataService.State.LOADING
+                && now - resultCandidateSince >= RESULT_LOOKUP_GRACE_MS;
+        if (allRollsAvailable || lookupFinished || lookupTimedOut) {
             results = List.copyOf(found);
         }
     }
@@ -581,9 +588,6 @@ public final class IdentifierCaseOpeningOverlay extends WEMenuExtension {
             float sy = ui.sy((float) cardY);
             resultHovered = mouseX >= sx && mouseX < sx + ui.sw(visualWidth)
                     && mouseY >= sy && mouseY < sy + ui.sh((float) cardHeight);
-            if (resultHovered) {
-                ui.drawRect(cardX, (float) cardY, visualWidth, (float) cardHeight, color("FFFFFF", alpha * 0.1f));
-            }
         }
 
         private List<String> wrapName(String name, float availableWidth, float textScale) {

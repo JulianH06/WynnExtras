@@ -459,6 +459,8 @@ public class WynnExtrasConfig {
 
     // ==================== INVENTORY ====================
     public boolean toggleBankOverlay = true;
+    public boolean bankOverlayAllowItemDropping = false;
+    public boolean bankOverlayAllowDropKey = false;
     public boolean smoothScrollToggle = true;
     public boolean bankQuickToggle = true;
     public boolean bankAllCharactersBrowseMode = false;
