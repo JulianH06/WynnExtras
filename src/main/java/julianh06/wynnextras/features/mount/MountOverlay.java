@@ -902,7 +902,19 @@ public class MountOverlay {
             }
         }
 
-        return List.copyOf(result);
+        return groupMaterials(result);
+    }
+
+    private static List<MaterialType> groupMaterials(List<MaterialType> materials) {
+        Map<MaterialType, Integer> grouped = new LinkedHashMap<>();
+        for (MaterialType type : materials) {
+            grouped.merge(type, 1, Integer::sum);
+        }
+        List<MaterialType> groupedResult = new ArrayList<>(materials.size());
+        grouped.forEach((type, amount) -> {
+            for (int i = 0; i < amount; i++) groupedResult.add(type);
+        });
+        return List.copyOf(groupedResult);
     }
 
     private static boolean hasLockedBonusColumns(List<Slot> slots) {
