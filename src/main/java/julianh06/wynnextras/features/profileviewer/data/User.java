@@ -1,5 +1,7 @@
 package julianh06.wynnextras.features.profileviewer.data;
 
+import julianh06.wynnextras.utils.WynncraftApiHandler;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -43,7 +45,7 @@ public class User {
     }
 
     public List<Aspect> getAspects() {
-        return aspects;
+        return WynncraftApiHandler.filterAspectsToOfficial(aspects);
     }
 
     public void setAspects(List<Aspect> aspects) {
