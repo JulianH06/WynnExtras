@@ -23,7 +23,6 @@ import julianh06.wynnextras.features.crafting.calc.ProfessionCalculatorScreen;
 import julianh06.wynnextras.features.misc.HudEditScreen;
 import julianh06.wynnextras.features.misc.ProfessionOverlay;
 import julianh06.wynnextras.features.misc.SlotNumberDebugger;
-import julianh06.wynnextras.features.misc.WorldSwitch;
 import julianh06.wynnextras.features.tetris.TetrisScreen;
 import julianh06.wynnextras.utils.UI.WEScreen;
 import net.minecraft.client.gui.screen.Screen;
@@ -196,11 +195,6 @@ public class CommandLoader implements WELoader {
             });
             base = base.then(ignorelist);
             alias = alias.then(ignorelist);
-
-            for (String name : List.of("switch", "sw")) {
-                base = base.then(WorldSwitch.command(name));
-                alias = alias.then(WorldSwitch.command(name));
-            }
 
             dispatcher.register(base);
             dispatcher.register(baseLowerCase);

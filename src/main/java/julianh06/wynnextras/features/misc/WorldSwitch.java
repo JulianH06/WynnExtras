@@ -4,20 +4,20 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.brigadier.arguments.StringArgumentType;
-import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import julianh06.wynnextras.annotations.WEModule;
 import julianh06.wynnextras.config.WynnExtrasConfig;
 import julianh06.wynnextras.core.WynnExtras;
+import julianh06.wynnextras.core.command.Command;
 import julianh06.wynnextras.event.DisconnectEvent;
 import julianh06.wynnextras.event.TickEvent;
 import julianh06.wynnextras.utils.MinecraftUtils;
 import julianh06.wynnextras.utils.WynncraftAuthManager;
 import julianh06.wynnextras.wynncraft.state.CharacterState;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
-import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayNetworkHandler;
+import net.minecraft.network.packet.c2s.play.CommandExecutionC2SPacket;
 import net.minecraft.text.Text;
 import net.neoforged.bus.api.SubscribeEvent;
 
@@ -26,6 +26,7 @@ import java.net.URLEncoder;
 import java.net.http.HttpRequest;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -53,21 +54,21 @@ public class WorldSwitch {
     private static long findUntil;
     private static long findWrapUntil;
 
+    private static final Command SWITCH_COMMAND = new Command(
+            "switch", "", ctx -> {
+                try {
+                    switchTo(StringArgumentType.getString(ctx, "player"));
+                } catch (IllegalArgumentException ignored) {
+                    send("§7Usage: §f/we switch <player>");
+                }
+                return 1;
+            }, null,
+            List.of(ClientCommandManager.argument("player", StringArgumentType.word())),
+            List.of("sw")
+    );
+
     public WorldSwitch() {
         ClientReceiveMessageEvents.ALLOW_GAME.register((message, overlay) -> overlay || !onGameMessage(message));
-    }
-
-    public static LiteralArgumentBuilder<FabricClientCommandSource> command(String name) {
-        return ClientCommandManager.literal(name)
-                .executes(ctx -> {
-                    send("§7Usage: §f/we " + name + " <player>");
-                    return 1;
-                })
-                .then(ClientCommandManager.argument("player", StringArgumentType.word())
-                        .executes(ctx -> {
-                            switchTo(StringArgumentType.getString(ctx, "player"));
-                            return 1;
-                        }));
     }
 
     public static void switchTo(String player) {
@@ -95,7 +96,7 @@ public class WorldSwitch {
             return;
         }
         send("§7Switching to §f" + world + " §7(" + player + ")...");
-        sendCommand("switch " + world);
+        MinecraftClient.getInstance().execute(() -> sendCommand("switch " + world));
     }
 
     private static void findAPI(String player) {
@@ -258,7 +259,7 @@ public class WorldSwitch {
         if (net == null) {
             return;
         } else {
-            net.sendChatCommand(cmd);
+            net.sendPacket(new CommandExecutionC2SPacket(cmd));
         }
     }
 
