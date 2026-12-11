@@ -1,5 +1,7 @@
 package julianh06.wynnextras.config.configoptions;
 
+import julianh06.wynnextras.utils.render.SubpixTextRenderer;
+
 import julianh06.wynnextras.config.WynnExtrasConfig;
 import julianh06.wynnextras.utils.MinecraftUtils;
 import net.minecraft.client.MinecraftClient;
@@ -55,11 +57,11 @@ public class DurabilityLayoutOption extends ConfigOption {
         List<List<String>> columns = config.getDurabilityItemColumns();
         List<String> hidden = config.getHiddenDurabilityItems();
         Layout layout = layout(x, y, w, columns, hidden);
-        ctx.drawTextWithShadow(tr, "Drag items to arrange them. Move items to Hidden to disable them.",
+        SubpixTextRenderer.drawTextWithShadow(ctx, tr, "Drag items to arrange them. Move items to Hidden to disable them.",
                 layout.listX, y + headerHeight(w) + 1, TEXT_DIM);
         for (int column = 0; column < 3; column++) {
             int columnX = layout.listX + column * (layout.columnW + GAP);
-            ctx.drawTextWithShadow(tr, "Column " + (column + 1), columnX + 4, layout.columnsY + 4, categoryColor);
+            SubpixTextRenderer.drawTextWithShadow(ctx, tr, "Column " + (column + 1), columnX + 4, layout.columnsY + 4, categoryColor);
             int rowY = layout.columnsY + TITLE_HEIGHT;
             List<String> items = columns.get(column);
             if (items.isEmpty()) {
@@ -72,7 +74,7 @@ public class DurabilityLayoutOption extends ConfigOption {
             }
         }
 
-        ctx.drawTextWithShadow(tr, "Hidden", layout.listX + 4, layout.hiddenY + 4, categoryColor);
+        SubpixTextRenderer.drawTextWithShadow(ctx, tr, "Hidden", layout.listX + 4, layout.hiddenY + 4, categoryColor);
         int hiddenRows = Math.max(1, (hidden.size() + 2) / 3);
         if (hidden.isEmpty()) {
             drawEmptyRow(ctx, layout.listX, layout.hiddenY + TITLE_HEIGHT,
@@ -176,17 +178,17 @@ public class DurabilityLayoutOption extends ConfigOption {
         int bg = id.equals(draggedItem) ? BG_DARK : (hover ? BG_LIGHT : BG_MEDIUM);
         ctx.fill(x, y, x + w, y + ROW_HEIGHT - 2, bg);
         ctx.fill(x, y, x + w, y + 1, BORDER_LIGHT);
-        ctx.drawTextWithShadow(tr, "=", x + 5, y + 5, TEXT_DIM);
+        SubpixTextRenderer.drawTextWithShadow(ctx, tr, "=", x + 5, y + 5, TEXT_DIM);
         String label = WynnExtrasConfig.DURABILITY_ITEM_NAMES.getOrDefault(id, id);
         int availableWidth = Math.max(1, w - 19);
         String visible = tr.trimToWidth(label, availableWidth);
-        ctx.drawTextWithShadow(tr, visible, x + 16, y + 5, TEXT_LIGHT);
+        SubpixTextRenderer.drawTextWithShadow(ctx, tr, visible, x + 16, y + 5, TEXT_LIGHT);
     }
 
     private void drawEmptyRow(DrawContext ctx, int x, int y, int w) {
         var tr = MinecraftClient.getInstance().textRenderer;
         ctx.fill(x, y, x + w, y + ROW_HEIGHT - 2, BG_DARK);
-        ctx.drawCenteredTextWithShadow(tr, "Drop here", x + w / 2, y + 5, TEXT_DIM);
+        SubpixTextRenderer.drawCenteredTextWithShadow(ctx, tr, "Drop here", x + w / 2, y + 5, TEXT_DIM);
     }
 
     private void drawGhostRow(DrawContext ctx, int x, int y, int w, String id) {
@@ -194,7 +196,7 @@ public class DurabilityLayoutOption extends ConfigOption {
         ctx.fill(x, y, x + w, y + ROW_HEIGHT - 2, 0xDD4d3c2d);
         ctx.fill(x, y, x + w, y + 1, GOLD);
         String label = WynnExtrasConfig.DURABILITY_ITEM_NAMES.getOrDefault(id, id);
-        ctx.drawTextWithShadow(tr, tr.trimToWidth(label, Math.max(1, w - 12)), x + 6, y + 5, TEXT_LIGHT);
+        SubpixTextRenderer.drawTextWithShadow(ctx, tr, tr.trimToWidth(label, Math.max(1, w - 12)), x + 6, y + 5, TEXT_LIGHT);
     }
 
     private int headerHeight(int width) {

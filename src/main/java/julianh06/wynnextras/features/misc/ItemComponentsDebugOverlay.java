@@ -1,5 +1,7 @@
 package julianh06.wynnextras.features.misc;
 
+import julianh06.wynnextras.utils.render.SubpixTextRenderer;
+
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
@@ -176,13 +178,13 @@ public class ItemComponentsDebugOverlay {
         context.fill(right - 1, y, right, bottom, 0xFF5B6D83);
 
         String clippedTitle = tr.trimToWidth(title, width - 42);
-        context.drawTextWithShadow(tr, clippedTitle, x + PADDING, y + 5, 0xFFFFFFFF);
+        SubpixTextRenderer.drawTextWithShadow(context, tr, clippedTitle, x + PADDING, y + 5, 0xFFFFFFFF);
 
         int closeX = right - 16;
         int closeY = y + 3;
         boolean closeHovered = isInBounds(mouseX, mouseY, closeX, closeY, 11, 11);
         context.fill(closeX, closeY, closeX + 11, closeY + 11, closeHovered ? 0xFF883333 : 0xFF4A2A2A);
-        context.drawTextWithShadow(tr, "x", closeX + 3, closeY + 1, 0xFFFFFFFF);
+        SubpixTextRenderer.drawTextWithShadow(context, tr, "x", closeX + 3, closeY + 1, 0xFFFFFFFF);
 
         int contentX = x + PADDING;
         int contentY = y + TITLE_HEIGHT + PADDING;
@@ -199,7 +201,7 @@ public class ItemComponentsDebugOverlay {
             if (lineY + LINE_HEIGHT >= contentY) {
                 drawSelection(context, tr, line, lineIndex, lineY, contentX);
                 int color = line.componentHeader ? 0xFF8FC5FF : line.text.startsWith("  ") ? 0xFFB8C7D9 : 0xFFE7EDF5;
-                context.drawTextWithShadow(tr, line.text, contentX, lineY, color);
+                SubpixTextRenderer.drawTextWithShadow(context, tr, line.text, contentX, lineY, color);
             }
             lineY += LINE_HEIGHT;
         }

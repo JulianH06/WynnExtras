@@ -1,5 +1,7 @@
 package julianh06.wynnextras.features.misc;
 
+import julianh06.wynnextras.utils.render.SubpixTextRenderer;
+
 import julianh06.wynnextras.wynncraft.state.StatusEffectState;
 import julianh06.wynnextras.config.WynnExtrasConfig;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -62,7 +64,7 @@ public class RadiantHud {
 
         for (int i = 0; i < cachedEntries.size(); i++) {
             CachedEntry e = cachedEntries.get(i);
-            ctx.drawText(mc.textRenderer, e.display, 0, i * lineH, e.color, true);
+            SubpixTextRenderer.drawText(ctx, mc.textRenderer, e.display, 0, i * lineH, e.color, true);
         }
 
         ctx.getMatrices().popMatrix();

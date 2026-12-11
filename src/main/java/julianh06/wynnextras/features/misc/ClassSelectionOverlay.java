@@ -1,5 +1,7 @@
 package julianh06.wynnextras.features.misc;
 
+import julianh06.wynnextras.utils.render.SubpixTextRenderer;
+
 import julianh06.wynnextras.core.WynnExtras;
 import julianh06.wynnextras.utils.colors.CustomColor;
 import julianh06.wynnextras.utils.MinecraftUtils;
@@ -1705,7 +1707,7 @@ public class ClassSelectionOverlay extends WEHandledScreen {
         MinecraftClient mc = MinecraftClient.getInstance();
         String title = "Set Class Description";
         int titleW = mc.textRenderer.getWidth(title);
-        ctx.drawText(mc.textRenderer, title,
+        SubpixTextRenderer.drawText(ctx, mc.textRenderer, title,
                 (int)(boxXPx + (boxWPx - titleW) / 2f), (int)(boxYPx + 14), 0xFFFFAA00, true);
 
         float fieldX = boxXPx + 22, fieldY = boxYPx + 46;
@@ -1717,12 +1719,12 @@ public class ClassSelectionOverlay extends WEHandledScreen {
         descriptionInputWidget.draw(ctx, mouseX, mouseY, 0, ui);
 
         String counter = descriptionText.length() + "/" + DESCRIPTION_MAX_LENGTH;
-        ctx.drawText(mc.textRenderer, counter,
+        SubpixTextRenderer.drawText(ctx, mc.textRenderer, counter,
                 (int)(fieldX + fieldW - mc.textRenderer.getWidth(counter)), (int)(fieldY + fieldH + 6), 0xFF888888, false);
 
         String hint = "Enter to confirm  |  Escape to cancel";
         int hintW = mc.textRenderer.getWidth(hint);
-        ctx.drawText(mc.textRenderer, hint,
+        SubpixTextRenderer.drawText(ctx, mc.textRenderer, hint,
                 (int)(boxXPx + (boxWPx - hintW) / 2f), (int)(boxYPx + boxHPx - 24), 0xFF666666, false);
     }
 

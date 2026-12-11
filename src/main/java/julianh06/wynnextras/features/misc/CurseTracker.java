@@ -1,5 +1,7 @@
 package julianh06.wynnextras.features.misc;
 
+import julianh06.wynnextras.utils.render.SubpixTextRenderer;
+
 import julianh06.wynnextras.config.WynnExtrasConfig;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
@@ -170,7 +172,7 @@ public class CurseTracker {
         ctx.getMatrices().pushMatrix();
         ctx.getMatrices().translate(baseX, baseY);
         ctx.getMatrices().scale(ts, ts);
-        ctx.drawText(mc.textRenderer, line, textOffsetX, -th / 2, color, true);
+        SubpixTextRenderer.drawText(ctx, mc.textRenderer, line, textOffsetX, -th / 2, color, true);
         ctx.getMatrices().popMatrix();
     }
 }

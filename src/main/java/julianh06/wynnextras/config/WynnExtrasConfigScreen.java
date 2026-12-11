@@ -1,5 +1,7 @@
 package julianh06.wynnextras.config;
 
+import julianh06.wynnextras.utils.render.SubpixTextRenderer;
+
 import julianh06.wynnextras.config.configoptions.*;
 import static julianh06.wynnextras.config.ConfigTheme.*;
 import julianh06.wynnextras.compat.wynntils.WynntilsCompat;
@@ -1469,7 +1471,7 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
         ctx.fill(0, 0, SIDEBAR_WIDTH, height, BG_MEDIUM);
         ctx.fill(SIDEBAR_WIDTH - 2, 0, SIDEBAR_WIDTH, height, BORDER_DARK);
 
-        ctx.drawCenteredTextWithShadow(textRenderer, "Categories", SIDEBAR_WIDTH / 2, 18, GOLD);
+        SubpixTextRenderer.drawCenteredTextWithShadow(ctx, textRenderer, "Categories", SIDEBAR_WIDTH / 2, 18, GOLD);
         ctx.fill(20, 32, SIDEBAR_WIDTH - 20, 33, GOLD_DARK);
 
         // Search bar
@@ -1485,7 +1487,7 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
         int searchTextColor = searchQuery.isEmpty() && !searchFocused ? TEXT_DIM : TEXT_LIGHT;
         String displayText = searchText;
         if (displayText.length() > 12) displayText = displayText.substring(0, 10) + "..";
-        ctx.drawTextWithShadow(textRenderer, displayText + (searchFocused ? "_" : ""),
+        SubpixTextRenderer.drawTextWithShadow(ctx, textRenderer, displayText + (searchFocused ? "_" : ""),
                 14, searchY + 10, searchTextColor);
 
         if (!searchQuery.isEmpty()) {
@@ -1493,7 +1495,7 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
             boolean clearHovered = mouseX >= clearX && mouseX < clearX + 20
                     && mouseY >= searchY + 4 && mouseY < searchY + 24;
             ctx.fill(clearX, searchY + 4, clearX + 20, searchY + 24, clearHovered ? ACCENT_RED : BG_DARK);
-            ctx.drawCenteredTextWithShadow(textRenderer, "X", clearX + 10, searchY + 10, TEXT_LIGHT);
+            SubpixTextRenderer.drawCenteredTextWithShadow(ctx, textRenderer, "X", clearX + 10, searchY + 10, TEXT_LIGHT);
         }
 
         int listStartY = searchY + SEARCH_BAR_HEIGHT + 8;
@@ -1522,7 +1524,7 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
             }
 
             drawDiamond(ctx, 20, y + 10, 4, cat.color);
-            ctx.drawTextWithShadow(textRenderer, cat.name, 30, y + 7, selected ? TEXT_LIGHT : TEXT_DIM);
+            SubpixTextRenderer.drawTextWithShadow(ctx, textRenderer, cat.name, 30, y + 7, selected ? TEXT_LIGHT : TEXT_DIM);
 
             y += 28;
         }
@@ -1556,8 +1558,8 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
         // Header
         ctx.fill(panelX + 5, 10, panelX + panelW - 5, HEADER_HEIGHT, PARCHMENT);
         ctx.fill(panelX + 5, 10, panelX + panelW - 5, 12, cat.color);
-        ctx.drawCenteredTextWithShadow(textRenderer, "WynnExtras", panelX + panelW / 2, 19, TEXT_LIGHT);
-        ctx.drawCenteredTextWithShadow(textRenderer, "Configuration - v" + CurrentVersionData.INSTANCE.version, panelX + panelW / 2, 32, TEXT_DIM);
+        SubpixTextRenderer.drawCenteredTextWithShadow(ctx, textRenderer, "WynnExtras", panelX + panelW / 2, 19, TEXT_LIGHT);
+        SubpixTextRenderer.drawCenteredTextWithShadow(ctx, textRenderer, "Configuration - v" + CurrentVersionData.INSTANCE.version, panelX + panelW / 2, 32, TEXT_DIM);
         ctx.fill(panelX + 15, 48, panelX + panelW - 15, 50, cat.color);
 
         drawDiamond(ctx, panelX + 11, 4 + HEADER_HEIGHT / 2, 3, cat.color);
@@ -1569,7 +1571,7 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
         int listBottom = height - FOOTER_HEIGHT - 10;
 
         drawDiamond(ctx, contentX + 5, listTop + 2, 5, cat.color);
-        ctx.drawTextWithShadow(textRenderer, cat.name, contentX + 16, listTop - 1, cat.color);
+        SubpixTextRenderer.drawTextWithShadow(ctx, textRenderer, cat.name, contentX + 16, listTop - 1, cat.color);
         ctx.fill(contentX, listTop + 12, contentX + contentW, listTop + 13, cat.color);
 
         ctx.enableScissor(panelX, listTop + 15, panelX + panelW - 15, listBottom);
@@ -1607,8 +1609,8 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
             ctx.fill(contentX, stickyY, contentX + contentW, stickyY + 1, BORDER_LIGHT);
             ctx.fill(contentX, stickyY + SUBCATEGORY_HEADER_HEIGHT - 1, contentX + contentW, stickyY + SUBCATEGORY_HEADER_HEIGHT, BORDER_DARK);
             String arrow = stickySub.isExpanded() ? "▼" : "▶";
-            ctx.drawTextWithShadow(textRenderer, arrow, contentX + 8, stickyY + 8, selectedCategoryColor);
-            ctx.drawTextWithShadow(textRenderer, stickySub.name, contentX + 22, stickyY + 8, TEXT_LIGHT);
+            SubpixTextRenderer.drawTextWithShadow(ctx, textRenderer, arrow, contentX + 8, stickyY + 8, selectedCategoryColor);
+            SubpixTextRenderer.drawTextWithShadow(ctx, textRenderer, stickySub.name, contentX + 22, stickyY + 8, TEXT_LIGHT);
         }
 
         if (maxScroll > 0) {
@@ -1631,8 +1633,8 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
             ctx.fill(x, y + SUBCATEGORY_HEADER_HEIGHT - 1, x + w, y + SUBCATEGORY_HEADER_HEIGHT, BORDER_DARK);
 
             String arrow = sub.isExpanded() ? "\u25BC" : "\u25B6";
-            ctx.drawTextWithShadow(textRenderer, arrow, x + 8, y + 8, selectedCategoryColor);
-            ctx.drawTextWithShadow(textRenderer, sub.name, x + 22, y + 8, TEXT_LIGHT);
+            SubpixTextRenderer.drawTextWithShadow(ctx, textRenderer, arrow, x + 8, y + 8, selectedCategoryColor);
+            SubpixTextRenderer.drawTextWithShadow(ctx, textRenderer, sub.name, x + 22, y + 8, TEXT_LIGHT);
         }
         y += SUBCATEGORY_HEADER_HEIGHT + 5;
 
@@ -1695,7 +1697,7 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
             }
 
             String text = trimDropdownText(values[i].toString(), itemW - 16);
-            ctx.drawTextWithShadow(textRenderer, text, ddX + 8, iy + 7, selected ? GOLD : TEXT_LIGHT);
+            SubpixTextRenderer.drawTextWithShadow(ctx, textRenderer, text, ddX + 8, iy + 7, selected ? GOLD : TEXT_LIGHT);
         }
 
         ctx.disableScissor();
@@ -1763,7 +1765,7 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
         ctx.fill(x, y, x + w, y + 1, hover ? GOLD : BORDER_LIGHT);
         ctx.fill(x, y + h - 1, x + w, y + h, BORDER_DARK);
         ctx.fill(x + 2, y + h - 3, x + w - 2, y + h - 2, accent);
-        ctx.drawCenteredTextWithShadow(textRenderer, text, x + w / 2, y + 8, TEXT_LIGHT);
+        SubpixTextRenderer.drawCenteredTextWithShadow(ctx, textRenderer, text, x + w / 2, y + 8, TEXT_LIGHT);
     }
 
     // ==================== INPUT HANDLING ====================

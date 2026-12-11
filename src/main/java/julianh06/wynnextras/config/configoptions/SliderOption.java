@@ -1,5 +1,7 @@
 package julianh06.wynnextras.config.configoptions;
 
+import julianh06.wynnextras.utils.render.SubpixTextRenderer;
+
 import julianh06.wynnextras.utils.MinecraftUtils;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
@@ -47,7 +49,7 @@ public class SliderOption extends ConfigOption {
         ctx.fill(kx, sy - 3, kx + 10, sy + 11, BORDER_DARK);
         ctx.fill(kx + 1, sy - 2, kx + 9, sy + 10, GOLD);
 
-        ctx.drawTextWithShadow(tr, String.valueOf(val), x + w - 135 - tr.getWidth(String.valueOf(val)), sy, GOLD);
+        SubpixTextRenderer.drawTextWithShadow(ctx, tr, String.valueOf(val), x + w - 135 - tr.getWidth(String.valueOf(val)), sy, GOLD);
     }
 
     @Override

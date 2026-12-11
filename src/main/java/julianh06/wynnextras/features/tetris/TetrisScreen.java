@@ -1,5 +1,7 @@
 package julianh06.wynnextras.features.tetris;
 
+import julianh06.wynnextras.utils.render.SubpixTextRenderer;
+
 import julianh06.wynnextras.utils.MinecraftUtils;
 import julianh06.wynnextras.config.WynnExtrasConfig;
 import julianh06.wynnextras.utils.UI.UIUtils;
@@ -446,31 +448,31 @@ public class TetrisScreen extends Screen {
 
         int holdX = fromX - 72, holdY = fromY, holdW = 62, holdH = 48;
         drawPanel(ctx, holdX, holdY, holdW, holdH, 0xFF0f9bd7); // cyan — I piece
-        ctx.drawText(textRenderer, "Hold", holdX + 6, holdY + 5, 0xFFe8dcc8, false);
+        SubpixTextRenderer.drawText(ctx, textRenderer, "Hold", holdX + 6, holdY + 5, 0xFFe8dcc8, false);
         if (!holdShape.equals(" ")) drawPiecePreview(ctx, holdShape.charAt(0), holdX + 4, holdY + 18);
 
         int scoreX = fromX - 72, scoreY = fromY + 54, scoreW = 62, scoreH = 95;
         drawPanel(ctx, scoreX, scoreY, scoreW, scoreH, 0xFFcca76f); // gold
         if (sprintMode) {
-            ctx.drawText(textRenderer, "Lines", scoreX + 6, scoreY + 5, 0xFFe8dcc8, false);
-            ctx.drawText(textRenderer, Math.max(0, 40 - totalLines) + " left", scoreX + 6, scoreY + 18, 0xFFcca76f, false);
-            ctx.drawText(textRenderer, "Time", scoreX + 6, scoreY + 36, 0xFFe8dcc8, false);
-            ctx.drawText(textRenderer, formatTime(elapsed), scoreX + 6, scoreY + 49, 0xFFcca76f, false);
+            SubpixTextRenderer.drawText(ctx, textRenderer, "Lines", scoreX + 6, scoreY + 5, 0xFFe8dcc8, false);
+            SubpixTextRenderer.drawText(ctx, textRenderer, Math.max(0, 40 - totalLines) + " left", scoreX + 6, scoreY + 18, 0xFFcca76f, false);
+            SubpixTextRenderer.drawText(ctx, textRenderer, "Time", scoreX + 6, scoreY + 36, 0xFFe8dcc8, false);
+            SubpixTextRenderer.drawText(ctx, textRenderer, formatTime(elapsed), scoreX + 6, scoreY + 49, 0xFFcca76f, false);
             int best = WynnExtrasConfig.INSTANCE.tetrisBest40LinesMs;
-            ctx.drawText(textRenderer, "Best", scoreX + 6, scoreY + 67, 0xFF9a8b70, false);
-            ctx.drawText(textRenderer, best > 0 ? formatTime(best) : "-", scoreX + 6, scoreY + 80, 0xFF9a8b70, false);
+            SubpixTextRenderer.drawText(ctx, textRenderer, "Best", scoreX + 6, scoreY + 67, 0xFF9a8b70, false);
+            SubpixTextRenderer.drawText(ctx, textRenderer, best > 0 ? formatTime(best) : "-", scoreX + 6, scoreY + 80, 0xFF9a8b70, false);
         } else {
-            ctx.drawText(textRenderer, "Score", scoreX + 6, scoreY + 5, 0xFFe8dcc8, false);
-            ctx.drawText(textRenderer, String.valueOf(score), scoreX + 6, scoreY + 18, 0xFFcca76f, false);
-            ctx.drawText(textRenderer, "Best", scoreX + 6, scoreY + 36, 0xFFe8dcc8, false);
-            ctx.drawText(textRenderer, String.valueOf(WynnExtrasConfig.INSTANCE.tetrisBestScore), scoreX + 6, scoreY + 49, 0xFFcca76f, false);
-            ctx.drawText(textRenderer, "Lvl " + level, scoreX + 6, scoreY + 67, 0xFF9a8b70, false);
-            ctx.drawText(textRenderer, totalLines + " lines", scoreX + 6, scoreY + 80, 0xFF9a8b70, false);
+            SubpixTextRenderer.drawText(ctx, textRenderer, "Score", scoreX + 6, scoreY + 5, 0xFFe8dcc8, false);
+            SubpixTextRenderer.drawText(ctx, textRenderer, String.valueOf(score), scoreX + 6, scoreY + 18, 0xFFcca76f, false);
+            SubpixTextRenderer.drawText(ctx, textRenderer, "Best", scoreX + 6, scoreY + 36, 0xFFe8dcc8, false);
+            SubpixTextRenderer.drawText(ctx, textRenderer, String.valueOf(WynnExtrasConfig.INSTANCE.tetrisBestScore), scoreX + 6, scoreY + 49, 0xFFcca76f, false);
+            SubpixTextRenderer.drawText(ctx, textRenderer, "Lvl " + level, scoreX + 6, scoreY + 67, 0xFF9a8b70, false);
+            SubpixTextRenderer.drawText(ctx, textRenderer, totalLines + " lines", scoreX + 6, scoreY + 80, 0xFF9a8b70, false);
         }
 
         int nextX = toX + 10, nextY = fromY, nextW = 62, nextH = 200;
         drawPanel(ctx, nextX, nextY, nextW, nextH, 0xFF4a8c3a); // green — S piece
-        ctx.drawText(textRenderer, "Next", nextX + 6, nextY + 5, 0xFFe8dcc8, false);
+        SubpixTextRenderer.drawText(ctx, textRenderer, "Next", nextX + 6, nextY + 5, 0xFFe8dcc8, false);
 
         List<Character> nextPieces = generator.bag.subList(0, Math.min(5, generator.bag.size()));
         int previewY = nextY + 20;
@@ -481,7 +483,7 @@ public class TetrisScreen extends Screen {
 
         if (System.currentTimeMillis() < flashUntil) {
             int textW = textRenderer.getWidth(flashMessage);
-            ctx.drawText(textRenderer, flashMessage, fromX + (toX - fromX) / 2 - textW / 2, toY + 8, 0xFFcca76f, true);
+            SubpixTextRenderer.drawText(ctx, textRenderer, flashMessage, fromX + (toX - fromX) / 2 - textW / 2, toY + 8, 0xFFcca76f, true);
         }
     }
 
@@ -514,7 +516,7 @@ public class TetrisScreen extends Screen {
         ctx.getMatrices().pushMatrix();
         ctx.getMatrices().translate(x, y);
         ctx.getMatrices().scale(scale, scale);
-        ctx.drawText(textRenderer, text, 0, 0, color, false);
+        SubpixTextRenderer.drawText(ctx, textRenderer, text, 0, 0, color, false);
         ctx.getMatrices().popMatrix();
     }
 
@@ -531,22 +533,22 @@ public class TetrisScreen extends Screen {
         if (sprintMode && sprintEndTime > 0) {
             long elapsed = sprintEndTime - sprintStartTime;
             int best = WynnExtrasConfig.INSTANCE.tetrisBest40LinesMs;
-            ctx.drawText(textRenderer, "40 Lines!", tx, panelY + 8, 0xFFe8dcc8, true);
-            ctx.drawText(textRenderer, "Time:  " + formatTime(elapsed), tx, panelY + 24, 0xFFcca76f, false);
-            ctx.drawText(textRenderer, "Best:  " + (best > 0 ? formatTime(best) : "-"), tx, panelY + 38, 0xFFcca76f, false);
-            ctx.drawText(textRenderer, keyName(WynnExtrasConfig.INSTANCE.tetrisToggleModeKey) + ": Classic", tx, panelY + 55, 0xFF9a8b70, false);
+            SubpixTextRenderer.drawText(ctx, textRenderer, "40 Lines!", tx, panelY + 8, 0xFFe8dcc8, true);
+            SubpixTextRenderer.drawText(ctx, textRenderer, "Time:  " + formatTime(elapsed), tx, panelY + 24, 0xFFcca76f, false);
+            SubpixTextRenderer.drawText(ctx, textRenderer, "Best:  " + (best > 0 ? formatTime(best) : "-"), tx, panelY + 38, 0xFFcca76f, false);
+            SubpixTextRenderer.drawText(ctx, textRenderer, keyName(WynnExtrasConfig.INSTANCE.tetrisToggleModeKey) + ": Classic", tx, panelY + 55, 0xFF9a8b70, false);
         } else if (sprintMode) {
-            ctx.drawText(textRenderer, "40 Lines", tx, panelY + 8, 0xFFe8dcc8, true);
+            SubpixTextRenderer.drawText(ctx, textRenderer, "40 Lines", tx, panelY + 8, 0xFFe8dcc8, true);
             int best = WynnExtrasConfig.INSTANCE.tetrisBest40LinesMs;
-            ctx.drawText(textRenderer, "Best:  " + (best > 0 ? formatTime(best) : "-"), tx, panelY + 24, 0xFFcca76f, false);
-            ctx.drawText(textRenderer, keyName(WynnExtrasConfig.INSTANCE.tetrisToggleModeKey) + ": Classic", tx, panelY + 55, 0xFF9a8b70, false);
+            SubpixTextRenderer.drawText(ctx, textRenderer, "Best:  " + (best > 0 ? formatTime(best) : "-"), tx, panelY + 24, 0xFFcca76f, false);
+            SubpixTextRenderer.drawText(ctx, textRenderer, keyName(WynnExtrasConfig.INSTANCE.tetrisToggleModeKey) + ": Classic", tx, panelY + 55, 0xFF9a8b70, false);
         } else {
-            ctx.drawText(textRenderer, "Game Over!", tx, panelY + 8, 0xFFe8dcc8, true);
-            ctx.drawText(textRenderer, "Score: " + score, tx, panelY + 24, 0xFFcca76f, false);
-            ctx.drawText(textRenderer, "Best:  " + WynnExtrasConfig.INSTANCE.tetrisBestScore, tx, panelY + 38, 0xFFcca76f, false);
-            ctx.drawText(textRenderer, keyName(WynnExtrasConfig.INSTANCE.tetrisToggleModeKey) + ": Sprint", tx, panelY + 55, 0xFF9a8b70, false);
+            SubpixTextRenderer.drawText(ctx, textRenderer, "Game Over!", tx, panelY + 8, 0xFFe8dcc8, true);
+            SubpixTextRenderer.drawText(ctx, textRenderer, "Score: " + score, tx, panelY + 24, 0xFFcca76f, false);
+            SubpixTextRenderer.drawText(ctx, textRenderer, "Best:  " + WynnExtrasConfig.INSTANCE.tetrisBestScore, tx, panelY + 38, 0xFFcca76f, false);
+            SubpixTextRenderer.drawText(ctx, textRenderer, keyName(WynnExtrasConfig.INSTANCE.tetrisToggleModeKey) + ": Sprint", tx, panelY + 55, 0xFF9a8b70, false);
         }
-        ctx.drawText(textRenderer, keyName(WynnExtrasConfig.INSTANCE.tetrisStartKey) + " / " + keyName(WynnExtrasConfig.INSTANCE.tetrisRestartKey), tx, panelY + 70, 0xFF9a8b70, false);
+        SubpixTextRenderer.drawText(ctx, textRenderer, keyName(WynnExtrasConfig.INSTANCE.tetrisStartKey) + " / " + keyName(WynnExtrasConfig.INSTANCE.tetrisRestartKey), tx, panelY + 70, 0xFF9a8b70, false);
     }
 
     private void fillBlock(DrawContext ctx, int x, int y, int color) {

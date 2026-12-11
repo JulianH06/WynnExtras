@@ -1,5 +1,7 @@
 package julianh06.wynnextras.features.qol;
 
+import julianh06.wynnextras.utils.render.SubpixTextRenderer;
+
 import julianh06.wynnextras.config.WynnExtrasConfig;
 import julianh06.wynnextras.utils.BossBarUtils;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -145,7 +147,7 @@ public class WarDPS {
         for (String s : stats) maxW = Math.max(maxW, mc.textRenderer.getWidth(s));
         ctx.fill(x - 2, y - 2, x + maxW + 4, y + stats.length * 10 + 2, 0x66000000);
         for (int i = 0; i < stats.length; i++) {
-            ctx.drawTextWithShadow(mc.textRenderer, stats[i], x, y + i * 10, 0xFFFFFFFF);
+            SubpixTextRenderer.drawTextWithShadow(ctx, mc.textRenderer, stats[i], x, y + i * 10, 0xFFFFFFFF);
         }
     }
 

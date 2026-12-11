@@ -1,5 +1,7 @@
 package julianh06.wynnextras.features.misc;
 
+import julianh06.wynnextras.utils.render.SubpixTextRenderer;
+
 import julianh06.wynnextras.config.WynnExtrasConfig;
 import julianh06.wynnextras.features.qol.AttackTimer;
 import julianh06.wynnextras.features.raid.RaidSessionTracker;
@@ -387,7 +389,7 @@ public class HudEditScreen extends Screen {
         String hint = elements.isEmpty()
                 ? "No HUD elements enabled  |  Esc to close"
                 : "Drag: move  |  Scroll: resize  |  Arrows: nudge  |  Arrows + Shift: nudge 10 px  |  R: reset  |  Esc: save";
-        ctx.drawText(textRenderer, hint, 4, height - 12, 0xFFaaaaaa, true);
+        SubpixTextRenderer.drawText(ctx, textRenderer, hint, 4, height - 12, 0xFFaaaaaa, true);
 
         if (selectedElement != null) {
             int selectedX = selectedElement.alignedAnchor ? alignmentAnchorX(selectedElement) : selectedElement.x;
@@ -396,7 +398,7 @@ public class HudEditScreen extends Screen {
                     + selectedY + " scale " + String.format("%.1f", selectedElement.scale);
             int infoW = textRenderer.getWidth(selected) + 12;
             ctx.fill(width / 2 - infoW / 2, 4, width / 2 + infoW / 2, 23, 0xDD111111);
-            ctx.drawCenteredTextWithShadow(textRenderer, selected, width / 2, 7, 0xFFFFFFFF);
+            SubpixTextRenderer.drawCenteredTextWithShadow(ctx, textRenderer, selected, width / 2, 7, 0xFFFFFFFF);
         }
 
         for (HudElement e : elements) {
@@ -467,7 +469,7 @@ public class HudEditScreen extends Screen {
             int lineColor = e.durabilityColumn >= 0
                     && equippedDurabilityPreviewStack(e.durabilityItems.get(line)).isEmpty()
                     ? darkenColor(textColor) : textColor;
-            ctx.drawText(textRenderer, preview, textX, (contentHeight - textHeight) / 2 + line * lineStep,
+            SubpixTextRenderer.drawText(ctx, textRenderer, preview, textX, (contentHeight - textHeight) / 2 + line * lineStep,
                     lineColor, true);
         }
         ctx.getMatrices().popMatrix();
@@ -580,7 +582,7 @@ public class HudEditScreen extends Screen {
         ctx.fill(px, py, px + 1, py + popupH, 0xFFFFAA00);
         ctx.fill(px + popupW - 1, py, px + popupW, py + popupH, 0xFFFFAA00);
 
-        ctx.drawCenteredTextWithShadow(textRenderer, "Color: " + colorEditTarget.id, px + popupW / 2, py + 6, 0xFFFFAA00);
+        SubpixTextRenderer.drawCenteredTextWithShadow(ctx, textRenderer, "Color: " + colorEditTarget.id, px + popupW / 2, py + 6, 0xFFFFAA00);
 
         // Saturation/Value square — draw from a cached grid of block colors.
         int[] sv = svBoxBounds();
@@ -622,7 +624,7 @@ public class HudEditScreen extends Screen {
         ctx.fill(previewX - 1, sv[1] + 30, previewX + previewW + 1, sv[1] + 31, 0xFFAAAAAA);
         ctx.fill(previewX - 1, sv[1], previewX, sv[1] + 30, 0xFFAAAAAA);
         ctx.fill(previewX + previewW, sv[1], previewX + previewW + 1, sv[1] + 30, 0xFFAAAAAA);
-        ctx.drawTextWithShadow(textRenderer, String.format("#%06X", currentRgb & 0xFFFFFF), previewX, sv[1] + 36, 0xFFFFFFFF);
+        SubpixTextRenderer.drawTextWithShadow(ctx, textRenderer, String.format("#%06X", currentRgb & 0xFFFFFF), previewX, sv[1] + 36, 0xFFFFFFFF);
 
         // Presets
         for (int i = 0; i < PRESET_COLORS.length; i++) {
@@ -638,13 +640,13 @@ public class HudEditScreen extends Screen {
         for (int i = 0; i < 3; i++) {
             int[] bb = buttonBounds(i);
             ctx.fill(bb[0], bb[1], bb[0] + bb[2], bb[1] + bb[3], btnColors[i]);
-            ctx.drawCenteredTextWithShadow(textRenderer, labels[i], bb[0] + bb[2] / 2, bb[1] + 5, 0xFFFFFFFF);
+            SubpixTextRenderer.drawCenteredTextWithShadow(ctx, textRenderer, labels[i], bb[0] + bb[2] / 2, bb[1] + 5, 0xFFFFFFFF);
         }
 
         // Close X in top-right corner of popup
         int[] cb = closeButtonBounds();
         ctx.fill(cb[0], cb[1], cb[0] + cb[2], cb[1] + cb[3], 0xFF552222);
-        ctx.drawCenteredTextWithShadow(textRenderer, "X", cb[0] + cb[2] / 2, cb[1] + 2, 0xFFFFFFFF);
+        SubpixTextRenderer.drawCenteredTextWithShadow(ctx, textRenderer, "X", cb[0] + cb[2] / 2, cb[1] + 2, 0xFFFFFFFF);
     }
 
     private void ensureSvCache(int width, int height) {
@@ -1026,7 +1028,7 @@ public class HudEditScreen extends Screen {
         int x = Math.clamp(mouseX + 8, 4, Math.max(4, width - hintW - 4));
         int y = Math.clamp(mouseY + 8, 4, Math.max(4, height - 17));
         context.fill(x, y, x + hintW, y + 13, 0xDD111111);
-        context.drawTextWithShadow(textRenderer, text, x + 5, y + 2, 0xFFAAAAAA);
+        SubpixTextRenderer.drawTextWithShadow(context, textRenderer, text, x + 5, y + 2, 0xFFAAAAAA);
     }
 
     private void renderDurabilitySplitTooltip(DrawContext context, int mouseX, int mouseY) {
@@ -1050,7 +1052,7 @@ public class HudEditScreen extends Screen {
                     && mouseY >= bounds[1] && mouseY < bounds[1] + bounds[3];
             int color = element.alignment == alignments[i] ? 0xFF267080 : hovered ? 0xFF3A3A3A : 0xFF252525;
             context.fill(bounds[0], bounds[1], bounds[0] + bounds[2], bounds[1] + bounds[3], color);
-            context.drawCenteredTextWithShadow(textRenderer, alignments[i].toString(),
+            SubpixTextRenderer.drawCenteredTextWithShadow(context, textRenderer, alignments[i].toString(),
                     bounds[0] + bounds[2] / 2, bounds[1] + 2, 0xFFFFFFFF);
         }
         WynnExtrasConfig.GrowDirection[] directions = {
@@ -1061,7 +1063,7 @@ public class HudEditScreen extends Screen {
                     && mouseY >= bounds[1] && mouseY < bounds[1] + bounds[3];
             int color = element.growDirection == directions[i] ? 0xFF806026 : hovered ? 0xFF3A3A3A : 0xFF252525;
             context.fill(bounds[0], bounds[1], bounds[0] + bounds[2], bounds[1] + bounds[3], color);
-            context.drawCenteredTextWithShadow(textRenderer, directions[i].toString(),
+            SubpixTextRenderer.drawCenteredTextWithShadow(context, textRenderer, directions[i].toString(),
                     bounds[0] + bounds[2] / 2, bounds[1] + 2, 0xFFFFFFFF);
         }
     }
@@ -1123,7 +1125,7 @@ public class HudEditScreen extends Screen {
         context.fill(x, y + 31, x + w, y + 32, 0xFF777777);
         context.fill(x, y, x + 1, y + 32, 0xFF777777);
         context.fill(x + w - 1, y, x + w, y + 32, 0xFF777777);
-        context.drawCenteredTextWithShadow(textRenderer, label, x + w / 2, y + 2, 0xFFBBBBBB);
+        SubpixTextRenderer.drawCenteredTextWithShadow(context, textRenderer, label, x + w / 2, y + 2, 0xFFBBBBBB);
     }
 
     private int[] snapPosition(HudElement element, int x, int y) {

@@ -32,7 +32,8 @@ public final class FontRenderer {
         context.getMatrices().pushMatrix();
         context.getMatrices().translate(x, y);
         context.getMatrices().scale(scale, scale);
-        context.drawText(renderer, text.getComponent(), 0, 0, color.asInt(), shadow != TextShadow.NONE);
+        // Subpixel filtering keeps glyph strokes even at non-integer scales / fractional positions.
+        SubpixTextRenderer.drawText(context, renderer, text.getComponent(), 0, 0, color.asInt(), shadow != TextShadow.NONE);
         context.getMatrices().popMatrix();
     }
 

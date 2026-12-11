@@ -1,5 +1,7 @@
 package julianh06.wynnextras.features.chat.mediapreview;
 
+import julianh06.wynnextras.utils.render.SubpixTextRenderer;
+
 import com.mojang.blaze3d.pipeline.RenderPipeline;
 import julianh06.wynnextras.config.WynnExtrasConfig;
 import julianh06.wynnextras.core.WynnExtras;
@@ -1095,7 +1097,7 @@ public final class ChatMediaPreview {
 
         if (senderText != null) {
             context.fill(x - 3, y - 3, x + contentWidth + 3, y + senderHeight, 0xE0101010);
-            context.drawTextWithShadow(mc.textRenderer, senderText, x + 2, y + 2, 0xFFFFFFFF);
+            SubpixTextRenderer.drawTextWithShadow(context, mc.textRenderer, senderText, x + 2, y + 2, 0xFFFFFFFF);
             y += senderHeight;
         }
         context.fill(imageX - 3, y - 3, imageX + drawWidth + 3, y + drawHeight + 3, 0xE0101010);
@@ -1126,7 +1128,7 @@ public final class ChatMediaPreview {
         int x = MathHelper.clamp(mouseX + 12, 4, context.getScaledWindowWidth() - width - 4);
         int y = MathHelper.clamp(mouseY - 24, 4, context.getScaledWindowHeight() - height - 4);
         context.fill(x, y, x + width, y + height, 0xE0101010);
-        context.drawTextWithShadow(mc.textRenderer, text, x + 5, y + 5, 0xFFFFFFFF);
+        SubpixTextRenderer.drawTextWithShadow(context, mc.textRenderer, text, x + 5, y + 5, 0xFFFFFFFF);
     }
 
     private static void evictIfNeeded() {
