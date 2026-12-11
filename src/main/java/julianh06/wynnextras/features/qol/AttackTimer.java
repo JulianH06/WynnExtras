@@ -144,10 +144,7 @@ public class AttackTimer {
     @SubscribeEvent
     public void onChat(ChatEvent event) {
         try {
-            String raw = event.message.getString()
-                    .replaceAll("§[0-9a-fk-orx]", "")
-                    .replaceAll("[\\p{Co}\\s]+", " ")
-                    .trim();
+            String raw = cleanChatMessage(event.message.getString());
             if (raw.isEmpty()) return;
 
             // Guildmate defense broadcast
@@ -167,7 +164,7 @@ public class AttackTimer {
                 if (WynnExtrasConfig.INSTANCE.attackTimerAutoBroadcast) {
                     if (terr.equals(lastSelfLookupTerritory)
                             && System.currentTimeMillis() - lastSelfLookupAt < 5000) {
-                        String def = cachedDefenses.get(territoryKey(terr));
+                        String def = menuDefenses.get(territoryKey(terr));
                         if (def != null && MinecraftClient.getInstance().player != null) {
                             MinecraftClient.getInstance().player.networkHandler
                                     .sendChatCommand("g " + terr + " defense is " + def);
@@ -282,10 +279,15 @@ public class AttackTimer {
 
             // This is a new attack on this territory. Never let an earlier attack's value count
             // if we cannot determine the defence for this one.
-            queuedAttackDefenses.remove(territoryKey(territory));
             String attack = attacks.stream().filter(entry -> getAttackTerritory(entry).equals(territory)).findFirst().orElse("");
             String time = attack.isEmpty() ? "" : attack.split(" ", 2)[0];
-            captureQueuedAttack(territory, parseMinutes(time));
+            long remainingSeconds = parseMinutes(time);
+            long startsAt = now + remainingSeconds * 1000L;
+            QueuedDefense captured = queuedAttackDefenses.get(territoryKey(territory));
+            if (captured != null && Math.abs(captured.startsAt - startsAt) <= 5_000L) continue;
+
+            queuedAttackDefenses.remove(territoryKey(territory));
+            captureQueuedAttack(territory, remainingSeconds);
         }
 
         activeAttackTerritories.clear();
@@ -304,12 +306,7 @@ public class AttackTimer {
     }
 
     private static String readDefenseAtQueue(String territory) {
-        String defense = TerritoryState.defense(territory).map(AttackTimer::strip).orElse("").trim();
-        if (!defense.isEmpty()) {
-            cachedDefenses.put(territoryKey(territory), defense);
-            return defense;
-        }
-        return menuDefenses.get(territoryKey(territory));
+        return getDefenseLevel(territory);
     }
 
     /**
@@ -335,9 +332,7 @@ public class AttackTimer {
 
     private static void cacheMenuDefense(String territory, String defense) {
         String key = territoryKey(territory);
-        cachedDefenses.put(key, defense);
         menuDefenses.put(key, defense);
-        TerritoryState.cacheDefense(territory, defense);
     }
 
     private static String territoryKey(String territory) {
@@ -454,7 +449,7 @@ public class AttackTimer {
         for (QueuedDefense attack : attacks) {
             String time = formatTimerTime(attack.startsAt - now);
             boolean isCurrentTerritory = currentTerritory != null && currentTerritory.equalsIgnoreCase(attack.territory);
-            lines.add(buildAttackLine(time, attack.territory, getDefenseLevel(attack.territory), isCurrentTerritory));
+            lines.add(buildAttackLine(time, attack.territory, attack.defense, isCurrentTerritory));
         }
 
         int maxW = 0;
@@ -466,5 +461,33 @@ public class AttackTimer {
             ctx.drawTextWithShadow(mc.textRenderer, line, x, y + i * rowH, 0xFFFFFFFF);
             i++;
         }
+    }
+
+    private static String cleanChatMessage(String value) {
+        if (value == null || value.isEmpty()) return "";
+
+        StringBuilder cleaned = new StringBuilder(value.length());
+        for (int offset = 0; offset < value.length();) {
+            int codePoint = value.codePointAt(offset);
+            int charCount = Character.charCount(codePoint);
+            offset += charCount;
+
+            if (codePoint == '§' && offset < value.length()) {
+                char formattingCode = value.charAt(offset);
+                if ("0123456789abcdefklmnorxABCDEFKLMNORX".indexOf(formattingCode) >= 0) {
+                    offset++;
+                    continue;
+                }
+            }
+
+            // Wynncraft uses BMP and supplementary private-use glyphs for chat wrappers/icons.
+            if ((codePoint >= 0xE000 && codePoint <= 0xF8FF)
+                    || (codePoint >= 0xF0000 && codePoint <= 0xFFFFD)
+                    || (codePoint >= 0x100000 && codePoint <= 0x10FFFD)) {
+                continue;
+            }
+            cleaned.appendCodePoint(codePoint);
+        }
+        return cleaned.toString().replaceAll("\\s+", " ").trim();
     }
 }
