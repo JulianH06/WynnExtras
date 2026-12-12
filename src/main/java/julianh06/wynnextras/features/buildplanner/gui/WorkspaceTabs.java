@@ -138,7 +138,7 @@ public final class WorkspaceTabs {
         ThemedButton info = new ThemedButton(controls, y, END_CONTROL_WIDTH, CONTROL_HEIGHT, Text.literal("i"), () -> {})
                 .setTextScale(1.5F).setTextOffset(0.5F, 0.0F);
         info.setHoverLines(List.of(
-                Text.literal("About WEBuilder"),
+                Text.literal("§l§nAbout WEBuilder"),
                 Text.literal("This is the first version of WEBuilder. It has been tested a lot, but some bugs might remain due to its scale."),
                 Text.literal("We plan to integrate it more closely with other WynnExtras features in the future, most notably the bank overlay."),
                 Text.literal("If you find any bugs or have any suggestions on how to improve this we'd gladly hear from you!"),
