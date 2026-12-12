@@ -118,7 +118,7 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
         category("General", 0xFF81c539)
             .add(image(logoTexture, 800, 250, 0.4f,
                     List.of(
-                            line("Welcome to WynnExtras!").center().underline().bold().scale(1.5f).color(TEXT_LIGHT),
+                            line("Welcome to WynnExtras!").center().underline().bold().scale(1.5f).color(TEXT_LIGHT).vanillaText(),
                             emptyLine(0.75f),
                             line("Our goal is to make your Wynncraft experience as smooth and as customizable as possible!").center(),
                             emptyLine(0.2f),

@@ -3,15 +3,15 @@ package julianh06.wynnextras.utils.render;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.platform.DepthTestFunction;
 import julianh06.wynnextras.core.WynnExtras;
-import julianh06.wynnextras.mixin.Invoker.GuiRenderStateInvoker;
 import net.minecraft.client.font.TextDrawable;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.font.TextRenderer.GlyphDrawer;
 import net.minecraft.client.gl.RenderPipelines;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.ScreenRect;
-import net.minecraft.client.gui.render.state.GuiElementRenderState;
+import net.minecraft.client.gui.render.state.ColoredQuadGuiElementRenderState;
 import net.minecraft.client.gui.render.state.GuiRenderState;
+import net.minecraft.client.texture.TextureSetup;
 import net.minecraft.text.OrderedText;
 import net.minecraft.text.StringVisitable;
 import net.minecraft.text.Text;
@@ -48,6 +48,9 @@ public final class SubpixTextRenderer {
             return;
         }
 
+        boolean useSubpixel = text.accept((index, style, codePoint) ->
+                !isWynnShaderColor(style.getColor() == null ? color : style.getColor().getRgb()));
+
         GuiRenderState state = context.state;
         Matrix3x2f pose = new Matrix3x2f(context.getMatrices());
         ScreenRect scissor = context.scissorStack.peekLast();
@@ -69,32 +72,32 @@ public final class SubpixTextRenderer {
             return;
         }
 
-        // Follow vanilla's logic
-        final ScreenRect layerBounds = bounds;
-        GuiRenderStateInvoker layers = (GuiRenderStateInvoker)state;
-
-        if (!layers.wynnextras$findAndGoToLayerToAdd((GuiElementRenderState) () -> layerBounds)) {
-            return;
-        }
+        state.addSimpleElement(new ColoredQuadGuiElementRenderState(
+                RenderPipelines.GUI, TextureSetup.empty(), new Matrix3x2f(),
+                bounds.getLeft(), bounds.getTop(), bounds.getRight(), bounds.getBottom(),
+                0, 0, null));
 
         TextRenderer.GlyphDrawer drawer = new GlyphDrawer() {
             @Override
             public void drawGlyph(TextDrawable.DrawnGlyphRect glyph) {
-                draw(glyph);
+                state.addPreparedTextElement(SubpixGlyphRenderState.of(pose, glyph, scissor, useSubpixel));
             }
 
             @Override
             public void drawRectangle(TextDrawable rectangle) {
-                draw(rectangle);
-            }
-
-            private void draw(TextDrawable drawable) {
-                state.addPreparedTextElement(SubpixGlyphRenderState.of(pose, drawable, scissor));
+                state.addPreparedTextElement(SubpixGlyphRenderState.of(pose, rectangle, scissor, useSubpixel));
             }
         };
 
         glyphs.draw(drawer);
-        layers.wynnextras$onElementAdded(layerBounds);
+    }
+
+    private static boolean isWynnShaderColor(int color) {
+        return switch (color & 0xFFFFFF) {
+            case 0x00F000, 0x00F004, 0x00F008, 0x00F00C, 0x00F010,
+                 0x00F014, 0x00F018, 0x00F01C, 0x00F020, 0x00F024 -> true;
+            default -> false;
+        };
     }
 
     public static void drawText(DrawContext context, TextRenderer renderer, OrderedText text, int x, int y, int color, boolean shadow) {

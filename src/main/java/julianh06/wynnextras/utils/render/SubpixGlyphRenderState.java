@@ -13,17 +13,18 @@ import org.joml.Matrix3x2fc;
 import org.joml.Matrix4f;
 
 // Render state
-record SubpixGlyphRenderState(Matrix3x2fc pose, TextDrawable renderable, ScreenRect scissorArea, int glyphRect) implements SimpleGuiElementRenderState {
+record SubpixGlyphRenderState(Matrix3x2fc pose, TextDrawable renderable, ScreenRect scissorArea, int glyphRect, boolean subpixel) implements SimpleGuiElementRenderState {
     private static final int FULL_BRIGHT = 0xF000F0;
 
-    static SubpixGlyphRenderState of(Matrix3x2fc pose, TextDrawable renderable, ScreenRect scissorArea) {
+    static SubpixGlyphRenderState of(Matrix3x2fc pose, TextDrawable renderable, ScreenRect scissorArea, boolean useSubpixel) {
         int rect = 0;
+        boolean subpixel = useSubpixel && SubpixTextRenderer.supports(renderable.getPipeline());
         
-        if (SubpixTextRenderer.supports(renderable.getPipeline())) {
+        if (subpixel) {
             rect = packGlyphRect(renderable);
         }
 
-        return new SubpixGlyphRenderState(pose, renderable, scissorArea, rect);
+        return new SubpixGlyphRenderState(pose, renderable, scissorArea, rect, subpixel);
     }
 
     @Override
@@ -33,10 +34,6 @@ record SubpixGlyphRenderState(Matrix3x2fc pose, TextDrawable renderable, ScreenR
         } else {
             renderable.render(new Matrix4f().mul(pose), verts, FULL_BRIGHT, true);
         }
-    }
-
-    private boolean subpixel() {
-        return SubpixTextRenderer.supports(renderable.getPipeline());
     }
 
     @Override
