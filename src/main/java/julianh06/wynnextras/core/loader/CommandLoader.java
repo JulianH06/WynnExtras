@@ -131,16 +131,16 @@ public class CommandLoader implements WELoader {
                                             case "prof" -> PROF_BOMBS;
                                             case "loot" -> LOOT_BOMBS;
                                             case "combat" -> COMBAT_BOMBS;
-                                            default -> { MinecraftUtils.sendMessageToClient(WynnExtras.addWynnExtrasPrefix("§cUnknown filter: " + filterStr + ". Use prof, loot, or combat.")); yield null; }
+                                            default -> { MinecraftUtils.sendMessageToClient(WynnExtras.addWynnExtrasPrefix("§cUnknown filter: " + filterStr + ". Use all, prof, loot, or combat.")); yield Set.of(); }
                                         };
+                                        if (bombFilter != null && bombFilter.isEmpty()) return 1;
                                         switch (channel) {
                                             case "all", "a" -> executeBombshareAll(bombFilter);
                                             case "guild", "g" -> executeBombshare("g", bombFilter);
                                             case "party", "p" -> executeBombshare("p", bombFilter);
                                             case "local" -> executeBombshare(null, bombFilter);
                                             case "clipboard" -> copyBombshareToClipboard(bombFilter);
-                                            default ->
-                                                    MinecraftUtils.sendMessageToClient(WynnExtras.addWynnExtrasPrefix("§cUnknown channel: " + channel));
+                                            default -> MinecraftUtils.sendMessageToClient(WynnExtras.addWynnExtrasPrefix("§cUnknown channel: " + channel));
                                         }
                                         return 1;
                                     })));
