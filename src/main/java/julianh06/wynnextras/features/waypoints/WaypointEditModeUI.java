@@ -184,7 +184,7 @@ public class WaypointEditModeUI extends WEScreen {
         int screenMy = (int) click.y();
         if (handleWaypointClick(screenMx, screenMy, (int) (click.x() / getMatrixScale()), (int) (click.y() / getMatrixScale()))
                 && client != null && client.player != null) {
-            client.player.playSound(SoundEvents.UI_BUTTON_CLICK.value(), 1f, 1f);
+            MinecraftUtils.playSoundUI(SoundEvents.UI_BUTTON_CLICK.value());
         }
         return true;
     }
@@ -660,7 +660,7 @@ public class WaypointEditModeUI extends WEScreen {
         categoryNameFocused = false;
         if (openWaypointSelectionOrSelect(previewPos, editCurrentButton.getX(), editCurrentButton.getY() + editCurrentButton.getHeight(), waypointDropdownDefaultWidth())
                 && client != null && client.player != null) {
-            client.player.playSound(SoundEvents.UI_BUTTON_CLICK.value(), 1f, 1f);
+            MinecraftUtils.playSoundUI(SoundEvents.UI_BUTTON_CLICK.value());
         }
     }
 

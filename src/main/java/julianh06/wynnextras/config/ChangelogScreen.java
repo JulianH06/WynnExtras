@@ -1,5 +1,7 @@
 package julianh06.wynnextras.config;
 
+import julianh06.wynnextras.utils.render.SubpixTextRenderer;
+
 import julianh06.wynnextras.utils.MinecraftUtils;
 import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
@@ -157,8 +159,8 @@ public class ChangelogScreen extends Screen {
         ctx.fill(px, py, px + pw, py + ph, BG_MEDIUM);
         ctx.fill(px + 2, py + 2, px + pw - 2, py + ph - 2, BG_LIGHT);
 
-        ctx.drawCenteredTextWithShadow(textRenderer, "Changelog", width / 2, py + 12, GOLD);
-        ctx.drawCenteredTextWithShadow(textRenderer, "Page " + (page + 1) + "/" + totalPages(), width / 2, py + 26, TEXT_DIM);
+        SubpixTextRenderer.drawCenteredTextWithShadow(ctx, textRenderer, "Changelog", width / 2, py + 12, GOLD);
+        SubpixTextRenderer.drawCenteredTextWithShadow(ctx, textRenderer, "Page " + (page + 1) + "/" + totalPages(), width / 2, py + 26, TEXT_DIM);
         ctx.fill(px + 20, py + 40, px + pw - 20, py + 41, GOLD_DARK);
 
         List<Entry> items = pageEntries();
@@ -178,7 +180,7 @@ public class ChangelogScreen extends Screen {
                 boolean on = e.boolGet.get();
                 ctx.fill(tx, ty, tx + TOGGLE_W, ty + 16, BORDER_DARK);
                 ctx.fill(tx + 1, ty + 1, tx + TOGGLE_W - 1, ty + 15, on ? TOGGLE_ON : TOGGLE_OFF);
-                ctx.drawCenteredTextWithShadow(textRenderer, on ? "ON" : "OFF", tx + TOGGLE_W / 2, ty + 4, TEXT_LIGHT);
+                SubpixTextRenderer.drawCenteredTextWithShadow(ctx, textRenderer, on ? "ON" : "OFF", tx + TOGGLE_W / 2, ty + 4, TEXT_LIGHT);
                 controlRight = tx - 6;
             }
 
@@ -188,12 +190,12 @@ public class ChangelogScreen extends Screen {
                 ctx.fill(kx, ky, kx + KEY_W, ky + 16, BORDER_DARK);
                 ctx.fill(kx + 1, ky + 1, kx + KEY_W - 1, ky + 15, e.listening ? PARCHMENT_HOVER : PARCHMENT);
                 String label = e.listening ? "..." : "[" + keyName(e.keyGet.get()) + "]";
-                ctx.drawCenteredTextWithShadow(textRenderer, label, kx + KEY_W / 2, ky + 4,
+                SubpixTextRenderer.drawCenteredTextWithShadow(ctx, textRenderer, label, kx + KEY_W / 2, ky + 4,
                         e.listening ? LISTENING_COLOR : TEXT_LIGHT);
             }
 
             int descColor = (e.boolGet == null && e.keyGet == null) ? TEXT_DIM : TEXT_LIGHT;
-            ctx.drawTextWithShadow(textRenderer, e.description, px + 16, ry + 9, descColor);
+            SubpixTextRenderer.drawTextWithShadow(ctx, textRenderer, e.description, px + 16, ry + 9, descColor);
         }
 
         // Bottom buttons
@@ -210,7 +212,7 @@ public class ChangelogScreen extends Screen {
             if (bh) fillColor = i == 2 ? ACCENT_RED : PARCHMENT_HOVER;
             ctx.fill(x, btnY, x + btnW, btnY + btnH, BORDER_DARK);
             ctx.fill(x + 1, btnY + 1, x + btnW - 1, btnY + btnH - 1, fillColor);
-            ctx.drawCenteredTextWithShadow(textRenderer, labels[i], x + btnW / 2, btnY + 6, TEXT_LIGHT);
+            SubpixTextRenderer.drawCenteredTextWithShadow(ctx, textRenderer, labels[i], x + btnW / 2, btnY + 6, TEXT_LIGHT);
         }
     }
 

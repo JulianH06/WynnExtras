@@ -44,6 +44,7 @@ public final class WynnDataService {
     }
 
     public record Material(String item, int amount) {}
+    private record IngredientIcon(String itemId, String model, Integer customModelData, String skinHash) {}
     public record PowderData(int element, int tier, int damageMinimum, int damageMaximum,
                              int conversion, int defencePlus, int defenceMinus) {}
 
@@ -449,7 +450,6 @@ public final class WynnDataService {
                 WynnExtras.LOGGER.warn("Skipping WynnBuilder ingredient ID that overlaps synthetic IDs: " + id);
                 continue;
             }
-            ingredientNamesById.put(id, entry.getValue().name());
         }
 
         Map<CraftableType, Map<String, RecipeData>> recipesByType = new EnumMap<>(CraftableType.class);
@@ -615,10 +615,38 @@ public final class WynnDataService {
                 new Pair<>(Skill.AGILITY, requiredInt(itemOnly, "agilityRequirement"))
         );
         JsonObject consumable = requiredObject(object.get("consumableOnlyIDs"), name + ".consumableOnlyIDs");
+        IngredientIcon icon = parseIngredientIcon(object);
         return new IngredientInfo(name, parseTier(requiredString(object, "tier")), level, Optional.of(internalName),
-                null, List.copyOf(professions), skillRequirements, Map.copyOf(positionModifiers), List.of(),
+                icon == null ? null : icon.itemId(), icon == null ? null : icon.model(),
+                icon == null ? null : icon.customModelData(), icon == null ? null : icon.skinHash(),
+                List.copyOf(professions), skillRequirements, Map.copyOf(positionModifiers), List.of(),
                 requiredInt(consumable, "duration"), requiredInt(consumable, "charges"),
                 requiredInt(itemOnly, "durabilityModifier") / 1000, List.copyOf(identifications));
+    }
+
+    private static IngredientIcon parseIngredientIcon(JsonObject ingredient) {
+        JsonElement iconElement = ingredient.get("icon");
+        if (iconElement == null || !iconElement.isJsonObject()) return null;
+        JsonObject icon = iconElement.getAsJsonObject();
+        String format = optionalString(icon, "format");
+        JsonElement valueElement = icon.get("value");
+        if ("skin".equals(format) && valueElement != null && valueElement.isJsonPrimitive()) {
+            return new IngredientIcon("", "", null, valueElement.getAsString());
+        }
+        if (valueElement == null || !valueElement.isJsonObject()) return null;
+        JsonObject value = valueElement.getAsJsonObject();
+        String itemId = optionalString(value, "id");
+        if (itemId == null) return null;
+
+        Integer customModelData = null;
+        JsonElement modelDataElement = value.get("customModelData");
+        if (modelDataElement != null && modelDataElement.isJsonObject()) {
+            JsonElement rangesElement = modelDataElement.getAsJsonObject().get("rangeDispatch");
+            if (rangesElement != null && rangesElement.isJsonArray() && !rangesElement.getAsJsonArray().isEmpty()) {
+                customModelData = rangesElement.getAsJsonArray().get(0).getAsInt();
+            }
+        }
+        return new IngredientIcon(itemId, optionalString(value, "name"), customModelData, "");
     }
 
     private static List<Material> parseMaterials(JsonObject recipe) {
@@ -727,7 +755,7 @@ public final class WynnDataService {
         }
         Map<IngredientPosition, Integer> positions = new EnumMap<>(IngredientPosition.class);
         for (IngredientPosition position : IngredientPosition.values()) positions.put(position, 0);
-        return new IngredientInfo(name, 0, 0, Optional.empty(), null,
+        return new IngredientInfo(name, 0, 0, Optional.empty(), null, null, null, null,
                 List.of(WEProfessionType.ARMOURING, WEProfessionType.TAILORING, WEProfessionType.WEAPONSMITHING,
                         WEProfessionType.WOODWORKING, WEProfessionType.JEWELING),
                 List.copyOf(requirements), Map.copyOf(positions), List.of(), 0, 0,

@@ -50,6 +50,16 @@ public class MinecraftUtils {
         return localWorldOrNull() != null;
     }
 
+    public static boolean isOnWynncraft() {
+        MinecraftClient client = mc();
+        if (client.player == null || client.world == null || client.getCurrentServerEntry() == null) return false;
+        String address = client.getCurrentServerEntry().address;
+        int portSeparator = address.indexOf(':');
+        if (portSeparator >= 0) address = address.substring(0, portSeparator);
+        String host = address.toLowerCase(java.util.Locale.ROOT);
+        return host.equals("wynncraft.com") || host.endsWith(".wynncraft.com");
+    }
+
     public static boolean isControlDown() {
         long window = mc().getWindow().getHandle();
         return GLFW.glfwGetKey(window, GLFW.GLFW_KEY_LEFT_CONTROL) == GLFW.GLFW_PRESS
@@ -113,12 +123,11 @@ public class MinecraftUtils {
     }
 
     public static void playSoundUI(SoundEvent sound) {
-        playSoundUI(sound, 1f);
+        playSoundUI(sound, 0.25f);
     }
 
     public static void playSoundUI(SoundEvent sound, float volume) {
-        ClientPlayerEntity player = localPlayerOrNull();
-        if (player != null) player.playSound(sound, volume, 1f);
+        playSoundUI(sound, volume, 1f);
     }
 
     public static void playSoundUI(SoundEvent sound, float volume, float pitch) {

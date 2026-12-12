@@ -1,5 +1,7 @@
 package julianh06.wynnextras.utils.UI;
 
+import julianh06.wynnextras.utils.render.SubpixTextRenderer;
+
 import julianh06.wynnextras.utils.colors.CustomColor;
 import julianh06.wynnextras.utils.MinecraftUtils;
 import net.minecraft.client.MinecraftClient;
@@ -653,7 +655,7 @@ public class TextInputWidget extends Widget {
 
     private float drawVisibleChar(DrawContext ctx, TextRenderer textRenderer, char character, float x, Style style) {
         OrderedText text = visibleChar(character, style);
-        ctx.drawText(textRenderer, text, Math.round(x), 0, textColor.asInt(), true);
+        SubpixTextRenderer.drawText(ctx, textRenderer, text, Math.round(x), 0, textColor.asInt(), true);
         return x + textRenderer.getWidth(text);
     }
 

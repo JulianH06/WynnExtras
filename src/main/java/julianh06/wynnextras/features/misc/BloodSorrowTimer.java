@@ -1,5 +1,7 @@
 package julianh06.wynnextras.features.misc;
 
+import julianh06.wynnextras.utils.render.SubpixTextRenderer;
+
 import julianh06.wynnextras.wynncraft.state.AbilityState;
 import julianh06.wynnextras.wynncraft.item.GearType;
 import julianh06.wynnextras.wynncraft.item.WynnItemParser;
@@ -212,7 +214,7 @@ public class BloodSorrowTimer {
         ctx.getMatrices().pushMatrix();
         ctx.getMatrices().translate(x, y);
         ctx.getMatrices().scale(bs, bs);
-        ctx.drawText(mc.textRenderer, text, textOffsetX, -th / 2, color, true);
+        SubpixTextRenderer.drawText(ctx, mc.textRenderer, text, textOffsetX, -th / 2, color, true);
         ctx.getMatrices().popMatrix();
     }
 }

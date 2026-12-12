@@ -1,5 +1,7 @@
 package julianh06.wynnextras.features.misc;
 
+import julianh06.wynnextras.utils.render.SubpixTextRenderer;
+
 import julianh06.wynnextras.wynncraft.state.StatusEffectState;
 import julianh06.wynnextras.utils.MinecraftUtils;
 import julianh06.wynnextras.config.WynnExtrasConfig;
@@ -106,7 +108,7 @@ public class ProvokeTimer {
         ctx.getMatrices().pushMatrix();
         ctx.getMatrices().translate(x, y);
         ctx.getMatrices().scale(scale, scale);
-        ctx.drawText(mc.textRenderer, text, textOffsetX, -th / 2, color, true);
+        SubpixTextRenderer.drawText(ctx, mc.textRenderer, text, textOffsetX, -th / 2, color, true);
         ctx.getMatrices().popMatrix();
     }
 }

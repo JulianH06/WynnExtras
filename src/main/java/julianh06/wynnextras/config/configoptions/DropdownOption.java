@@ -1,5 +1,7 @@
 package julianh06.wynnextras.config.configoptions;
 
+import julianh06.wynnextras.utils.render.SubpixTextRenderer;
+
 import julianh06.wynnextras.utils.MinecraftUtils;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
@@ -46,8 +48,8 @@ public abstract class DropdownOption<T> extends ConfigOption {
 
         String txt = val.toString();
         if (txt.length() > 14) txt = txt.substring(0, 12) + "..";
-        ctx.drawTextWithShadow(tr, txt, btnX + 8, btnY + 7, TEXT_LIGHT);
-        ctx.drawTextWithShadow(tr, "▼", btnX + btnW - 14, btnY + 7, TEXT_DIM);
+        SubpixTextRenderer.drawTextWithShadow(ctx, tr, txt, btnX + 8, btnY + 7, TEXT_LIGHT);
+        SubpixTextRenderer.drawTextWithShadow(ctx, tr, "▼", btnX + btnW - 14, btnY + 7, TEXT_DIM);
     }
 
     @Override

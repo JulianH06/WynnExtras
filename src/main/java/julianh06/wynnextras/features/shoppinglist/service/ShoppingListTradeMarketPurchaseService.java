@@ -107,8 +107,8 @@ public final class ShoppingListTradeMarketPurchaseService {
                 continue;
             }
             int needed = ShoppingListRequirementCalculator.adjustedRequired(
-                    entry,
                     cartEntry.getValue(),
+                    ShoppingListFeature.shoppingCartService().cart().speedAmount(entry),
                     WynnExtrasConfig.INSTANCE.shoppingListCraftMultiplier,
                     WynnExtrasConfig.INSTANCE.shoppingListProfessionSpeed);
             int have = HAVE_COUNT_SERVICE.count(entry).total();

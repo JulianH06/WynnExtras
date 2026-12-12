@@ -25,6 +25,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -37,6 +38,7 @@ public abstract class BankData {
         thread.setDaemon(true);
         return thread;
     });
+    private static final ConcurrentHashMap<Path, AtomicLong> ASYNC_SAVE_GENERATIONS = new ConcurrentHashMap<>();
 
     private int lastPage = 1;
     @SerializedName("BankPages")
@@ -49,26 +51,33 @@ public abstract class BankData {
     private ItemStack lastHeldWeapon = ItemStack.EMPTY;
     private List<ItemStack> playerInventory = List.of();
     private List<ItemStack> playerArmor = List.of();
+    private transient List<ItemStack> ingredientPouch = null;
     /** Per-page bag counts keyed by "RAID|TIER" (e.g. "NOG|LEGENDARY" -> 3). Stored as plain
      *  numbers so they survive serialization without depending on Wynntils item annotations. */
     private HashMap<Integer, HashMap<String, Integer>> bagCounts = new HashMap<>();
-    private final AtomicLong asyncSaveGeneration = new AtomicLong();
-
     public abstract Path getConfigPath();
 
     public void save() {
-        asyncSaveGeneration.incrementAndGet();
-        writeToPath(getConfigPath(), this);
+        Path path = getConfigPath();
+        saveGeneration(path).incrementAndGet();
+        writeToPath(path, this);
     }
 
     public void saveAsyncDebounced() {
         Path path = getConfigPath();
         BankDataSaveSnapshot snapshot = createSaveSnapshot();
-        long generation = asyncSaveGeneration.incrementAndGet();
+        AtomicLong pathGeneration = saveGeneration(path);
+        long generation = pathGeneration.incrementAndGet();
         SAVE_EXECUTOR.schedule(() -> {
-            if (asyncSaveGeneration.get() != generation) return;
+            if (pathGeneration.get() != generation) {
+                return;
+            }
             writeToPath(path, snapshot);
         }, ASYNC_SAVE_DELAY_MS, TimeUnit.MILLISECONDS);
+    }
+
+    private static AtomicLong saveGeneration(Path path) {
+        return ASYNC_SAVE_GENERATIONS.computeIfAbsent(path.toAbsolutePath().normalize(), ignored -> new AtomicLong());
     }
 
     private static void writeToPath(Path path, Object data) {
@@ -119,6 +128,7 @@ public abstract class BankData {
                     this.lastHeldWeapon = loaded.lastHeldWeapon == null ? ItemStack.EMPTY : loaded.lastHeldWeapon.copy();
                     this.playerInventory = loaded.playerInventory != null ? loaded.playerInventory : List.of();
                     this.playerArmor = loaded.playerArmor != null ? loaded.playerArmor : List.of();
+                    this.ingredientPouch = null;
                     this.bagCounts = loaded.bagCounts != null ? loaded.bagCounts : new HashMap<>();
                 } else {
                     clearData();
@@ -142,6 +152,7 @@ public abstract class BankData {
         this.lastHeldWeapon = ItemStack.EMPTY;
         this.playerInventory = List.of();
         this.playerArmor = List.of();
+        this.ingredientPouch = null;
         this.bagCounts = new HashMap<>();
     }
 
@@ -213,6 +224,18 @@ public abstract class BankData {
     public void setPlayerInventorySnapshot(List<ItemStack> playerInventory, List<ItemStack> playerArmor) {
         this.playerInventory = copyItemList(playerInventory);
         this.playerArmor = copyItemList(playerArmor);
+    }
+
+    public boolean hasIngredientPouchSnapshot() {
+        return ingredientPouch != null;
+    }
+
+    public List<ItemStack> getIngredientPouch() {
+        return ingredientPouch == null ? List.of() : ingredientPouch;
+    }
+
+    public void setIngredientPouchSnapshot(List<ItemStack> ingredientPouch) {
+        this.ingredientPouch = copyItemList(ingredientPouch);
     }
 
     public HashMap<Integer, HashMap<String, Integer>> getBagCounts() {

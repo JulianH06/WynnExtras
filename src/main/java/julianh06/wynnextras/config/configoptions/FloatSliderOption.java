@@ -1,5 +1,7 @@
 package julianh06.wynnextras.config.configoptions;
 
+import julianh06.wynnextras.utils.render.SubpixTextRenderer;
+
 import julianh06.wynnextras.utils.MinecraftUtils;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
@@ -49,7 +51,7 @@ public class FloatSliderOption extends ConfigOption {
         ctx.fill(kx + 1, sy - 2, kx + 9, sy + 10, GOLD);
 
         String valStr = step >= 1 ? String.valueOf((int)val) : String.format("%.1f", val);
-        ctx.drawTextWithShadow(tr, valStr, x + w - 135 - tr.getWidth(valStr), sy, GOLD);
+        SubpixTextRenderer.drawTextWithShadow(ctx, tr, valStr, x + w - 135 - tr.getWidth(valStr), sy, GOLD);
     }
 
     @Override

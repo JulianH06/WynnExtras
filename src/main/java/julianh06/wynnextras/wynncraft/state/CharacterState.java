@@ -94,12 +94,7 @@ public final class CharacterState {
             MinecraftClient client = MinecraftClient.getInstance();
             if (client == null || client.player == null || client.world == null) return;
 
-            String compassId = characterIdFromCompass(client.player.getInventory().getStack(7));
-            if (compassId != null && !compassId.equals(id)) {
-                id = compassId;
-                characterClass = CharacterClass.UNKNOWN;
-                level = 0;
-            }
+            observeCharacterCompass(client.player.getInventory().getStack(7));
 
             updateFromCurrentMenu(client);
 
@@ -109,7 +104,21 @@ public final class CharacterState {
         } catch (Throwable ignored) {}
     }
 
-    static String characterIdFromCompass(ItemStack compass) {
+    public static Optional<String> observeCharacterCompass(ItemStack compass) {
+        String compassId = characterIdFromCompass(compass);
+        if (compassId != null && !compassId.equals(id)) {
+            id = compassId;
+            characterClass = CharacterClass.UNKNOWN;
+            level = 0;
+        }
+        return Optional.ofNullable(compassId);
+    }
+
+    public static Optional<String> readCharacterIdFromCompass(ItemStack compass) {
+        return Optional.ofNullable(characterIdFromCompass(compass));
+    }
+
+    private static String characterIdFromCompass(ItemStack compass) {
         if (compass == null || compass.isEmpty()) return null;
         LoreComponent lore = compass.get(DataComponentTypes.LORE);
         if (lore == null) return null;

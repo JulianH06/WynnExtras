@@ -1,5 +1,7 @@
 package julianh06.wynnextras.features.misc;
 
+import julianh06.wynnextras.utils.render.SubpixTextRenderer;
+
 import julianh06.wynnextras.utils.MinecraftUtils;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
@@ -51,9 +53,9 @@ public class GuildRaidBlockOverlay {
         ctx.fill(bx, by, bx + 1, by + boxH, borderColor);
         ctx.fill(bx + boxW - 1, by, bx + boxW, by + boxH, borderColor);
 
-        ctx.drawCenteredTextWithShadow(mc.textRenderer, line1, w / 2, by + 5, 0xFFFFFFFF);
-        ctx.drawCenteredTextWithShadow(mc.textRenderer, line2, w / 2, by + 16, 0xFFFFFFFF);
-        ctx.drawCenteredTextWithShadow(mc.textRenderer, line3, w / 2, by + 27, 0xFFFFFFFF);
-        ctx.drawCenteredTextWithShadow(mc.textRenderer, line4, w / 2, by + 38, 0xFFFFFFFF);
+        SubpixTextRenderer.drawCenteredTextWithShadow(ctx, mc.textRenderer, line1, w / 2, by + 5, 0xFFFFFFFF);
+        SubpixTextRenderer.drawCenteredTextWithShadow(ctx, mc.textRenderer, line2, w / 2, by + 16, 0xFFFFFFFF);
+        SubpixTextRenderer.drawCenteredTextWithShadow(ctx, mc.textRenderer, line3, w / 2, by + 27, 0xFFFFFFFF);
+        SubpixTextRenderer.drawCenteredTextWithShadow(ctx, mc.textRenderer, line4, w / 2, by + 38, 0xFFFFFFFF);
     }
 }

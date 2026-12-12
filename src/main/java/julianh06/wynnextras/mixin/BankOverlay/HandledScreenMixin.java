@@ -1,5 +1,7 @@
 package julianh06.wynnextras.mixin.BankOverlay;
 
+import julianh06.wynnextras.utils.render.SubpixTextRenderer;
+
 import julianh06.wynnextras.compat.wynntils.WynntilsBankAdapter;
 import julianh06.wynnextras.wynncraft.menu.MenuType;
 import julianh06.wynnextras.wynncraft.menu.WynncraftMenuService;
@@ -414,9 +416,10 @@ public abstract class HandledScreenMixin {
         // Only in character selection menu
         if (!WynncraftMenuService.isCurrent(MenuType.CLASS_SELECTION)) return;
 
+        String targetId = julianh06.wynnextras.features.bankoverlay.BankOverlay2.getTargetCharacterIdForClassMenu();
         String targetName = julianh06.wynnextras.features.bankoverlay.BankOverlay2.getTargetCharacterNameForClassMenu();
         int targetLevel = julianh06.wynnextras.features.bankoverlay.BankOverlay2.getTargetCharacterLevelForClassMenu();
-        if (targetName == null || targetName.isEmpty()) return;
+        if ((targetId == null || targetId.isEmpty()) && (targetName == null || targetName.isEmpty())) return;
 
         ScreenHandler handler = screen.getScreenHandler();
 
@@ -426,7 +429,7 @@ public abstract class HandledScreenMixin {
         for (Slot slot : handler.slots) {
             ItemStack stack = slot.getStack();
             if (stack == null || stack.isEmpty()) continue;
-            if (ClassSelectionOverlay.matchesCrossClassTarget(stack, targetName, targetLevel)) {
+            if (ClassSelectionOverlay.matchesCrossClassTarget(stack, targetId, targetName, targetLevel)) {
                 matchCount++;
                 matchSlot = slot;
             }
@@ -436,14 +439,14 @@ public abstract class HandledScreenMixin {
         for (Slot slot : handler.slots) {
             ItemStack stack = slot.getStack();
             if (stack == null || stack.isEmpty()) continue;
-            if (!ClassSelectionOverlay.matchesCrossClassTarget(stack, targetName, targetLevel)) continue;
+            if (!ClassSelectionOverlay.matchesCrossClassTarget(stack, targetId, targetName, targetLevel)) continue;
             int slotX = slot.x + this.x;
             int slotY = slot.y + this.y;
             context.fill(slotX - 2, slotY - 2, slotX + 18, slotY, 0xFFFFAA00);
             context.fill(slotX - 2, slotY + 16, slotX + 18, slotY + 18, 0xFFFFAA00);
             context.fill(slotX - 2, slotY, slotX, slotY + 16, 0xFFFFAA00);
             context.fill(slotX + 16, slotY, slotX + 18, slotY + 16, 0xFFFFAA00);
-            context.drawText(MinecraftClient.getInstance().textRenderer,
+            SubpixTextRenderer.drawText(context, MinecraftClient.getInstance().textRenderer,
                     "\u00a7e\u25c0 " + targetName,
                     slotX - 10, slotY - 12, 0xFFFFAA00, true);
         }
@@ -977,6 +980,12 @@ public abstract class HandledScreenMixin {
 
         if(bankOverlay != null) {
             if (WynnExtrasConfig.INSTANCE.toggleBankOverlay) {
+                if (bankOverlay.handleDropKeyPressed(keyCode, scanCode, modifiers)) {
+                    cir.setReturnValue(true);
+                    cir.cancel();
+                    return;
+                }
+
                 // Offhand swap (F key) in custom bank overlay
                 Slot touchHoveredSlot = bankOverlay.getTouchHoveredSlot();
                 if (touchHoveredSlot != null) {

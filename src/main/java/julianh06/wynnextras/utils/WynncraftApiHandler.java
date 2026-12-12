@@ -52,7 +52,7 @@ public class WynncraftApiHandler {
     // All requests share the same client.
     private static final CompletableFuture<HttpClient> HTTP_CLIENT_FUTURE = CompletableFuture.supplyAsync(() ->
             HttpClient.newBuilder()
-                    .connectTimeout(Duration.ofSeconds(5))
+                    .connectTimeout(Duration.ofSeconds(10))
                     .build());
 
     private static CompletableFuture<HttpResponse<String>> sendAsync(HttpRequest request) {
@@ -546,6 +546,38 @@ public class WynncraftApiHandler {
                     .collect(Collectors.toSet());
             return loadedClasses.containsAll(classes);
         }
+    }
+
+    private static Set<String> getOfficialAspectNames(List<ApiAspect> aspectList, List<String> classes) {
+        if (!hasAllAspectClasses(aspectList, classes)) return Set.of();
+
+        synchronized (aspectList) {
+            return aspectList.stream()
+                    .map(ApiAspect::getName)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toCollection(LinkedHashSet::new));
+        }
+    }
+
+    /**
+     * Returns only aspects known by the complete official Wynncraft catalogue.
+     * The persisted data is intentionally left unchanged as a safety fallback.
+     */
+    public static List<Aspect> filterAspectsToOfficial(List<Aspect> aspects) {
+        if (aspects == null || aspects.isEmpty()) return aspects;
+
+        List<String> classes = List.of("warrior", "shaman", "mage", "archer", "assassin");
+        List<ApiAspect> catalogue = fetchAllAspects();
+        Set<String> officialNames = getOfficialAspectNames(catalogue, classes);
+        if (officialNames.isEmpty()) return aspects;
+
+        Map<String, Aspect> filtered = new LinkedHashMap<>();
+        for (Aspect aspect : aspects) {
+            if (aspect != null && officialNames.contains(aspect.getName())) {
+                filtered.putIfAbsent(aspect.getName(), aspect);
+            }
+        }
+        return new ArrayList<>(filtered.values());
     }
 
     /** Default: silent on lookup failure. Auto-fetchers (GV/ProfessionOverlay/CharacterModelMixin etc.)
@@ -1156,6 +1188,13 @@ public class WynncraftApiHandler {
                             for (int i = 0; i < json.size(); i++) {
                                 JsonObject entry = json.get(i).getAsJsonObject();
                                 LeaderboardEntry player = gson.fromJson(entry, LeaderboardEntry.class);
+                                int officialAspectCount = getOfficialAspectNames(
+                                        fetchAllAspects(),
+                                        List.of("warrior", "shaman", "mage", "archer", "assassin")
+                                ).size();
+                                if (officialAspectCount > 0) {
+                                    player.maxAspectCount = Math.min(player.maxAspectCount, officialAspectCount);
+                                }
                                 result.add(player);
                             }
                             return result;

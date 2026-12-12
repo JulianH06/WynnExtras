@@ -1,5 +1,7 @@
 package julianh06.wynnextras.config.configoptions;
 
+import julianh06.wynnextras.utils.render.SubpixTextRenderer;
+
 import julianh06.wynnextras.utils.MinecraftUtils;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
@@ -64,17 +66,17 @@ public class LineListOption extends ConfigOption {
         int listX = x + 8;
         int listW = w - 16;
         int rowY = y + 48;
-        ctx.drawTextWithShadow(tr, activeTitle, listX, rowY - 11, categoryColor);
+        SubpixTextRenderer.drawTextWithShadow(ctx, tr, activeTitle, listX, rowY - 11, categoryColor);
         for (String id : activeGetter.get()) {
             drawLineRow(ctx, listX, rowY, listW, id, mx, my);
             rowY += ROW_HEIGHT;
         }
 
         int availableY = rowY + 23;
-        ctx.drawTextWithShadow(tr, availableTitle, listX, availableY - 11, categoryColor);
+        SubpixTextRenderer.drawTextWithShadow(ctx, tr, availableTitle, listX, availableY - 11, categoryColor);
         List<String> available = availableGetter.get();
         if (available.isEmpty()) {
-            ctx.drawTextWithShadow(tr, "None", listX + 6, availableY + 4, TEXT_DIM);
+            SubpixTextRenderer.drawTextWithShadow(ctx, tr, "None", listX + 6, availableY + 4, TEXT_DIM);
         } else {
             for (String id : available) {
                 drawLineRow(ctx, listX, availableY, listW, id, mx, my);
@@ -97,15 +99,15 @@ public class LineListOption extends ConfigOption {
         int bg = id.equals(draggedLine) ? BG_DARK : (hover ? BG_LIGHT : BG_MEDIUM);
         ctx.fill(x, y, x + w, y + ROW_HEIGHT - 2, bg);
         ctx.fill(x, y, x + w, y + 1, BORDER_LIGHT);
-        ctx.drawTextWithShadow(tr, "=", x + 6, y + 5, TEXT_DIM);
-        ctx.drawTextWithShadow(tr, displayName(id), x + 18, y + 5, TEXT_LIGHT);
+        SubpixTextRenderer.drawTextWithShadow(ctx, tr, "=", x + 6, y + 5, TEXT_DIM);
+        SubpixTextRenderer.drawTextWithShadow(ctx, tr, displayName(id), x + 18, y + 5, TEXT_LIGHT);
     }
 
     private void drawGhostRow(DrawContext ctx, int x, int y, int w, String id) {
         var tr = MinecraftClient.getInstance().textRenderer;
         ctx.fill(x, y, x + w, y + ROW_HEIGHT - 2, 0xDD4d3c2d);
         ctx.fill(x, y, x + w, y + 1, GOLD);
-        ctx.drawTextWithShadow(tr, displayName(id), x + 8, y + 5, TEXT_LIGHT);
+        SubpixTextRenderer.drawTextWithShadow(ctx, tr, displayName(id), x + 8, y + 5, TEXT_LIGHT);
     }
 
     @Override
