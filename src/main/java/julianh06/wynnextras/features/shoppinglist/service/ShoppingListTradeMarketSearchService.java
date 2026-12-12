@@ -26,6 +26,7 @@ public final class ShoppingListTradeMarketSearchService {
     private static String lastStartedQuery = "";
     private static long lastStartedAtMs = 0L;
     private static ShoppingListWynnMarketSearchCompat.SuppressionHandle wynnMarketSearchSuppression = null;
+    private static boolean releaseSuppressionNextTick = false;
 
     private ShoppingListTradeMarketSearchService() {}
 
@@ -151,6 +152,10 @@ public final class ShoppingListTradeMarketSearchService {
             return;
         }
 
+        if (releaseSuppressionNextTick) {
+            releaseWynnMarketSearchSuppression();
+        }
+
         long now = System.currentTimeMillis();
         if (WORKFLOW.isActive() && (client.player == null || client.player.networkHandler == null)) {
             WORKFLOW.markFailed(now, "Trade Market search unavailable");
@@ -258,7 +263,7 @@ public final class ShoppingListTradeMarketSearchService {
             boolean cursorRestoreArmed = ShoppingListCursorRestoreService.armForSearchResults();
             WORKFLOW.markSearchQuerySent(now);
             publish(Status.SEARCHED, name);
-            releaseWynnMarketSearchSuppression();
+            releaseSuppressionNextTick = true;
             if (!cursorRestoreArmed) {
                 WORKFLOW.markResultsVisible(now);
             }
@@ -298,6 +303,7 @@ public final class ShoppingListTradeMarketSearchService {
     }
 
     private static void releaseWynnMarketSearchSuppression() {
+        releaseSuppressionNextTick = false;
         if (wynnMarketSearchSuppression == null) {
             return;
         }

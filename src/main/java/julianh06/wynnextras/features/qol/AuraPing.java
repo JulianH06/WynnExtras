@@ -1,5 +1,7 @@
 package julianh06.wynnextras.features.qol;
 
+import julianh06.wynnextras.utils.render.SubpixTextRenderer;
+
 import julianh06.wynnextras.config.WynnExtrasConfig;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.minecraft.client.MinecraftClient;
@@ -36,7 +38,7 @@ public class AuraPing {
         ctx.getMatrices().scale(6.0f, 6.0f);
         int tx = window.getScaledWidth() / 12 - mc.textRenderer.getWidth(remText) / 3;
         int ty = window.getScaledHeight() / 12 - 10;
-        ctx.drawTextWithShadow(mc.textRenderer, Text.of(remText), tx, ty, 0xFF00FFFF);
+        SubpixTextRenderer.drawTextWithShadow(ctx, mc.textRenderer, Text.of(remText), tx, ty, 0xFF00FFFF);
         ctx.getMatrices().popMatrix();
 
         if (now - firstAura < 400) {

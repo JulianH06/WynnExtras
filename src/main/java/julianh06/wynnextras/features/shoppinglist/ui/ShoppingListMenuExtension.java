@@ -1750,8 +1750,8 @@ public class ShoppingListMenuExtension extends WEMenuExtension {
 
     private int adjustedRequired(ShoppingEntry entry, int baseRequired) {
         return ShoppingListRequirementCalculator.adjustedRequired(
-                entry,
                 baseRequired,
+                service.cart().speedAmount(entry),
                 outputCount(),
                 professionSpeedEnabled());
     }

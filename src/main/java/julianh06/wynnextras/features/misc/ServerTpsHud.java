@@ -1,5 +1,7 @@
 package julianh06.wynnextras.features.misc;
 
+import julianh06.wynnextras.utils.render.SubpixTextRenderer;
+
 import julianh06.wynnextras.config.WynnExtrasConfig;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
@@ -51,7 +53,7 @@ public class ServerTpsHud {
         ctx.getMatrices().pushMatrix();
         ctx.getMatrices().translate(config.serverTpsX, config.serverTpsY);
         ctx.getMatrices().scale(config.serverTpsScale, config.serverTpsScale);
-        ctx.drawTextWithShadow(client.textRenderer, text, 0, 0, color);
+        SubpixTextRenderer.drawTextWithShadow(ctx, client.textRenderer, text, 0, 0, color);
         ctx.getMatrices().popMatrix();
     }
 }

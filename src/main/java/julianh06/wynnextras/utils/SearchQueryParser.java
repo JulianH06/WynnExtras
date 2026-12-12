@@ -239,7 +239,7 @@ public class SearchQueryParser {
         if (query.minLevel != null || query.maxLevel != null) {
             fullLore = getLoreAsString(stack);
             Integer itemLevel = wynnItem != null && wynnItem.level().isPresent()
-                    ? wynnItem.level().getAsInt() : parseLevelFromLore(fullLore);
+                    ? Integer.valueOf(wynnItem.level().getAsInt()) : parseLevelFromLore(fullLore);
             if (itemLevel == null) {
                 return false;
             }

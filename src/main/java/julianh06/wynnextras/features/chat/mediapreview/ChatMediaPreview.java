@@ -1,5 +1,7 @@
 package julianh06.wynnextras.features.chat.mediapreview;
 
+import julianh06.wynnextras.utils.render.SubpixTextRenderer;
+
 import com.mojang.blaze3d.pipeline.RenderPipeline;
 import julianh06.wynnextras.config.WynnExtrasConfig;
 import julianh06.wynnextras.core.WynnExtras;
@@ -240,7 +242,10 @@ public final class ChatMediaPreview {
             String normalized = unwrapUrl(raw);
             String url = trimTrailingPunctuation(normalized);
             String suffix = normalized.substring(url.length());
-            URI uri = parseAllowedMediaUri(url);
+            StyledMediaLink styledLink = findStyledMediaLink(segments, matcher.start(), matcher.end(), url);
+            Style originalStyle = styledLink.style;
+            URI uri = styledLink.uri;
+            if (uri == null) uri = parseAllowedMediaUri(url);
             if (uri == null) {
                 appendStyledRange(result, string, segments, matcher.start(), matcher.end());
             } else {
@@ -251,7 +256,7 @@ public final class ChatMediaPreview {
                     }
                     showAutomatically(uri, sender);
                 }
-                Style linkStyle = styleAt(segments, matcher.start())
+                Style linkStyle = originalStyle
                         .withUnderline(true)
                         .withClickEvent(new ClickEvent.OpenUrl(uri));
                 result.append(Text.literal(url).setStyle(linkStyle));
@@ -281,6 +286,29 @@ public final class ChatMediaPreview {
             if (index >= segment.start && index < segment.end) return segment.style;
         }
         return Style.EMPTY;
+    }
+
+    private static StyledMediaLink findStyledMediaLink(List<StyledSegment> segments, int start, int end, String visibleUrl) {
+        URI visibleUri = parseAllowedMediaUri(visibleUrl);
+        Style fallback = styleAt(segments, start);
+        for (StyledSegment segment : segments) {
+            if (segment.end <= start || segment.start >= end) continue;
+            URI styledUri = getAllowedMediaUri(segment.style);
+            if (styledUri == null) continue;
+            if (visibleUri == null || sameMediaPath(visibleUri, styledUri)) {
+                return new StyledMediaLink(segment.style, styledUri);
+            }
+        }
+        return new StyledMediaLink(fallback, getAllowedMediaUri(fallback));
+    }
+
+    private static boolean sameMediaPath(URI first, URI second) {
+        String firstHost = normalizedHost(first);
+        String secondHost = normalizedHost(second);
+        return first.getPath() != null
+                && first.getPath().equals(second.getPath())
+                && ((isDiscordHost(firstHost) && isDiscordHost(secondHost))
+                || firstHost.equals(secondHost));
     }
 
     private static String unwrapUrl(String url) {
@@ -1069,7 +1097,7 @@ public final class ChatMediaPreview {
 
         if (senderText != null) {
             context.fill(x - 3, y - 3, x + contentWidth + 3, y + senderHeight, 0xE0101010);
-            context.drawTextWithShadow(mc.textRenderer, senderText, x + 2, y + 2, 0xFFFFFFFF);
+            SubpixTextRenderer.drawTextWithShadow(context, mc.textRenderer, senderText, x + 2, y + 2, 0xFFFFFFFF);
             y += senderHeight;
         }
         context.fill(imageX - 3, y - 3, imageX + drawWidth + 3, y + drawHeight + 3, 0xE0101010);
@@ -1100,7 +1128,7 @@ public final class ChatMediaPreview {
         int x = MathHelper.clamp(mouseX + 12, 4, context.getScaledWindowWidth() - width - 4);
         int y = MathHelper.clamp(mouseY - 24, 4, context.getScaledWindowHeight() - height - 4);
         context.fill(x, y, x + width, y + height, 0xE0101010);
-        context.drawTextWithShadow(mc.textRenderer, text, x + 5, y + 5, 0xFFFFFFFF);
+        SubpixTextRenderer.drawTextWithShadow(context, mc.textRenderer, text, x + 5, y + 5, 0xFFFFFFFF);
     }
 
     private static void evictIfNeeded() {
@@ -1203,6 +1231,9 @@ public final class ChatMediaPreview {
     }
 
     private record StyledSegment(int start, int end, Style style) {
+    }
+
+    private record StyledMediaLink(Style style, URI uri) {
     }
 
     private record DecodedMedia(List<DecodedFrame> frames, boolean animated, long decodedBytes) {

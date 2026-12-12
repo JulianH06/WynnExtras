@@ -1,5 +1,7 @@
 package julianh06.wynnextras.features.inventory;
 
+import julianh06.wynnextras.utils.render.SubpixTextRenderer;
+
 import julianh06.wynnextras.utils.TooltipUtils;
 import julianh06.wynnextras.config.WynnExtrasConfig;
 import julianh06.wynnextras.core.WynnExtras;
@@ -357,7 +359,7 @@ public class TradeMarketComparisonPanel {
 
         int textY = y;
         for (Text line : lines) {
-            context.drawText(textRenderer, line, x, textY, 0xFFFFFFFF, true);
+            SubpixTextRenderer.drawText(context, textRenderer, line, x, textY, 0xFFFFFFFF, true);
             textY += 10;
         }
 
@@ -375,7 +377,7 @@ public class TradeMarketComparisonPanel {
         context.fill(x, y, x + 1, y + CLOSE_BUTTON_SIZE, 0xFF660000);
         context.fill(x + CLOSE_BUTTON_SIZE - 1, y, x + CLOSE_BUTTON_SIZE, y + CLOSE_BUTTON_SIZE, 0xFF660000);
 
-        context.drawText(textRenderer, Text.literal("§lX"), x + 2, y + 1, 0xFFFFFFFF, false);
+        SubpixTextRenderer.drawText(context, textRenderer, Text.literal("§lX"), x + 2, y + 1, 0xFFFFFFFF, false);
     }
 
     private static void renderStopButton(DrawContext context, TextRenderer textRenderer) {
@@ -394,7 +396,7 @@ public class TradeMarketComparisonPanel {
         int textWidth = textRenderer.getWidth(text);
         int textX = buttonX + (STOP_BUTTON_WIDTH - textWidth) / 2;
         int textY = buttonY + (STOP_BUTTON_HEIGHT - 8) / 2;
-        context.drawText(textRenderer, Text.literal(text), textX, textY, 0xFFFFFFFF, true);
+        SubpixTextRenderer.drawText(context, textRenderer, Text.literal(text), textX, textY, 0xFFFFFFFF, true);
     }
 
     private static void renderToggleButton(DrawContext context, TextRenderer textRenderer) {
@@ -421,7 +423,7 @@ public class TradeMarketComparisonPanel {
         int textWidth = textRenderer.getWidth(text);
         int textX = buttonX + (TOGGLE_BUTTON_WIDTH - textWidth) / 2;
         int textY = buttonY + (TOGGLE_BUTTON_HEIGHT - 8) / 2;
-        context.drawText(textRenderer, Text.literal(text), textX, textY, 0xFFFFFFFF, true);
+        SubpixTextRenderer.drawText(context, textRenderer, Text.literal(text), textX, textY, 0xFFFFFFFF, true);
     }
 
     private static void renderInfoButton(DrawContext context, TextRenderer textRenderer) {
@@ -443,8 +445,8 @@ public class TradeMarketComparisonPanel {
         int textWidth = textRenderer.getWidth(text);
         int textX = buttonX + (INFO_BUTTON_WIDTH - textWidth) / 2;
         int textY = buttonY + 4;
-        context.drawText(textRenderer, Text.literal(text), textX, textY, 0xFFFFFFFF, true);
-        context.drawCenteredTextWithShadow(textRenderer, Text.literal("(Click to hide this text)"), (int) (INFO_BUTTON_WIDTH / 2f), textY + 10, 0xFFa0a0a0);
+        SubpixTextRenderer.drawText(context, textRenderer, Text.literal(text), textX, textY, 0xFFFFFFFF, true);
+        SubpixTextRenderer.drawCenteredTextWithShadow(context, textRenderer, Text.literal("(Click to hide this text)"), (int) (INFO_BUTTON_WIDTH / 2f), textY + 10, 0xFFa0a0a0);
 
     }
 

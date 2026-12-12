@@ -1,5 +1,7 @@
 package julianh06.wynnextras.features.raid;
 
+import julianh06.wynnextras.utils.render.SubpixTextRenderer;
+
 import julianh06.wynnextras.wynncraft.state.RaidState;
 import julianh06.wynnextras.utils.MinecraftUtils;
 import julianh06.wynnextras.config.WynnExtrasConfig;
@@ -156,7 +158,7 @@ public class RaidSessionTracker {
         sessions.add(s);
         if (MinecraftUtils.player() != null) {
             String suffix = sessions.size() > 1 ? " (#" + sessions.size() + ")" : "";
-            String state = s.armed ? "started" : "armed — starts on first raid entry";
+            String state = s.armed ? "started" : "armed - starts on first raid entry";
             MinecraftUtils.sendMessageToClient(Text.literal("§e[Session] §fNew session " + state + suffix));
         }
     }
@@ -204,7 +206,7 @@ public class RaidSessionTracker {
     public static String getStatsString() {
         Session s = primarySession();
         if (s == null) return null;
-        if (!s.armed) return "Session armed — waiting for first raid";
+        if (!s.armed) return "Session armed - waiting for first raid";
         long elapsed = s.getElapsedMs();
         double hours = elapsed / 3_600_000.0;
         double runsPerHour = hours > 0.001 ? s.raidCount / hours : 0;
@@ -350,9 +352,9 @@ public class RaidSessionTracker {
 
         if (sessions.isEmpty()) {
             if (showButtons) {
-                ctx.drawText(mc.textRenderer, "Session: --", 0, 0, 0xFF888888, true);
+                SubpixTextRenderer.drawText(ctx, mc.textRenderer, "Session: --", 0, 0, 0xFF888888, true);
                 int addX = mc.textRenderer.getWidth("Session: --  ");
-                ctx.drawText(mc.textRenderer, "[ADD]", addX, 0, 0xFF66FF66, true);
+                SubpixTextRenderer.drawText(ctx, mc.textRenderer, "[ADD]", addX, 0, 0xFF66FF66, true);
             }
             ctx.getMatrices().popMatrix();
             return;
@@ -364,19 +366,19 @@ public class RaidSessionTracker {
             int lineColor = s.manuallyPaused ? 0xFFFFFF66 : 0xFFAAFFAA;
             int y = i * LINE_HEIGHT;
 
-            ctx.drawText(mc.textRenderer, line, 0, y, lineColor, true);
+            SubpixTextRenderer.drawText(ctx, mc.textRenderer, line, 0, y, lineColor, true);
             if (showButtons) {
                 int btnX = mc.textRenderer.getWidth(line + "  ");
-                ctx.drawText(mc.textRenderer, "[X]", btnX, y, 0xFFFF6666, true);
+                SubpixTextRenderer.drawText(ctx, mc.textRenderer, "[X]", btnX, y, 0xFFFF6666, true);
                 String pauseLabel = s.manuallyPaused ? "[>]" : "[||]";
                 int pauseX = btnX + mc.textRenderer.getWidth("[X] ");
-                ctx.drawText(mc.textRenderer, pauseLabel, pauseX, y, 0xFFFFFF66, true);
+                SubpixTextRenderer.drawText(ctx, mc.textRenderer, pauseLabel, pauseX, y, 0xFFFFFF66, true);
             }
         }
 
         if (showButtons) {
             int addY = sessions.size() * LINE_HEIGHT;
-            ctx.drawText(mc.textRenderer, "[ADD]", 0, addY, 0xFF66FF66, true);
+            SubpixTextRenderer.drawText(ctx, mc.textRenderer, "[ADD]", 0, addY, 0xFF66FF66, true);
         }
 
         ctx.getMatrices().popMatrix();

@@ -47,8 +47,10 @@ public final class RaidState {
     private static long endedAt;
     private static boolean awaitingRaidResume;
     private static int raidResumeTicksRemaining;
+    private static long lateCompletionDeadline;
     private static final Map<Integer, RaidRoomData> ROOMS = new LinkedHashMap<>();
     private static final Pattern FORMATTING_CODE = Pattern.compile("§[0-9a-fk-orx]");
+    private static final long LATE_COMPLETION_GRACE_MS = 5_000;
 
     public static WERaidKind raidKind() { return raidKind; }
     public static Phase phase() { return phase; }
@@ -83,7 +85,7 @@ public final class RaidState {
 
         String lower = message.toLowerCase(Locale.ROOT);
         if (lower.contains("challenge completed") || lower.contains("room completed")) {
-            completeRoom();
+            if (!isInLateCompletionWindow(System.currentTimeMillis())) completeRoom();
         } else if (lower.contains("raid completed") && !lower.contains(":")) {
             end(EndStatus.COMPLETED);
         } else if (lower.contains("raid failed") && !lower.contains(":")) {
@@ -128,7 +130,7 @@ public final class RaidState {
     private static void observeScoreboardLine(String line, long observedAt) {
         confirmRaidResume(line);
         if (line.equals("Challenge Completed!")) {
-            completeRoom(observedAt);
+            if (!isInLateCompletionWindow(observedAt)) completeRoom(observedAt);
         } else if (line.startsWith("Too many players have") || line.equals("You ran out of time!")) {
             end(EndStatus.FAILED, observedAt);
         } else {
@@ -157,6 +159,7 @@ public final class RaidState {
         endStatus = EndStatus.NONE;
         awaitingRaidResume = false;
         raidResumeTicksRemaining = 0;
+        lateCompletionDeadline = 0;
         ROOMS.clear();
         RaidChatNotifier.resetCounters();
         PartyState.requestRefresh();
@@ -197,6 +200,7 @@ public final class RaidState {
         phase = status == EndStatus.COMPLETED ? Phase.COMPLETED : Phase.FAILED;
         awaitingRaidResume = false;
         raidResumeTicksRemaining = 0;
+        lateCompletionDeadline = 0;
         PlayerHider.onRaidEnded();
         if (status == EndStatus.COMPLETED) new RaidEndedEvent.Completed(snapshot).post();
         else new RaidEndedEvent.Failed(snapshot).post();
@@ -221,6 +225,7 @@ public final class RaidState {
         endedAt = 0;
         awaitingRaidResume = false;
         raidResumeTicksRemaining = 0;
+        lateCompletionDeadline = 0;
         ROOMS.clear();
         PlayerHider.onRaidEnded();
         MinecraftUtils.sendMessageToClient(WynnExtras.addWynnExtrasPrefix(
@@ -228,10 +233,15 @@ public final class RaidState {
     }
 
     private static void startRoomFromSignal(String line, long observedAt) {
-        if (!isInRaid() || roomStartTime > 0 || line.isBlank()) return;
-        int nextRoom = ROOMS.size() + 1;
+        if (!isInRaid() || line.isBlank()) return;
+        int nextRoom = roomStartTime > 0 ? room + 1 : ROOMS.size() + 1;
         String detectedName = roomName(raidKind, nextRoom, line);
         if (detectedName == null) return;
+
+        if (roomStartTime > 0) {
+            completeRoom(observedAt);
+            lateCompletionDeadline = observedAt + LATE_COMPLETION_GRACE_MS;
+        }
 
         room = nextRoom;
         roomName = detectedName;
@@ -249,8 +259,8 @@ public final class RaidState {
                 default -> null;
             };
             case NOL -> switch (index) {
-                case 1 -> match(line, "Hold the tower", "Decaying Tower");
-                case 2 -> match(line, "Kill all Crystalline", "Cloud Decay", "Collect 10 Light", "Light Gathering");
+                case 1 -> match(line, "Hold the tower", "Decaying Tower", "Kill all Crystalline", "Cloud Decay");
+                case 2 -> match(line, "Collect 10 Light", "Light Gathering", "Cleanse the rooms of", "Seek And Destroy");
                 case 3 -> match(line, "Purify the decaying", "Light Tower", "Escort your party to", "Invisible Maze");
                 case 4 -> match(line, "Save Him.", "Orphion");
                 case 5 -> match(line, "Finish that which He", "The Parasite");
@@ -265,16 +275,16 @@ public final class RaidState {
             };
             case TNA -> switch (index) {
                 case 1 -> match(line, "One player must take", "Flooding Canyon", "Hold the stump for", "Sunken Grotto");
-                case 2 -> match(line, "Find and kill", "Nameless Cave", "Offer souls to the", "Weeping Soulroot");
+                case 2 -> match(line, "Find and slay all the", "Dark Cave", "Find and kill", "Dark Cave", "Offer souls to the", "Weeping Soulroot");
                 case 3 -> match(line, "Protect the Bulb", "Blueshift Wilds", "Collect 5 Void Matter", "Twisted Jungle");
                 case 4 -> match(line, "Survive.", "The ##### Anomaly");
                 default -> null;
             };
             case TWP -> switch (index) {
                 case 1 -> match(line, "Fight through the", "Grand Aisles", "Collect the sonic", "Regal Ballroom");
-                case 2 -> match(line, "Slay the Knightmare", "Statuary Hall");
+                case 2 -> match(line, "Slay the Knightmare", "Statuary Hall", "Defend the guards and", "Intruding Rifts");
                 case 3 -> match(line, "Rip out the artifact", "The Spire's Shadow");
-                case 4 -> match(line, "Unknown", "Anathema");
+                case 4 -> match(line, "Put an end to War.", "Anathema");
                 default -> null;
             };
             case UNKNOWN -> null;
@@ -286,6 +296,10 @@ public final class RaidState {
             if (line.contains(signalsAndNames[i])) return signalsAndNames[i + 1];
         }
         return null;
+    }
+
+    private static boolean isInLateCompletionWindow(long now) {
+        return now < lateCompletionDeadline;
     }
 
     private static int totalChallenges(WERaidKind kind) {

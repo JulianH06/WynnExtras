@@ -30,6 +30,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -47,6 +48,9 @@ public final class WynnDataService {
     }
 
     public record Material(String item, int amount) {}
+    private record IngredientIcon(String itemId, String model, Integer customModelData, String skinHash) {}
+    public record PowderData(int element, int tier, int damageMinimum, int damageMaximum,
+                             int conversion, int defencePlus, int defenceMinus) {}
     public record StatValue(Double minimum, Double raw, Double maximum, Double value) {
         public boolean isRange() {
             return minimum != null && maximum != null;
@@ -165,7 +169,7 @@ public final class WynnDataService {
 
     private static final URI RECIPES_URI = URI.create("https://api.wynncraft.com/v3/item/recipe/database?full_result");
     private static final URI ITEMS_URI = URI.create("https://api.wynncraft.com/v3/item/database?fullResult");
-    private static final URI INGREDIENT_MAP_URI = URI.create("https://raw.githubusercontent.com/wynnbuilder-beta/wynnbuilder-beta.github.io/master/data/baseline/maps/ing_map.json");
+    private static final URI INGREDIENT_MAP_URI = URI.create("https://wynnbuilder.github.io/data/baseline/compressed/ingreds_compress.json");
     private static final URI WYNNBUILDER_RECIPES_URI = URI.create("https://raw.githubusercontent.com/wynnbuilder-beta/wynnbuilder-beta.github.io/master/data/baseline/recipes_clean.json");
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
     private static final int CACHE_SCHEMA_VERSION = 1;
@@ -482,8 +486,8 @@ public final class WynnDataService {
             String ingredientMapJson, String wynnBuilderRecipesJson) {
         Map<String, Integer> ingredientIds = parseIdMap(ingredientMapJson, "ingredient");
         Map<String, Integer> recipeIds = parseWynnBuilderRecipeIds(wynnBuilderRecipesJson);
-        validateUniqueIds(ingredientIds, "ingredient");
-        validateUniqueIds(recipeIds, "recipe");
+        removeInvalidIds(ingredientIds, "ingredient");
+        removeInvalidIds(recipeIds, "recipe");
         JsonArray itemArray = parsedItems.root();
         ItemCatalog itemCatalog = parsedItems.catalog();
         IngredientCatalog ingredientCatalog = parseIngredients(itemArray);
@@ -514,10 +518,7 @@ public final class WynnDataService {
                 String internalName = requiredString(object, "internalName");
                 String mappingName = toWynnBuilderRecipeName(internalName);
                 Integer id = recipeIds.get(mappingName);
-                if (id == null) {
-                    WynnExtras.LOGGER.warn("Skipping unmapped Wynncraft recipe {}.", mappingName);
-                    continue;
-                }
+
 
                 CraftableType type = parseCraftableType(requiredString(object, "type"));
                 WEProfessionType profession = parseProfession(requiredString(object, "skill"));
@@ -530,21 +531,36 @@ public final class WynnDataService {
                 Vector2i basicDuration = type.isConsumable() ? range(object, "basicDuration", 1)
                         : optionalRange(object, "basicDuration", 1);
                 List<Material> materials = parseMaterials(object);
-                if (materials.size() != 2) throw new IllegalStateException(mappingName + " does not have exactly two materials");
+                if (materials.size() != 2) {
+                    throw new IllegalStateException(mappingName + " does not have exactly two materials");
+                }
 
-                RecipeData recipe = new RecipeData(type, profession, materials, healthOrDamage, durability,
-                        duration, basicDuration, level, mappingName, id);
-                RecipeData duplicateRecipe = recipesByType.computeIfAbsent(type, ignored -> new HashMap<>())
-                        .putIfAbsent(levelKey(level.x, level.y), recipe);
-                if (duplicateRecipe != null) throw new IllegalStateException("Duplicate Wynncraft recipe for " + type);
-                if (recipesById.putIfAbsent(id, recipe) != null) {
-                    recipesByType.get(type).remove(levelKey(level.x, level.y), recipe);
+                String key = levelKey(level.x, level.y);
+                Map<String, RecipeData> recipesForType = recipesByType.get(type);
+                if (recipesForType != null && recipesForType.containsKey(key)) {
+                    throw new IllegalStateException("Duplicate Wynncraft recipe for " + type + " " + key);
+                }
+                if (id != null && recipesById.containsKey(id)) {
                     throw new IllegalStateException("Duplicate WynnBuilder recipe ID " + id);
                 }
-            } catch (RuntimeException exception) {
-                WynnExtras.LOGGER.warn("Skipping malformed Wynncraft recipe entry.", exception);
+
+                RecipeData recipe = new RecipeData(type, profession, materials, healthOrDamage, durability,
+                        duration, basicDuration, level, mappingName, id == null ? -1 : id);
+                if (recipesForType == null) {
+                    recipesForType = new HashMap<>();
+                    recipesByType.put(type, recipesForType);
+                }
+                recipesForType.put(key, recipe);
+                if (id == null) {
+                    WynnExtras.LOGGER.warn("WynnBuilder import unavailable for recipe without an ID: " + mappingName);
+                } else {
+                    recipesById.put(id, recipe);
+                }
+            } catch (RuntimeException ex) {
+                WynnExtras.LOGGER.warn("Skipping invalid Wynncraft recipe: " + rootMessage(ex));
             }
         }
+        if (recipesByType.isEmpty()) throw new IllegalStateException("Wynncraft API returned no usable recipes");
         if (recipesById.size() != recipeIds.size()) {
             WynnExtras.LOGGER.warn("Recipe API/map mismatch: resolved {} of {} WynnBuilder recipes.",
                     recipesById.size(), recipeIds.size());
@@ -583,10 +599,11 @@ public final class WynnDataService {
                 items.add(item);
                 byDisplayName.computeIfAbsent(normalizeName(item.displayName()), ignored -> new ArrayList<>()).add(item);
                 byInternalName.computeIfAbsent(normalizeName(item.internalName()), ignored -> new ArrayList<>()).add(item);
-            } catch (RuntimeException exception) {
-                WynnExtras.LOGGER.warn("Skipping malformed Wynncraft item entry.", exception);
+            } catch (RuntimeException ex) {
+                WynnExtras.LOGGER.warn("Skipping invalid Wynncraft item: " + rootMessage(ex));
             }
         }
+        if (items.isEmpty()) throw new IllegalStateException("Wynncraft API returned no usable items");
         return new ItemCatalog(List.copyOf(items), immutableListMap(byDisplayName), immutableListMap(byInternalName));
     }
 
@@ -634,67 +651,96 @@ public final class WynnDataService {
         Map<String, IngredientInfo> byInternalName = new HashMap<>();
         for (JsonElement element : root) {
             try {
-            JsonObject object = requiredObject(element, "item");
-            if (!"ingredient".equals(optionalString(object, "type"))) continue;
-            String name = requiredString(object, "displayName");
-            String internalName = requiredString(object, "internalName");
-            JsonObject requirements = requiredObject(object.get("requirements"), name + ".requirements");
-            int level = requiredInt(requirements, "level");
-            List<WEProfessionType> professions = new ArrayList<>();
-            for (JsonElement skill : requiredArray(requirements, "skills")) {
-                professions.add(parseProfession(skill.getAsString()));
-            }
-
-            List<Pair<StatType, RangedValue>> identifications = new ArrayList<>();
-            JsonElement identificationsElement = object.get("identifications");
-            if (identificationsElement != null && !identificationsElement.isJsonNull()) {
-                JsonObject ids = requiredObject(identificationsElement, name + ".identifications");
-                for (Map.Entry<String, JsonElement> entry : ids.entrySet()) {
-                    StatType statType = StatType.fromApiName(entry.getKey());
-                    if (statType == null) throw new IllegalStateException("Unknown Wynncraft identification " + entry.getKey());
-                    JsonObject range = requiredObject(entry.getValue(), name + "." + entry.getKey());
-                    identifications.add(new Pair<>(statType,
-                            RangedValue.of(requiredInt(range, "min"), requiredInt(range, "max"))));
+                JsonObject object = requiredObject(element, "item");
+                if (!"ingredient".equals(optionalString(object, "type"))) continue;
+                IngredientInfo ingredient = parseIngredient(object);
+                String internalName = ingredient.internalName().orElseThrow();
+                if (byDisplayName.containsKey(ingredient.name()) || byInternalName.containsKey(internalName)) {
+                    throw new IllegalStateException("Duplicate ingredient " + ingredient.name());
                 }
-            }
-
-            JsonObject position = requiredObject(object.get("ingredientPositionModifiers"), name + ".positionModifiers");
-            Map<IngredientPosition, Integer> positionModifiers = new EnumMap<>(IngredientPosition.class);
-            positionModifiers.put(IngredientPosition.LEFT, requiredInt(position, "left"));
-            positionModifiers.put(IngredientPosition.RIGHT, requiredInt(position, "right"));
-            positionModifiers.put(IngredientPosition.ABOVE, requiredInt(position, "above"));
-            positionModifiers.put(IngredientPosition.UNDER, requiredInt(position, "under"));
-            positionModifiers.put(IngredientPosition.TOUCHING, requiredInt(position, "touching"));
-            positionModifiers.put(IngredientPosition.NOT_TOUCHING, requiredInt(position, "notTouching"));
-
-            JsonObject itemOnly = requiredObject(object.get("itemOnlyIDs"), name + ".itemOnlyIDs");
-            List<Pair<Skill, Integer>> skillRequirements = List.of(
-                    new Pair<>(Skill.STRENGTH, requiredInt(itemOnly, "strengthRequirement")),
-                    new Pair<>(Skill.DEXTERITY, requiredInt(itemOnly, "dexterityRequirement")),
-                    new Pair<>(Skill.INTELLIGENCE, requiredInt(itemOnly, "intelligenceRequirement")),
-                    new Pair<>(Skill.DEFENCE, requiredInt(itemOnly, "defenceRequirement")),
-                    new Pair<>(Skill.AGILITY, requiredInt(itemOnly, "agilityRequirement"))
-            );
-            JsonObject consumable = requiredObject(object.get("consumableOnlyIDs"), name + ".consumableOnlyIDs");
-            int tier = parseTier(requiredString(object, "tier"));
-            IngredientInfo ingredient = new IngredientInfo(name, tier, level, Optional.of(internalName),
-                    null, List.copyOf(professions), skillRequirements, Map.copyOf(positionModifiers), List.of(),
-                    requiredInt(consumable, "duration"), requiredInt(consumable, "charges"),
-                    requiredInt(itemOnly, "durabilityModifier") / 1000, List.copyOf(identifications));
-            if (byDisplayName.containsKey(name)) {
-                throw new IllegalStateException("Duplicate ingredient display name " + name);
-            }
-            if (byInternalName.containsKey(internalName)) {
-                throw new IllegalStateException("Duplicate ingredient internal name " + internalName);
-            }
-            byDisplayName.put(name, ingredient);
-            byInternalName.put(internalName, ingredient);
-            } catch (RuntimeException exception) {
-                WynnExtras.LOGGER.warn("Skipping malformed Wynncraft ingredient entry.", exception);
+                byDisplayName.put(ingredient.name(), ingredient);
+                byInternalName.put(internalName, ingredient);
+            } catch (RuntimeException ex) {
+                WynnExtras.LOGGER.warn("Skipping invalid Wynncraft ingredient: " + rootMessage(ex));
             }
         }
         if (byDisplayName.isEmpty()) throw new IllegalStateException("Wynncraft API returned no ingredients");
         return new IngredientCatalog(Map.copyOf(byDisplayName), Map.copyOf(byInternalName));
+    }
+
+    private static IngredientInfo parseIngredient(JsonObject object) {
+        String name = requiredString(object, "displayName");
+        String internalName = requiredString(object, "internalName");
+        JsonObject requirements = requiredObject(object.get("requirements"), name + ".requirements");
+        int level = requiredInt(requirements, "level");
+        List<WEProfessionType> professions = new ArrayList<>();
+        for (JsonElement skill : requiredArray(requirements, "skills")) {
+            professions.add(parseProfession(skill.getAsString()));
+        }
+
+        List<Pair<StatType, RangedValue>> identifications = new ArrayList<>();
+        JsonElement identificationsElement = object.get("identifications");
+        if (identificationsElement != null && !identificationsElement.isJsonNull()) {
+            JsonObject ids = requiredObject(identificationsElement, name + ".identifications");
+            for (Map.Entry<String, JsonElement> entry : ids.entrySet()) {
+                StatType statType = StatType.fromApiName(entry.getKey());
+                if (statType == null) throw new IllegalStateException("Unknown Wynncraft identification " + entry.getKey());
+                JsonObject range = requiredObject(entry.getValue(), name + "." + entry.getKey());
+                identifications.add(new Pair<>(statType,
+                        RangedValue.of(requiredInt(range, "min"), requiredInt(range, "max"))));
+            }
+        }
+
+        JsonObject position = requiredObject(object.get("ingredientPositionModifiers"), name + ".positionModifiers");
+        Map<IngredientPosition, Integer> positionModifiers = new EnumMap<>(IngredientPosition.class);
+        positionModifiers.put(IngredientPosition.LEFT, requiredInt(position, "left"));
+        positionModifiers.put(IngredientPosition.RIGHT, requiredInt(position, "right"));
+        positionModifiers.put(IngredientPosition.ABOVE, requiredInt(position, "above"));
+        positionModifiers.put(IngredientPosition.UNDER, requiredInt(position, "under"));
+        positionModifiers.put(IngredientPosition.TOUCHING, requiredInt(position, "touching"));
+        positionModifiers.put(IngredientPosition.NOT_TOUCHING, requiredInt(position, "notTouching"));
+
+        JsonObject itemOnly = requiredObject(object.get("itemOnlyIDs"), name + ".itemOnlyIDs");
+        List<Pair<Skill, Integer>> skillRequirements = List.of(
+                new Pair<>(Skill.STRENGTH, requiredInt(itemOnly, "strengthRequirement")),
+                new Pair<>(Skill.DEXTERITY, requiredInt(itemOnly, "dexterityRequirement")),
+                new Pair<>(Skill.INTELLIGENCE, requiredInt(itemOnly, "intelligenceRequirement")),
+                new Pair<>(Skill.DEFENCE, requiredInt(itemOnly, "defenceRequirement")),
+                new Pair<>(Skill.AGILITY, requiredInt(itemOnly, "agilityRequirement"))
+        );
+        JsonObject consumable = requiredObject(object.get("consumableOnlyIDs"), name + ".consumableOnlyIDs");
+        IngredientIcon icon = parseIngredientIcon(object);
+        return new IngredientInfo(name, parseTier(requiredString(object, "tier")), level, Optional.of(internalName),
+                icon == null ? null : icon.itemId(), icon == null ? null : icon.model(),
+                icon == null ? null : icon.customModelData(), icon == null ? null : icon.skinHash(),
+                List.copyOf(professions), skillRequirements, Map.copyOf(positionModifiers), List.of(),
+                requiredInt(consumable, "duration"), requiredInt(consumable, "charges"),
+                requiredInt(itemOnly, "durabilityModifier") / 1000, List.copyOf(identifications));
+    }
+
+    private static IngredientIcon parseIngredientIcon(JsonObject ingredient) {
+        JsonElement iconElement = ingredient.get("icon");
+        if (iconElement == null || !iconElement.isJsonObject()) return null;
+        JsonObject icon = iconElement.getAsJsonObject();
+        String format = optionalString(icon, "format");
+        JsonElement valueElement = icon.get("value");
+        if ("skin".equals(format) && valueElement != null && valueElement.isJsonPrimitive()) {
+            return new IngredientIcon("", "", null, valueElement.getAsString());
+        }
+        if (valueElement == null || !valueElement.isJsonObject()) return null;
+        JsonObject value = valueElement.getAsJsonObject();
+        String itemId = optionalString(value, "id");
+        if (itemId == null) return null;
+
+        Integer customModelData = null;
+        JsonElement modelDataElement = value.get("customModelData");
+        if (modelDataElement != null && modelDataElement.isJsonObject()) {
+            JsonElement rangesElement = modelDataElement.getAsJsonObject().get("rangeDispatch");
+            if (rangesElement != null && rangesElement.isJsonArray() && !rangesElement.getAsJsonArray().isEmpty()) {
+                customModelData = rangesElement.getAsJsonArray().get(0).getAsInt();
+            }
+        }
+        return new IngredientIcon(itemId, optionalString(value, "name"), customModelData, "");
     }
 
     private static List<Material> parseMaterials(JsonObject recipe) {
@@ -708,13 +754,30 @@ public final class WynnDataService {
 
     private static Map<String, Integer> parseIdMap(String json, String description) {
         JsonElement root = JsonParser.parseString(json);
-        if (!root.isJsonObject() || root.getAsJsonObject().isEmpty()) {
-            throw new IllegalStateException("WynnBuilder " + description + " map is empty");
-        }
         Map<String, Integer> result = new HashMap<>();
-        for (Map.Entry<String, JsonElement> entry : root.getAsJsonObject().entrySet()) {
-            result.put(entry.getKey(), entry.getValue().getAsInt());
+        if (root.isJsonObject()) {
+            for (Map.Entry<String, JsonElement> entry : root.getAsJsonObject().entrySet()) {
+                try {
+                    result.put(entry.getKey(), entry.getValue().getAsInt());
+                } catch (RuntimeException ex) {
+                    WynnExtras.LOGGER.warn("Skipping invalid WynnBuilder " + description + " mapping for "
+                            + entry.getKey() + ": " + rootMessage(ex));
+                }
+            }
+        } else if (root.isJsonArray()) {
+            for (JsonElement element : root.getAsJsonArray()) {
+                try {
+                    JsonObject ingredient = requiredObject(element, "WynnBuilder ingredient");
+                    String name = requiredString(ingredient, "name");
+                    if (result.putIfAbsent(name, requiredInt(ingredient, "id")) != null) {
+                        WynnExtras.LOGGER.warn("Skipping duplicate WynnBuilder ingredient name " + name);
+                    }
+                } catch (RuntimeException ex) {
+                    WynnExtras.LOGGER.warn("Skipping invalid WynnBuilder ingredient mapping: " + rootMessage(ex));
+                }
+            }
         }
+        if (result.isEmpty()) throw new IllegalStateException("WynnBuilder " + description + " map is empty");
         return result;
     }
 
@@ -722,10 +785,14 @@ public final class WynnDataService {
         JsonObject root = requiredObject(JsonParser.parseString(json), "WynnBuilder recipes");
         Map<String, Integer> result = new HashMap<>();
         for (JsonElement element : requiredArray(root, "recipes")) {
-            JsonObject recipe = requiredObject(element, "WynnBuilder recipe");
-            String name = requiredString(recipe, "name");
-            if (result.put(name, requiredInt(recipe, "id")) != null) {
-                throw new IllegalStateException("Duplicate WynnBuilder recipe name " + name);
+            try {
+                JsonObject recipe = requiredObject(element, "WynnBuilder recipe");
+                String name = requiredString(recipe, "name");
+                if (result.putIfAbsent(name, requiredInt(recipe, "id")) != null) {
+                    WynnExtras.LOGGER.warn("Skipping duplicate WynnBuilder recipe name " + name);
+                }
+            } catch (RuntimeException ex) {
+                WynnExtras.LOGGER.warn("Skipping invalid WynnBuilder recipe mapping: " + rootMessage(ex));
             }
         }
         if (result.isEmpty()) throw new IllegalStateException("WynnBuilder recipe list is empty");
@@ -780,7 +847,7 @@ public final class WynnDataService {
         }
         Map<IngredientPosition, Integer> positions = new EnumMap<>(IngredientPosition.class);
         for (IngredientPosition position : IngredientPosition.values()) positions.put(position, 0);
-        return new IngredientInfo(name, 0, 0, Optional.empty(), null,
+        return new IngredientInfo(name, 0, 0, Optional.empty(), null, null, null, null,
                 List.of(WEProfessionType.ARMOURING, WEProfessionType.TAILORING, WEProfessionType.WEAPONSMITHING,
                         WEProfessionType.WOODWORKING, WEProfessionType.JEWELING),
                 List.copyOf(requirements), Map.copyOf(positions), List.of(), 0, 0,
@@ -926,19 +993,25 @@ public final class WynnDataService {
                 || !element.getAsJsonPrimitive().isNumber() ? null : element.getAsDouble();
     }
 
-    private static void validateUniqueIds(Map<String, Integer> ids, String description) {
+    private static void removeInvalidIds(Map<String, Integer> ids, String description) {
         Map<Integer, String> namesById = new HashMap<>();
+        Set<String> invalidNames = new HashSet<>();
         for (Map.Entry<String, Integer> entry : ids.entrySet()) {
             Integer id = entry.getValue();
             if (id == null || id < 0) {
-                throw new IllegalStateException("Invalid WynnBuilder " + description + " ID for " + entry.getKey());
+                WynnExtras.LOGGER.warn("Ignoring invalid WynnBuilder " + description + " ID for " + entry.getKey());
+                invalidNames.add(entry.getKey());
+                continue;
             }
             String duplicate = namesById.put(id, entry.getKey());
             if (duplicate != null) {
-                throw new IllegalStateException("Duplicate WynnBuilder " + description + " ID " + id
+                WynnExtras.LOGGER.warn("Ignoring duplicate WynnBuilder " + description + " ID " + id
                         + " for " + duplicate + " and " + entry.getKey());
+                invalidNames.add(duplicate);
+                invalidNames.add(entry.getKey());
             }
         }
+        invalidNames.forEach(ids::remove);
     }
 
     private static String normalizeName(String name) {

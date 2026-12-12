@@ -20,6 +20,12 @@ public final class ShoppingListRequirementCalculator {
         return adjustedRequired > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) adjustedRequired;
     }
 
+    public static int adjustedRequired(int baseRequired, int speedRequired, int outputCount,
+                                       boolean professionSpeedEnabled) {
+        long required = (long) (professionSpeedEnabled ? speedRequired : baseRequired) * sanitizeOutputCount(outputCount);
+        return required > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) required;
+    }
+
     public static int sanitizeMultiplier(int multiplier) {
         return sanitizeOutputCount(multiplier);
     }

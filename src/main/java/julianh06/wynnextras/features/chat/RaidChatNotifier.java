@@ -3,6 +3,8 @@ package julianh06.wynnextras.features.chat;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import julianh06.wynnextras.wynncraft.state.RaidState;
+import julianh06.wynnextras.event.TickEvent;
+import julianh06.wynnextras.features.raid.WERaidKind;
 import julianh06.wynnextras.utils.MinecraftUtils;
 import julianh06.wynnextras.utils.text.StyledText;
 import julianh06.wynnextras.annotations.WEModule;
@@ -14,6 +16,7 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.text.Text;
 import julianh06.wynnextras.config.WynnExtrasConfig;
+import net.neoforged.bus.api.SubscribeEvent;
 
 import java.io.IOException;
 import java.io.Reader;
@@ -35,6 +38,7 @@ public class RaidChatNotifier {
     private static final String WYNNEXTRAS_FOREGROUND_PILL_TEXT = "\uE016\uE018\uE00D\uE00D\uE004\uE017\uE013\uE011\uE000\uE012\uDB00\uDC06";
     private static boolean receiveEventsRegistered = false;
     private static RaidChatNotifier INSTANCE = new RaidChatNotifier();
+    private static int lightTowerLevel;
     private Map<String, Long> raidPBs = new HashMap<>();
 
     public static long disableChiropUntil = 0;
@@ -85,6 +89,7 @@ public class RaidChatNotifier {
             new SlimeGatheringDetector(),
             new BindingSealDetector(),
             new LightGatheringDetector(),
+            new InfectionClearDetector(),
             new WatchPhaseDetector(),
             new ShadowlingDetector(),
 
@@ -379,6 +384,7 @@ public class RaidChatNotifier {
             Pattern.compile("goo to the tower! \\[(\\d+/\\d+)]", Pattern.CASE_INSENSITIVE),
             Pattern.compile("binding seal! \\[(\\d+/\\d+)]", Pattern.CASE_INSENSITIVE),
             Pattern.compile("light crystals to the tower! \\[(\\d+/\\d+)]", Pattern.CASE_INSENSITIVE),
+            Pattern.compile("infection cleared! \\[(\\d+/\\d+)]", Pattern.CASE_INSENSITIVE),
             Pattern.compile("has been killed! \\[(\\d+/\\d+)]", Pattern.CASE_INSENSITIVE),
             Pattern.compile("the obelisks have appeared; they must be", Pattern.CASE_INSENSITIVE),
             Pattern.compile("The lower door has been unlocked.", Pattern.CASE_INSENSITIVE),
@@ -522,6 +528,43 @@ public class RaidChatNotifier {
                 }
             }
             else {
+                output += " §7[PB: " + formatTime(pb) + "]";
+            }
+            return output;
+        }
+    }
+
+    private static class InfectionClearDetector implements RaidMessageDetector {
+        private static final Pattern PATTERN = Pattern.compile("(.+?) infection cleared! \\[(\\d+/\\d+)]", Pattern.CASE_INSENSITIVE);
+
+        @Override
+        public boolean matches(String msg) {
+            return PATTERN.matcher(msg).find();
+        }
+
+        @Override
+        public String extractProgress(String msg) {
+            Matcher matcher = PATTERN.matcher(msg);
+            return matcher.find() ? matcher.group(1).trim() + "|" + matcher.group(2) : null;
+        }
+
+        @Override
+        public String getFormattedMessage(String progress, String timestamp) {
+            if (progress == null) return "";
+            String[] parts = progress.split("\\|", 2);
+            if (parts.length != 2) return "";
+
+            OptionalLong roomTime = RaidState.currentRoomTimeOptional();
+            String output = "§b" + parts[0] + " infection cleared [" + parts[1] + "] §c@ " + timestamp;
+            if (roomTime.isEmpty()) return output;
+
+            long elapsed = roomTime.getAsLong();
+            String key = "nol_infection_" + parts[1];
+            Long pb = getPB(key);
+            if (pb == null || elapsed < pb) {
+                savePB(key, elapsed);
+                output += pb == null ? " §e[First PB]" : " §e[New PB! Old: " + formatTime(pb) + "]";
+            } else {
                 output += " §7[PB: " + formatTime(pb) + "]";
             }
             return output;
@@ -864,6 +907,7 @@ public class RaidChatNotifier {
     }
 
     public static void resetCounters() {
+        lightTowerLevel = 0;
         for (RaidMessageDetector detector : detectors) {
             if (detector instanceof MultiOccurrenceDetector m) {
                 m.occurrenceCount = 0;
@@ -878,10 +922,59 @@ public class RaidChatNotifier {
         julianh06.wynnextras.features.chat.ChainsAttachedTracker.resetForNewRaid();
     }
 
+    @SubscribeEvent
+    public void onTick(TickEvent event) {
+        if (!WynnExtrasConfig.INSTANCE.toggleRaidTimestamps
+                || RaidState.raidKind() != WERaidKind.NOL
+                || !"Light Tower".equals(RaidState.roomName())) {
+            lightTowerLevel = 0;
+            return;
+        }
+
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client.player == null || RaidState.currentRoomTimeOptional().isEmpty()) return;
+
+        int currentLevel = lightTowerLevel(client.player.getY());
+        if (currentLevel == 0) return;
+        if (lightTowerLevel == 0) {
+            lightTowerLevel = currentLevel;
+            return;
+        }
+
+        while (lightTowerLevel < currentLevel) {
+            sendLightTowerPlatformTimestamp(lightTowerLevel, RaidState.currentRoomTime());
+            lightTowerLevel++;
+        }
+    }
+
+    private static int lightTowerLevel(double y) {
+        if (y >= 103) return 3;
+        if (y >= 61 && y <= 81) return 2;
+        if (y >= 24 && y <= 44) return 1;
+        return 0;
+    }
+
+    private static void sendLightTowerPlatformTimestamp(int platform, long time) {
+        String key = "lighttowerplatform_" + platform;
+        Long pb = getPB(key);
+        String message = "§bCompleted Light Tower platform [" + platform + "/3] §c@ " + formatTime(time);
+        if (pb == null || time < pb) {
+            savePB(key, time);
+            message += pb == null ? " §e[First PB]" : " §e[New PB! Old: " + formatTime(pb) + "]";
+        } else {
+            message += " §7[PB: " + formatTime(pb) + "]";
+        }
+        MinecraftUtils.sendMessageToClient(WynnExtras.addWynnExtrasPrefix(Text.of(message)));
+    }
+
     public static void onRoomCompleted(RaidState.CompletedRoom room) {
         if (!WynnExtrasConfig.INSTANCE.toggleRaidTimestamps) return;
         if (room == null) return;
         String timestamp = formatTime(room.time());
+
+        if ("NOL".equals(room.abbreviation()) && "Light Tower".equals(room.name())) {
+            sendLightTowerPlatformTimestamp(3, room.time());
+        }
 
         if (isBossChallenge(room)) {
             handleBossCompleted(room, timestamp);
@@ -1028,6 +1121,9 @@ public class RaidChatNotifier {
     }
 
     private static String rewriteLegacyKey(String key) {
+        if (key.equals("TheNamelessAnomaly_NamelessCave")) {
+            return "TheNamelessAnomaly_DarkCave";
+        }
         if (key.startsWith("boss_")) {
             int second = key.indexOf('_', 5);
             if (second > 5) {

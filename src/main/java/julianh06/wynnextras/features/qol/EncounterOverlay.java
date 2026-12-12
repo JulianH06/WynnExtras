@@ -1,5 +1,7 @@
 package julianh06.wynnextras.features.qol;
 
+import julianh06.wynnextras.utils.render.SubpixTextRenderer;
+
 import julianh06.wynnextras.config.WynnExtrasConfig;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
@@ -150,7 +152,7 @@ public class EncounterOverlay {
 
         String header = "Encounter Selection";
         int hw = tr.getWidth(header);
-        ctx.drawText(tr, header, screenW / 2 - hw / 2, 24, 0xFFFFFFFF, true);
+        SubpixTextRenderer.drawText(ctx, tr, header, screenW / 2 - hw / 2, 24, 0xFFFFFFFF, true);
 
         int count = options.size();
         for (int i = 0; i < count; i++) {
@@ -176,12 +178,12 @@ public class EncounterOverlay {
             ctx.getMatrices().scale(nameScale, nameScale);
             int nw = tr.getWidth(opt.element);
             int nh = tr.fontHeight;
-            ctx.drawText(tr, opt.element, -nw / 2, -nh / 2, 0xFF000000, false);
+            SubpixTextRenderer.drawText(ctx, tr, opt.element, -nw / 2, -nh / 2, 0xFF000000, false);
             ctx.getMatrices().popMatrix();
 
             // Full item name under the element.
             int iw = tr.getWidth(opt.itemName);
-            ctx.drawText(tr, opt.itemName, x + w / 2 - iw / 2, y + h - 22, 0xFFFFFFFF, true);
+            SubpixTextRenderer.drawText(ctx, tr, opt.itemName, x + w / 2 - iw / 2, y + h - 22, 0xFFFFFFFF, true);
         }
     }
 

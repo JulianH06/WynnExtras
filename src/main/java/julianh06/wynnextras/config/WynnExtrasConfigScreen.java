@@ -1,5 +1,7 @@
 package julianh06.wynnextras.config;
 
+import julianh06.wynnextras.utils.render.SubpixTextRenderer;
+
 import julianh06.wynnextras.config.configoptions.*;
 import static julianh06.wynnextras.config.ConfigTheme.*;
 import julianh06.wynnextras.compat.wynntils.WynntilsCompat;
@@ -116,7 +118,7 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
         category("General", 0xFF81c539)
             .add(image(logoTexture, 800, 250, 0.4f,
                     List.of(
-                            line("Welcome to WynnExtras!").center().underline().bold().scale(1.5f).color(TEXT_LIGHT),
+                            line("Welcome to WynnExtras!").center().underline().bold().scale(1.5f).color(TEXT_LIGHT).vanillaText(),
                             emptyLine(0.75f),
                             line("Our goal is to make your Wynncraft experience as smooth and as customizable as possible!").center(),
                             emptyLine(0.2f),
@@ -391,13 +393,13 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
                 .add(visibleWhen(slider("Timeout duration", "Time for how long the tracker shows \"Curse: expired\" after curse ended (in seconds)", 0, 60,
                         () -> config.curseTimeout, v -> config.curseTimeout = v),
                         () -> config.curseTrackerEnabled))
-                .sub("Provoke Timer")
+            .sub("Provoke Timer")
                 .add(toggle("Enable Provoke Timer", "Show provoke timer on HUD",
                         () -> config.provokeTimerToggle, v -> config.provokeTimerToggle = v))
                 .add(visibleWhen(slider("Duration", "Duration of the provoke timer in seconds", 0, 10,
                                 () -> config.provokeTimerDuration, v -> config.provokeTimerDuration = v),
                         () -> config.provokeTimerToggle))
-                .sub("Radiant HUD")
+            .sub("Radiant HUD")
                 .add(toggle("Enable Radiant HUD", "Show radiant aspect tracking overlay",
                         () -> config.radiantHudEnabled, v -> config.radiantHudEnabled = v))
             .sub("Aura")
@@ -437,7 +439,9 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
                                 () -> config.attackTimerVeryHighDefenseColor, v -> config.attackTimerVeryHighDefenseColor = v,
                                 DEFAULT_CONFIG.attackTimerVeryHighDefenseColor, DEFAULT_CONFIG.attackTimerVeryHighDefenseColor),
                         () -> config.attackTimerMenuEnabled))
-                .sub("Wars / Territory")
+            .sub("Wars / Territory")
+                .add(toggle("Guild Attack Overlay", "Replace the guild attack menu with a screen where you see everything relevant at once",
+                        () -> config.guildAttackOverlayEnabled, v -> config.guildAttackOverlayEnabled = v))
                 .add(toggle("Weekly War Count", "Show number of wars in last 7 days on HUD",
                         () -> config.weeklyWarCountEnabled, v -> config.weeklyWarCountEnabled = v))
                 .add(toggle("War DPS Info", "Show tower EHP, DPS, team DPS, and ETA during wars",
@@ -465,6 +469,10 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
                 .add(visibleWhen(toggle("Wynntils Page Jump Buttons", "Show the normal Wynntils bank page jump buttons on the left",
                         () -> config.showWynntilsBankPageJumpButtons, v -> config.showWynntilsBankPageJumpButtons = v),
                         () -> config.bankOverlayMaxRows == 1 && config.bankOverlayMaxColumns == 1))
+                .add(toggle("Allow dropping items", "Allow dropping held items outside of the bank area",
+                        () -> config.bankOverlayAllowItemDropping, v -> config.bankOverlayAllowItemDropping = v))
+                .add(toggle("Allow drop key", "Allow using the drop key on hovered items",
+                        () -> config.bankOverlayAllowDropKey, v -> config.bankOverlayAllowDropKey = v))
                 .add(toggle("Hide empty rows", "Hides rows that only have locked pages",
                         () -> config.bankOverlayHideEmptyRows, v -> config.bankOverlayHideEmptyRows = v))
                 .add(toggle("Disable sticky nameplates", "Makes bank page nameplates scroll without sticking to the top",
@@ -607,6 +615,83 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
                                 () -> config.mountHelperDefaultMaterialLevel,
                                 v -> config.mountHelperDefaultMaterialLevel = v),
                         () -> config.showMountHelper))
+            .endSub()
+            .sub("Consumable Timers")
+                .add(toggle("Enable Consumable Timers", "Show HUD timers for potions, food and scrolls",
+                        () -> config.consumableTimersToggle, v -> config.consumableTimersToggle = v))
+                .add(visibleWhen(toggle("Show potions", "Show timers for potions",
+                                () -> config.consumableShowPotions, v -> config.consumableShowPotions = v),
+                        () -> config.consumableTimersToggle))
+                .add(visibleWhen(toggle("Show food", "Show timers for food",
+                                () -> config.consumableShowFood, v -> config.consumableShowFood = v),
+                        () -> config.consumableTimersToggle))
+                .add(visibleWhen(toggle("Show scrolls", "Show timers for scrolls",
+                                () -> config.consumableShowScrolls, v -> config.consumableShowScrolls = v),
+                        () -> config.consumableTimersToggle))
+                .add(visibleWhen(toggle("Show effect name", "Show effect names next to the timer, e.g. Agility: 4:59",
+                                () -> config.consumableShowEffectName, v -> config.consumableShowEffectName = v),
+                        () -> config.consumableTimersToggle))
+                .add(visibleWhen(toggle("Hide effects without a timer", "Hide effects whose duration is unknown",
+                                () -> config.consumableHideNoTimer, v -> config.consumableHideNoTimer = v),
+                        () -> config.consumableTimersToggle))
+                .add(visibleWhen(toggle("Hide while a menu is open", "Hide the timers in inventories and other screens",
+                                () -> config.consumableHideInMenus, v -> config.consumableHideInMenus = v),
+                        () -> config.consumableTimersToggle))
+                .add(visibleWhen(dropdown("Sort by", "Order of the timers",
+                                WynnExtrasConfig.ConsumableSort.class,
+                                () -> config.consumableSortMode, v -> config.consumableSortMode = v),
+                        () -> config.consumableTimersToggle))
+                .add(visibleWhen(toggle("Colour by time left", "Green, then yellow, then red as the effect runs out",
+                                () -> config.consumableColorByTime, v -> config.consumableColorByTime = v),
+                        () -> config.consumableTimersToggle))
+                .add(visibleWhen(slider("Yellow below (seconds)", "Turn yellow when this many seconds are left", 5, 300,
+                                () -> config.consumableYellowSeconds, v -> config.consumableYellowSeconds = v),
+                        () -> config.consumableTimersToggle && config.consumableColorByTime))
+                .add(visibleWhen(slider("Red below (seconds)", "Turn red when this many seconds are left", 1, 120,
+                                () -> config.consumableRedSeconds, v -> config.consumableRedSeconds = v),
+                        () -> config.consumableTimersToggle && config.consumableColorByTime))
+                .add(visibleWhen(toggle("Warn: chat message", "Send a chat message when an effect is about to end",
+                                () -> config.consumableWarnChat, v -> config.consumableWarnChat = v),
+                        () -> config.consumableTimersToggle))
+                .add(visibleWhen(toggle("Warn: sound", "Play a sound when an effect is about to end",
+                                () -> config.consumableWarnSound, v -> config.consumableWarnSound = v),
+                        () -> config.consumableTimersToggle))
+                .add(visibleWhen(toggle("Warn: on-screen popup", "Show a short message on screen when an effect is about to end",
+                                () -> config.consumableWarnPopup, v -> config.consumableWarnPopup = v),
+                        () -> config.consumableTimersToggle))
+                .add(visibleWhen(slider("Warn at (seconds left)", "How many seconds before the end to warn", 5, 120,
+                                () -> config.consumableWarnSeconds, v -> config.consumableWarnSeconds = v),
+                        () -> config.consumableTimersToggle))
+            .sub("Durability HUD")
+                .add(toggle("Enable Durability HUD", "Show the durability of the item you are holding",
+                        () -> config.durabilityHudToggle, v -> config.durabilityHudToggle = v))
+                .add(visibleWhen(dropdown("Display format", "Raw (350/350), percent (100%) or both",
+                                WynnExtrasConfig.DurabilityFormat.class,
+                                () -> config.durabilityFormat, v -> config.durabilityFormat = v),
+                        () -> config.durabilityHudToggle))
+                .add(visibleWhen(durabilityItems("Durability layout", "Drag items between columns, reorder them, or move them to Hidden"),
+                        () -> config.durabilityHudToggle))
+                .add(visibleWhen(toggle("Low durability warning", "Turn red and warn when durability is low",
+                                () -> config.durabilityWarnToggle, v -> config.durabilityWarnToggle = v),
+                        () -> config.durabilityHudToggle))
+                .add(visibleWhen(toggle("Warn: chat message", "Send a chat message when durability is low",
+                                () -> config.durabilityWarnChat, v -> config.durabilityWarnChat = v),
+                        () -> config.durabilityHudToggle && config.durabilityWarnToggle))
+                .add(visibleWhen(toggle("Warn: on-screen popup", "Show a short message on screen when durability is low",
+                                () -> config.durabilityWarnPopup, v -> config.durabilityWarnPopup = v),
+                        () -> config.durabilityHudToggle && config.durabilityWarnToggle))
+                .add(visibleWhen(toggle("Warn: anvil sound", "Play an anvil sound when durability is low",
+                                () -> config.durabilityWarnSound, v -> config.durabilityWarnSound = v),
+                        () -> config.durabilityHudToggle && config.durabilityWarnToggle))
+                .add(visibleWhen(slider("Warn at (%)", "Warn when durability is at or below this percentage", 1, 100,
+                                () -> config.durabilityWarnPercent, v -> config.durabilityWarnPercent = v),
+                        () -> config.durabilityHudToggle && config.durabilityWarnToggle))
+                .add(visibleWhen(toggle("Broken alert", "Big BROKEN message, anvil sound and chat message when durability hits 0",
+                                () -> config.durabilityBrokenToggle, v -> config.durabilityBrokenToggle = v),
+                        () -> config.durabilityHudToggle))
+                .add(visibleWhen(toggle("Persistent BROKEN banner", "Keep the BROKEN message on screen the whole time the held item is at 0 durability, until you repair it",
+                                () -> config.durabilityBrokenPersistent, v -> config.durabilityBrokenPersistent = v),
+                        () -> config.durabilityHudToggle && config.durabilityBrokenToggle))
             .endSub()
             .add(toggle("Skill point helper", "Show you your armor in the compass menu and a button to automatically assign skill points",
                     () -> config.skillpointHelper, v -> config.skillpointHelper = v))
@@ -795,6 +880,10 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
                                 () -> config.quickRepairKey, v -> config.quickRepairKey = v,
                                 DEFAULT_CONFIG.quickRepairKey),
                         () -> config.quickRepairEnabled))
+            .sub("World Switch")
+                .add(dropdown("Switch data source", "How /we sw <player> finds the player's world",
+                        WynnExtrasConfig.WorldSwitchSource.class,
+                        () -> config.worldSwitchSource, v -> config.worldSwitchSource = v))
             .endSub()
             .sub("Dark Mode Toggles")
                 .add(toggle("Bank Overlay", "Dark mode for the Bank Overlay",
@@ -805,13 +894,13 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
                 .add(slider("Max range", "Waypoints and their text are hidden beyond this distance",
                         1, 1000, () -> config.waypointMaxRange, v -> config.waypointMaxRange = v))
             .sub("Tetris")
-                .add(slider("DAS", "Delayed Auto Shift (ms) — delay before repeated movement begins",
+                .add(slider("DAS", "Delayed Auto Shift (ms) - delay before repeated movement begins",
                         0, 300, () -> config.tetrisDAS, v -> config.tetrisDAS = v))
-                .add(slider("ARR", "Auto Repeat Rate (ms) — speed of repeated moves, 0 = instant",
+                .add(slider("ARR", "Auto Repeat Rate (ms) - speed of repeated moves, 0 = instant",
                         0, 100, () -> config.tetrisARR, v -> config.tetrisARR = v))
                 .add(slider("SDF Delay", "Soft Drop delay (ms) before fast-fall kicks in",
                         0, 300, () -> config.tetrisSDFDelay, v -> config.tetrisSDFDelay = v))
-                .add(slider("SDF", "Soft Drop Factor (ms) — soft drop repeat speed, 0 = instant",
+                .add(slider("SDF", "Soft Drop Factor (ms) - soft drop repeat speed, 0 = instant",
                         0, 100, () -> config.tetrisSDF, v -> config.tetrisSDF = v))
                 .add(toggle("Remove background blur", "Hide the background blur in the Tetris menu",
                         () -> config.hideTetrisBackgroundBlur, v -> config.hideTetrisBackgroundBlur = v))
@@ -849,7 +938,9 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
             .add(toggle("Server TPS", "Show the server's current ticks per second on the HUD",
                     () -> config.serverTpsEnabled, v -> config.serverTpsEnabled = v))
             .add(toggle("FPS", "Show the client's current frames per second on the HUD",
-                    () -> config.fpsHudEnabled, v -> config.fpsHudEnabled = v));
+                    () -> config.fpsHudEnabled, v -> config.fpsHudEnabled = v))
+            .add(toggle("Hide Scoreboard", "Hide the sidebar scoreboard, e.g. while professing when it just gets in the way. Features that read the scoreboard keep working.",
+                    () -> config.hideScoreboard, v -> config.hideScoreboard = v));
 
         // ===== KEYBINDS =====
         category("Keybinds", 0xFF0496C9)
@@ -1230,6 +1321,10 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
                 "Available effects");
     }
 
+    private ConfigOption durabilityItems(String name, String desc) {
+        return new DurabilityLayoutOption(name, desc, config);
+    }
+
     private List<String> visibleClassSelectionLines(List<String> lines) {
         if (config.classSelectionContentProgressStyle == WynnExtrasConfig.ClassSelectionContentProgressStyle.LINE) {
             return lines;
@@ -1388,7 +1483,7 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
         ctx.fill(0, 0, SIDEBAR_WIDTH, height, BG_MEDIUM);
         ctx.fill(SIDEBAR_WIDTH - 2, 0, SIDEBAR_WIDTH, height, BORDER_DARK);
 
-        ctx.drawCenteredTextWithShadow(textRenderer, "Categories", SIDEBAR_WIDTH / 2, 18, GOLD);
+        SubpixTextRenderer.drawCenteredTextWithShadow(ctx, textRenderer, "Categories", SIDEBAR_WIDTH / 2, 18, GOLD);
         ctx.fill(20, 32, SIDEBAR_WIDTH - 20, 33, GOLD_DARK);
 
         // Search bar
@@ -1404,7 +1499,7 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
         int searchTextColor = searchQuery.isEmpty() && !searchFocused ? TEXT_DIM : TEXT_LIGHT;
         String displayText = searchText;
         if (displayText.length() > 12) displayText = displayText.substring(0, 10) + "..";
-        ctx.drawTextWithShadow(textRenderer, displayText + (searchFocused ? "_" : ""),
+        SubpixTextRenderer.drawTextWithShadow(ctx, textRenderer, displayText + (searchFocused ? "_" : ""),
                 14, searchY + 10, searchTextColor);
 
         if (!searchQuery.isEmpty()) {
@@ -1412,7 +1507,7 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
             boolean clearHovered = mouseX >= clearX && mouseX < clearX + 20
                     && mouseY >= searchY + 4 && mouseY < searchY + 24;
             ctx.fill(clearX, searchY + 4, clearX + 20, searchY + 24, clearHovered ? ACCENT_RED : BG_DARK);
-            ctx.drawCenteredTextWithShadow(textRenderer, "X", clearX + 10, searchY + 10, TEXT_LIGHT);
+            SubpixTextRenderer.drawCenteredTextWithShadow(ctx, textRenderer, "X", clearX + 10, searchY + 10, TEXT_LIGHT);
         }
 
         int listStartY = searchY + SEARCH_BAR_HEIGHT + 8;
@@ -1441,7 +1536,7 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
             }
 
             drawDiamond(ctx, 20, y + 10, 4, cat.color);
-            ctx.drawTextWithShadow(textRenderer, cat.name, 30, y + 7, selected ? TEXT_LIGHT : TEXT_DIM);
+            SubpixTextRenderer.drawTextWithShadow(ctx, textRenderer, cat.name, 30, y + 7, selected ? TEXT_LIGHT : TEXT_DIM);
 
             y += 28;
         }
@@ -1475,8 +1570,8 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
         // Header
         ctx.fill(panelX + 5, 10, panelX + panelW - 5, HEADER_HEIGHT, PARCHMENT);
         ctx.fill(panelX + 5, 10, panelX + panelW - 5, 12, cat.color);
-        ctx.drawCenteredTextWithShadow(textRenderer, "WynnExtras", panelX + panelW / 2, 19, TEXT_LIGHT);
-        ctx.drawCenteredTextWithShadow(textRenderer, "Configuration - v" + CurrentVersionData.INSTANCE.version, panelX + panelW / 2, 32, TEXT_DIM);
+        SubpixTextRenderer.drawCenteredTextWithShadow(ctx, textRenderer, "WynnExtras", panelX + panelW / 2, 19, TEXT_LIGHT);
+        SubpixTextRenderer.drawCenteredTextWithShadow(ctx, textRenderer, "Configuration - v" + CurrentVersionData.INSTANCE.version, panelX + panelW / 2, 32, TEXT_DIM);
         ctx.fill(panelX + 15, 48, panelX + panelW - 15, 50, cat.color);
 
         drawDiamond(ctx, panelX + 11, 4 + HEADER_HEIGHT / 2, 3, cat.color);
@@ -1488,7 +1583,7 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
         int listBottom = height - FOOTER_HEIGHT - 10;
 
         drawDiamond(ctx, contentX + 5, listTop + 2, 5, cat.color);
-        ctx.drawTextWithShadow(textRenderer, cat.name, contentX + 16, listTop - 1, cat.color);
+        SubpixTextRenderer.drawTextWithShadow(ctx, textRenderer, cat.name, contentX + 16, listTop - 1, cat.color);
         ctx.fill(contentX, listTop + 12, contentX + contentW, listTop + 13, cat.color);
 
         ctx.enableScissor(panelX, listTop + 15, panelX + panelW - 15, listBottom);
@@ -1526,8 +1621,8 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
             ctx.fill(contentX, stickyY, contentX + contentW, stickyY + 1, BORDER_LIGHT);
             ctx.fill(contentX, stickyY + SUBCATEGORY_HEADER_HEIGHT - 1, contentX + contentW, stickyY + SUBCATEGORY_HEADER_HEIGHT, BORDER_DARK);
             String arrow = stickySub.isExpanded() ? "▼" : "▶";
-            ctx.drawTextWithShadow(textRenderer, arrow, contentX + 8, stickyY + 8, selectedCategoryColor);
-            ctx.drawTextWithShadow(textRenderer, stickySub.name, contentX + 22, stickyY + 8, TEXT_LIGHT);
+            SubpixTextRenderer.drawTextWithShadow(ctx, textRenderer, arrow, contentX + 8, stickyY + 8, selectedCategoryColor);
+            SubpixTextRenderer.drawTextWithShadow(ctx, textRenderer, stickySub.name, contentX + 22, stickyY + 8, TEXT_LIGHT);
         }
 
         if (maxScroll > 0) {
@@ -1550,8 +1645,8 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
             ctx.fill(x, y + SUBCATEGORY_HEADER_HEIGHT - 1, x + w, y + SUBCATEGORY_HEADER_HEIGHT, BORDER_DARK);
 
             String arrow = sub.isExpanded() ? "\u25BC" : "\u25B6";
-            ctx.drawTextWithShadow(textRenderer, arrow, x + 8, y + 8, selectedCategoryColor);
-            ctx.drawTextWithShadow(textRenderer, sub.name, x + 22, y + 8, TEXT_LIGHT);
+            SubpixTextRenderer.drawTextWithShadow(ctx, textRenderer, arrow, x + 8, y + 8, selectedCategoryColor);
+            SubpixTextRenderer.drawTextWithShadow(ctx, textRenderer, sub.name, x + 22, y + 8, TEXT_LIGHT);
         }
         y += SUBCATEGORY_HEADER_HEIGHT + 5;
 
@@ -1614,7 +1709,7 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
             }
 
             String text = trimDropdownText(values[i].toString(), itemW - 16);
-            ctx.drawTextWithShadow(textRenderer, text, ddX + 8, iy + 7, selected ? GOLD : TEXT_LIGHT);
+            SubpixTextRenderer.drawTextWithShadow(ctx, textRenderer, text, ddX + 8, iy + 7, selected ? GOLD : TEXT_LIGHT);
         }
 
         ctx.disableScissor();
@@ -1682,7 +1777,7 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
         ctx.fill(x, y, x + w, y + 1, hover ? GOLD : BORDER_LIGHT);
         ctx.fill(x, y + h - 1, x + w, y + h, BORDER_DARK);
         ctx.fill(x + 2, y + h - 3, x + w - 2, y + h - 2, accent);
-        ctx.drawCenteredTextWithShadow(textRenderer, text, x + w / 2, y + 8, TEXT_LIGHT);
+        SubpixTextRenderer.drawCenteredTextWithShadow(ctx, textRenderer, text, x + w / 2, y + 8, TEXT_LIGHT);
     }
 
     // ==================== INPUT HANDLING ====================

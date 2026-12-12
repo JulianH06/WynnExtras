@@ -137,6 +137,7 @@ public class BankOverlay {
 
         currentCharacterID = characterId;
         Pages = null;
+        playerInvSlots.clear();
         activeInvSlots.clear();
         annotationCache.clear();
         CharacterBankData.INSTANCE.load();
@@ -225,7 +226,6 @@ public class BankOverlay {
 
         MinecraftClient client = MinecraftClient.getInstance();
         if (client == null || client.player == null) return;
-        if (!MinecraftUtils.isOnWynncraft()) return;
         boolean syncedCharacterId = syncCurrentCharacterId();
         if (!syncedCharacterId && !hasValidCurrentCharacterId()) return;
 
@@ -344,6 +344,7 @@ public class BankOverlay {
         Pages = null;
         activeInv = -1;
         currentCharacterID = null;
+        playerInvSlots.clear();
         activeInvSlots.clear();
         annotationCache.clear();
         heldItem = Items.AIR.getDefaultStack();
