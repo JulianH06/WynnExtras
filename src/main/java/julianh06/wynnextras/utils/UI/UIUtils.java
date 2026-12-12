@@ -3,6 +3,7 @@ package julianh06.wynnextras.utils.UI;
 import julianh06.wynnextras.utils.text.StyledText;
 import julianh06.wynnextras.utils.colors.CustomColor;
 import julianh06.wynnextras.utils.render.FontRenderer;
+import julianh06.wynnextras.utils.render.SubpixTextRenderer;
 import julianh06.wynnextras.utils.render.RenderUtils;
 import julianh06.wynnextras.utils.render.HorizontalAlignment;
 import julianh06.wynnextras.utils.render.TextShadow;
@@ -153,42 +154,42 @@ public final class UIUtils {
     }
 
     public void drawTextWithShadow(TextRenderer renderer, String text, int x, int y, int color) {
-        drawContext.drawTextWithShadow(renderer, text, Math.round(sx(x)), Math.round(sy(y)), color);
+        SubpixTextRenderer.drawTextWithShadow(drawContext, renderer, text, Math.round(sx(x)), Math.round(sy(y)), color);
     }
 
     public void drawTextWithShadow(TextRenderer renderer, Text text, int x, int y, int color) {
-        drawContext.drawTextWithShadow(renderer, text, Math.round(sx(x)), Math.round(sy(y)), color);
+        SubpixTextRenderer.drawTextWithShadow(drawContext, renderer, text, Math.round(sx(x)), Math.round(sy(y)), color);
     }
 
     public void drawTextWithShadow(TextRenderer renderer, OrderedText text, int x, int y, int color) {
-        drawContext.drawTextWithShadow(renderer, text, Math.round(sx(x)), Math.round(sy(y)), color);
+        SubpixTextRenderer.drawTextWithShadow(drawContext, renderer, text, Math.round(sx(x)), Math.round(sy(y)), color);
     }
 
     public void drawCenteredTextWithShadow(TextRenderer renderer, String text, int centerX, int y, int color) {
-        drawContext.drawCenteredTextWithShadow(renderer, text,
+        SubpixTextRenderer.drawCenteredTextWithShadow(drawContext, renderer, text,
                 Math.round(sx(centerX)), Math.round(sy(y)), color);
     }
 
     public void drawCenteredTextWithShadow(TextRenderer renderer, Text text, int centerX, int y, int color) {
-        drawContext.drawCenteredTextWithShadow(renderer, text,
+        SubpixTextRenderer.drawCenteredTextWithShadow(drawContext, renderer, text,
                 Math.round(sx(centerX)), Math.round(sy(y)), color);
     }
 
     public void drawCenteredTextWithShadow(TextRenderer renderer, OrderedText text, int centerX, int y, int color) {
-        drawContext.drawTextWithShadow(renderer, text,
-                Math.round(sx(centerX)) - renderer.getWidth(text) / 2, Math.round(sy(y)), color);
+        SubpixTextRenderer.drawCenteredTextWithShadow(drawContext, renderer, text,
+                Math.round(sx(centerX)), Math.round(sy(y)), color);
     }
 
     public void drawText(TextRenderer renderer, String text, int x, int y, int color, boolean shadow) {
-        drawContext.drawText(renderer, text, Math.round(sx(x)), Math.round(sy(y)), color, shadow);
+        SubpixTextRenderer.drawText(drawContext, renderer, text, Math.round(sx(x)), Math.round(sy(y)), color, shadow);
     }
 
     public void drawText(TextRenderer renderer, Text text, int x, int y, int color, boolean shadow) {
-        drawContext.drawText(renderer, text, Math.round(sx(x)), Math.round(sy(y)), color, shadow);
+        SubpixTextRenderer.drawText(drawContext, renderer, text, Math.round(sx(x)), Math.round(sy(y)), color, shadow);
     }
 
     public void drawText(TextRenderer renderer, OrderedText text, int x, int y, int color, boolean shadow) {
-        drawContext.drawText(renderer, text, Math.round(sx(x)), Math.round(sy(y)), color, shadow);
+        SubpixTextRenderer.drawText(drawContext, renderer, text, Math.round(sx(x)), Math.round(sy(y)), color, shadow);
     }
 
     public void enableScissor(int x1, int y1, int x2, int y2) {
