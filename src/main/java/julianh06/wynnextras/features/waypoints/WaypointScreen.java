@@ -1,5 +1,7 @@
 package julianh06.wynnextras.features.waypoints;
 
+import julianh06.wynnextras.utils.render.SubpixTextRenderer;
+
 import com.google.gson.JsonSyntaxException;
 import julianh06.wynnextras.utils.colors.CustomColor;
 import julianh06.wynnextras.utils.MinecraftUtils;
@@ -213,7 +215,7 @@ public class WaypointScreen extends WEScreen {
         ctx.fill(x, y, x + w, y + 1, hover ? GOLD : BORDER_LIGHT);
         ctx.fill(x, y + h - 1, x + w, y + h, BORDER_DARK);
         ctx.fill(x + 2, y + h - 3, x + w - 2, y + h - 2, accent);
-        ctx.drawCenteredTextWithShadow(textRenderer, text, x + w / 2, y + 8, TEXT_LIGHT);
+        SubpixTextRenderer.drawCenteredTextWithShadow(ctx, textRenderer, text, x + w / 2, y + 8, TEXT_LIGHT);
     }
 
     @Override

@@ -1,5 +1,7 @@
 package julianh06.wynnextras.mixin.BankOverlay;
 
+import julianh06.wynnextras.utils.render.SubpixTextRenderer;
+
 import julianh06.wynnextras.compat.wynntils.WynntilsBankAdapter;
 import julianh06.wynnextras.wynncraft.menu.MenuType;
 import julianh06.wynnextras.wynncraft.menu.WynncraftMenuService;
@@ -434,7 +436,7 @@ public abstract class HandledScreenMixin {
             context.fill(slotX - 2, slotY + 16, slotX + 18, slotY + 18, 0xFFFFAA00);
             context.fill(slotX - 2, slotY, slotX, slotY + 16, 0xFFFFAA00);
             context.fill(slotX + 16, slotY, slotX + 18, slotY + 16, 0xFFFFAA00);
-            context.drawText(MinecraftClient.getInstance().textRenderer,
+            SubpixTextRenderer.drawText(context, MinecraftClient.getInstance().textRenderer,
                     "\u00a7e\u25c0 " + targetName,
                     slotX - 10, slotY - 12, 0xFFFFAA00, true);
         }

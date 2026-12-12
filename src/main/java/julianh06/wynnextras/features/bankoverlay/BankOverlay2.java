@@ -1,5 +1,7 @@
 package julianh06.wynnextras.features.bankoverlay;
 
+import julianh06.wynnextras.utils.render.SubpixTextRenderer;
+
 import julianh06.wynnextras.utils.WynnStringUtils;
 import julianh06.wynnextras.utils.text.StyledText;
 import julianh06.wynnextras.utils.colors.CustomColor;
@@ -3985,7 +3987,7 @@ public class BankOverlay2 extends WEHandledScreen {
         int w = tr.getWidth(label);
         int h = tr.fontHeight;
         boolean hovered = mouseX >= btnX && mouseX < btnX + w && mouseY >= btnY && mouseY < btnY + h;
-        context.drawText(tr, label, btnX, btnY, hovered ? 0xFFFFFFFF : 0xFFAAAAAA, true);
+        SubpixTextRenderer.drawText(context, tr, label, btnX, btnY, hovered ? 0xFFFFFFFF : 0xFFAAAAAA, true);
         if (!hovered) return;
 
         java.util.List<net.minecraft.text.Text> lines = new java.util.ArrayList<>();
@@ -4180,7 +4182,7 @@ public class BankOverlay2 extends WEHandledScreen {
         // Total header
         String header = "Total Bags: " + totalCount;
         int headerWidth = tr.getWidth(header);
-        context.drawText(tr, header, screenWidth - headerWidth - 5, lineY, 0xFFFFFFFF, true);
+        SubpixTextRenderer.drawText(context, tr, header, screenWidth - headerWidth - 5, lineY, 0xFFFFFFFF, true);
         lineY += tr.fontHeight + 2;
 
         // Clickable sort toggle
@@ -4188,7 +4190,7 @@ public class BankOverlay2 extends WEHandledScreen {
         int toggleW = tr.getWidth(toggle);
         int toggleX = screenWidth - toggleW - 5;
         int toggleY = lineY;
-        context.drawText(tr, toggle, toggleX, toggleY, 0xFFAAAAAA, true);
+        SubpixTextRenderer.drawText(context, tr, toggle, toggleX, toggleY, 0xFFAAAAAA, true);
         sortToggleX = toggleX;
         sortToggleY = toggleY;
         sortToggleW = toggleW;
@@ -4199,7 +4201,7 @@ public class BankOverlay2 extends WEHandledScreen {
         for (BagCountEntry e : lines) {
             String line = e.raidAbbrev + " " + e.tierName + ": " + e.count;
             int lineWidth = tr.getWidth(line);
-            context.drawText(tr, line, screenWidth - lineWidth - 5, lineY, getTierColorArgb(e.tier), true);
+            SubpixTextRenderer.drawText(context, tr, line, screenWidth - lineWidth - 5, lineY, getTierColorArgb(e.tier), true);
             lineY += tr.fontHeight + 1;
         }
     }

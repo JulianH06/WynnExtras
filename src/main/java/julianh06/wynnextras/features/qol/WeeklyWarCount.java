@@ -1,5 +1,7 @@
 package julianh06.wynnextras.features.qol;
 
+import julianh06.wynnextras.utils.render.SubpixTextRenderer;
+
 import julianh06.wynnextras.config.WynnExtrasConfig;
 import julianh06.wynnextras.utils.BossBarUtils;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -64,7 +66,7 @@ public class WeeklyWarCount {
 
         Integer override = WynnExtrasConfig.INSTANCE.hudColorOverrides.get("weeklyWars");
         int color = override != null ? (override | 0xFF000000) : 0xFFFF55FF;
-        ctx.drawTextWithShadow(mc.textRenderer, text, 0, 0, color);
+        SubpixTextRenderer.drawTextWithShadow(ctx, mc.textRenderer, text, 0, 0, color);
 
         ctx.getMatrices().popMatrix();
     }

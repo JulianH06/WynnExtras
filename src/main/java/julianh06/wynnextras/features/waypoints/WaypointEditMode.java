@@ -1,5 +1,7 @@
 package julianh06.wynnextras.features.waypoints;
 
+import julianh06.wynnextras.utils.render.SubpixTextRenderer;
+
 import julianh06.wynnextras.utils.MinecraftUtils;
 import julianh06.wynnextras.annotations.WEModule;
 import julianh06.wynnextras.config.WynnExtrasConfig;
@@ -331,7 +333,7 @@ public class WaypointEditMode {
         }
         ctx.fill(6, 6, 10 + width, 46, 0xAA000000);
         for (int i = 0; i < lines.length; i++) {
-            ctx.drawText(tr, lines[i], 10, 10 + i * 12, i == 0 ? TEXT : TEXT_DIM, true);
+            SubpixTextRenderer.drawText(ctx, tr, lines[i], 10, 10 + i * 12, i == 0 ? TEXT : TEXT_DIM, true);
         }
 
         if (isPreviewOnBarrier()) {
@@ -339,7 +341,7 @@ public class WaypointEditMode {
             int x = (mc.getWindow().getScaledWidth() - tr.getWidth(warning)) / 2;
             int y = mc.getWindow().getScaledHeight() - 36;
             ctx.fill(x - 6, y - 4, x + tr.getWidth(warning) + 6, y + 12, 0xCC220000);
-            ctx.drawText(tr, warning, x, y, 0xFFFF7777, true);
+            SubpixTextRenderer.drawText(ctx, tr, warning, x, y, 0xFFFF7777, true);
         }
     }
 

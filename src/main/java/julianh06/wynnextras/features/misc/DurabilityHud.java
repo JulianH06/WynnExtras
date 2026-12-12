@@ -1,5 +1,7 @@
 package julianh06.wynnextras.features.misc;
 
+import julianh06.wynnextras.utils.render.SubpixTextRenderer;
+
 import julianh06.wynnextras.config.WynnExtrasConfig;
 import julianh06.wynnextras.core.WynnExtras;
 import julianh06.wynnextras.utils.MinecraftUtils;
@@ -206,7 +208,7 @@ public class DurabilityHud {
                 };
                 boolean low = cfg.durabilityWarnToggle && durability.percentage() <= cfg.durabilityWarnPercent;
                 ctx.drawItem(item.stack(), rowX, y);
-                ctx.drawText(mc.textRenderer, text, rowX + 20, y + 4, low ? 0xFFFF5555 : 0xFFFFFFFF, true);
+                SubpixTextRenderer.drawText(ctx, mc.textRenderer, text, rowX + 20, y + 4, low ? 0xFFFF5555 : 0xFFFFFFFF, true);
                 y += 18;
             }
             ctx.getMatrices().popMatrix();
@@ -231,7 +233,7 @@ public class DurabilityHud {
         ctx.getMatrices().pushMatrix();
         ctx.getMatrices().translate(x, cfg.durabilityWarnHudY);
         ctx.getMatrices().scale(cfg.durabilityWarnHudScale, cfg.durabilityWarnHudScale);
-        ctx.drawText(mc.textRenderer, popupText, -w / 2, 0,
+        SubpixTextRenderer.drawText(ctx, mc.textRenderer, popupText, -w / 2, 0,
                 (alpha << 24) | 0xFF5555, true);
         ctx.getMatrices().popMatrix();
     }
@@ -278,13 +280,13 @@ public class DurabilityHud {
         ctx.getMatrices().pushMatrix();
         ctx.getMatrices().translate(screenW / 2f, top);
         ctx.getMatrices().scale(titleScale, titleScale);
-        ctx.drawText(mc.textRenderer, title, -titleW / 2, 0, (alpha << 24) | 0xFF2222, true);
+        SubpixTextRenderer.drawText(ctx, mc.textRenderer, title, -titleW / 2, 0, (alpha << 24) | 0xFF2222, true);
         ctx.getMatrices().popMatrix();
 
         ctx.getMatrices().pushMatrix();
         ctx.getMatrices().translate(screenW / 2f, top + titleH + gap);
         ctx.getMatrices().scale(subScale, subScale);
-        ctx.drawText(mc.textRenderer, sub, -subW / 2, 0, (alpha << 24) | 0xFFFFFF, true);
+        SubpixTextRenderer.drawText(ctx, mc.textRenderer, sub, -subW / 2, 0, (alpha << 24) | 0xFFFFFF, true);
         ctx.getMatrices().popMatrix();
     }
 

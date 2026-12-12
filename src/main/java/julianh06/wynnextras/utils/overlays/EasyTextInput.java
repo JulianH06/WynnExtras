@@ -1,5 +1,7 @@
 package julianh06.wynnextras.utils.overlays;
 
+import julianh06.wynnextras.utils.render.SubpixTextRenderer;
+
 import julianh06.wynnextras.utils.text.StyledText;
 import julianh06.wynnextras.utils.colors.CustomColor;
 import julianh06.wynnextras.utils.render.FontRenderer;
@@ -53,12 +55,12 @@ public class EasyTextInput extends EasyElement{
         long now = System.currentTimeMillis();
         RenderUtils.drawRect(context, color, x, y, width, height);
         if(input.isEmpty() && !isActive) {
-            context.drawText(MinecraftClient.getInstance().textRenderer, searchText, x + 1, y + 3, CustomColor.fromHexString("000000").asInt(), false);
+            SubpixTextRenderer.drawText(context, MinecraftClient.getInstance().textRenderer, searchText, x + 1, y + 3, CustomColor.fromHexString("000000").asInt(), false);
         } else {
             if(cursorPos > input.length()) {
                 cursorPos = input.length();
             }
-            context.drawText(MinecraftClient.getInstance().textRenderer, input, x + 1, y + 3, CustomColor.fromHexString("000000").asInt(), false);
+            SubpixTextRenderer.drawText(context, MinecraftClient.getInstance().textRenderer, input, x + 1, y + 3, CustomColor.fromHexString("000000").asInt(), false);
             if(now - lastBlink > 500) {
                 blinkToggle = !blinkToggle;
                 lastBlink = now;
@@ -72,12 +74,12 @@ public class EasyTextInput extends EasyElement{
 
         long now = System.currentTimeMillis();
         if(input.isEmpty() && !isActive) {
-            //context.drawTextWithShadow(MinecraftClient.getInstance().textRenderer, searchText, x + 3, y + 1, CustomColor.fromHexString("FFFFFF").asInt());
+            //SubpixTextRenderer.drawTextWithShadow(context, MinecraftClient.getInstance().textRenderer, searchText, x + 3, y + 1, CustomColor.fromHexString("FFFFFF").asInt());
         } else {
             if(cursorPos > input.length()) {
                 cursorPos = input.length();
             }
-            context.drawTextWithShadow(MinecraftClient.getInstance().textRenderer, input, x + 3, y + 1, color.asInt());
+            SubpixTextRenderer.drawTextWithShadow(context, MinecraftClient.getInstance().textRenderer, input, x + 3, y + 1, color.asInt());
             if(now - lastBlink > 500) {
                 blinkToggle = !blinkToggle;
                 lastBlink = now;
@@ -95,13 +97,13 @@ public class EasyTextInput extends EasyElement{
 
         long now = System.currentTimeMillis();
         if(input.isEmpty() && !isActive) {
-            //context.drawTextWithShadow(MinecraftClient.getInstance().textRenderer, searchText, x + 3, y + 1, CustomColor.fromHexString("FFFFFF").asInt());
+            //SubpixTextRenderer.drawTextWithShadow(context, MinecraftClient.getInstance().textRenderer, searchText, x + 3, y + 1, CustomColor.fromHexString("FFFFFF").asInt());
             FontRenderer.getInstance().renderText(context, StyledText.fromComponent(Text.of(searchText)), (float) x + (float) (3 * 3) / scaleFactor, (float) y + (float) (3) / scaleFactor, CustomColor.fromHexString("FFFFFF"), HorizontalAlignment.LEFT, VerticalAlignment.TOP, TextShadow.NORMAL, 1f * 3 / scaleFactor);
         } else {
             if(cursorPos > input.length()) {
                 cursorPos = input.length();
             }
-            //context.drawTextWithShadow(MinecraftClient.getInstance().textRenderer, input, x + 3, y + 1, color.asInt());
+            //SubpixTextRenderer.drawTextWithShadow(context, MinecraftClient.getInstance().textRenderer, input, x + 3, y + 1, color.asInt());
             FontRenderer.getInstance().renderText(context, StyledText.fromComponent(Text.of(input)), (float) x + (float) (3 * 3) / scaleFactor, (float) y + (float) (2 * 3) / scaleFactor, CustomColor.fromHexString("FFFFFF"), HorizontalAlignment.LEFT, VerticalAlignment.TOP, TextShadow.NORMAL, 1f * 3 / scaleFactor);
             if(now - lastBlink > 500) {
                 blinkToggle = !blinkToggle;
@@ -115,12 +117,12 @@ public class EasyTextInput extends EasyElement{
         long now = System.currentTimeMillis();
         RenderUtils.drawTexturedRect(context, texture, CustomColor.NONE, x, y, width, height, (int) width, (int) height);
         if(input.isEmpty() && !isActive) {
-            context.drawTextWithShadow(MinecraftClient.getInstance().textRenderer, searchText, x + 2, y + 3, CustomColor.fromHexString("FFFFFF").asInt());
+            SubpixTextRenderer.drawTextWithShadow(context, MinecraftClient.getInstance().textRenderer, searchText, x + 2, y + 3, CustomColor.fromHexString("FFFFFF").asInt());
         } else {
             if(cursorPos > input.length()) {
                 cursorPos = input.length();
             }
-            context.drawTextWithShadow(MinecraftClient.getInstance().textRenderer, input, x + 2, y + 3, CustomColor.fromHexString("FFFFFF").asInt());
+            SubpixTextRenderer.drawTextWithShadow(context, MinecraftClient.getInstance().textRenderer, input, x + 2, y + 3, CustomColor.fromHexString("FFFFFF").asInt());
             if(now - lastBlink > 500) {
                 blinkToggle = !blinkToggle;
                 lastBlink = now;

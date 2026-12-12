@@ -1,5 +1,7 @@
 package julianh06.wynnextras.utils.overlays;
 
+import julianh06.wynnextras.utils.render.SubpixTextRenderer;
+
 import julianh06.wynnextras.utils.colors.CustomColor;
 import julianh06.wynnextras.utils.render.RenderUtils;
 import org.jetbrains.annotations.Nullable;
@@ -33,6 +35,6 @@ public class EasyButton extends EasyElement{
         if(buttonText == null) {
             return;
         }
-        context.drawTextWithShadow(MinecraftClient.getInstance().textRenderer, buttonText, x + 2, y + 3, CustomColor.fromHexString("FFFFFF").asInt());
+        SubpixTextRenderer.drawTextWithShadow(context, MinecraftClient.getInstance().textRenderer, buttonText, x + 2, y + 3, CustomColor.fromHexString("FFFFFF").asInt());
     }
 }

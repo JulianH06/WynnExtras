@@ -1,5 +1,7 @@
 package julianh06.wynnextras.config.configoptions;
 
+import julianh06.wynnextras.utils.render.SubpixTextRenderer;
+
 import julianh06.wynnextras.utils.MinecraftUtils;
 import julianh06.wynnextras.config.WynnExtrasConfig;
 import net.minecraft.client.MinecraftClient;
@@ -63,12 +65,12 @@ public class KeybindOption extends ConfigOption {
         boolean btnHover = mx >= bx && mx < bx + 80 && my >= by && my < by + 24;
         ctx.fill(resetX, by, resetX + 52, by + 24, BORDER_DARK);
         ctx.fill(resetX + 1, by + 1, resetX + 51, by + 23, resetHover ? PARCHMENT_HOVER : PARCHMENT);
-        ctx.drawCenteredTextWithShadow(tr, "Reset", resetX + 26, by + 8, getter.get() == defaultKey ? TEXT_DIM : TEXT_LIGHT);
+        SubpixTextRenderer.drawCenteredTextWithShadow(ctx, tr, "Reset", resetX + 26, by + 8, getter.get() == defaultKey ? TEXT_DIM : TEXT_LIGHT);
 
         ctx.fill(bx, by, bx + 80, by + 24, listening ? categoryColor : BORDER_DARK);
         ctx.fill(bx + 1, by + 1, bx + 79, by + 23, listening ? PARCHMENT_HOVER : (btnHover ? PARCHMENT_HOVER : PARCHMENT));
         String label = listening ? "[ ... ]" : "[ " + keyName(getter.get()) + " ]";
-        ctx.drawCenteredTextWithShadow(tr, label, bx + 40, by + 8,
+        SubpixTextRenderer.drawCenteredTextWithShadow(ctx, tr, label, bx + 40, by + 8,
                 listening ? 0xFFFFDD44 : TEXT_LIGHT);
     }
 

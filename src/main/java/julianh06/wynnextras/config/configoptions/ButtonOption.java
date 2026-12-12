@@ -1,5 +1,7 @@
 package julianh06.wynnextras.config.configoptions;
 
+import julianh06.wynnextras.utils.render.SubpixTextRenderer;
+
 import julianh06.wynnextras.utils.MinecraftUtils;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
@@ -34,7 +36,7 @@ public class ButtonOption extends ConfigOption {
         boolean btnHover = mx >= bx && mx < bx + 65 && my >= by && my < by + 20;
         ctx.fill(bx, by, bx + 65, by + 20, BORDER_DARK);
         ctx.fill(bx + 1, by + 1, bx + 64, by + 19, btnHover ? PARCHMENT_HOVER : PARCHMENT);
-        ctx.drawCenteredTextWithShadow(tr, buttonText, bx + 32, by + 6, TEXT_LIGHT);
+        SubpixTextRenderer.drawCenteredTextWithShadow(ctx, tr, buttonText, bx + 32, by + 6, TEXT_LIGHT);
     }
 
     @Override
