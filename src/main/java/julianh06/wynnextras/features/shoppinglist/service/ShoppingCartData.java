@@ -20,7 +20,7 @@ public class ShoppingCartData {
         }
 
         for (var entry : cart.entries().entrySet()) {
-            data.entries.add(EntryData.from(entry.getKey(), entry.getValue()));
+            data.entries.add(EntryData.from(entry.getKey(), entry.getValue(), cart.speedAmount(entry.getKey())));
         }
         return data;
     }
@@ -35,7 +35,9 @@ public class ShoppingCartData {
             if (entry == null) {
                 continue;
             }
-            cart.add(entry.toShoppingEntry(), entry.requiredAmount());
+            ShoppingEntry shoppingEntry = entry.toShoppingEntry();
+            if (entry.speedAmount == null) cart.add(shoppingEntry, entry.requiredAmount());
+            else cart.add(shoppingEntry, entry.requiredAmount(), entry.speedAmount);
         }
         return cart;
     }
@@ -59,6 +61,7 @@ public class ShoppingCartData {
         private int materialTier;
         private String source;
         private int requiredAmount;
+        private Integer speedAmount;
 
         private EntryData() {}
 
@@ -77,14 +80,16 @@ public class ShoppingCartData {
             this.requiredAmount = requiredAmount;
         }
 
-        static EntryData from(ShoppingEntry entry, int requiredAmount) {
-            return new EntryData(
+        static EntryData from(ShoppingEntry entry, int requiredAmount, int speedAmount) {
+            EntryData data = new EntryData(
                     entry.id(),
                     entry.displayName(),
                     entry.type(),
                     entry.materialTier(),
                     entry.source(),
                     Math.max(0, requiredAmount));
+            data.speedAmount = speedAmount;
+            return data;
         }
 
         ShoppingEntry toShoppingEntry() {

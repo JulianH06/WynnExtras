@@ -1,6 +1,7 @@
 package julianh06.wynnextras.mixin;
 
 import julianh06.wynnextras.features.bankoverlay.BankOverlay2;
+import julianh06.wynnextras.features.chat.ChatManager;
 import net.minecraft.client.network.ClientPlayerInteractionManager;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.screen.slot.SlotActionType;
@@ -15,6 +16,8 @@ public class ClientPlayerInteractionManagerMixin {
     private void blockBankOverlayScrollSlotClick(int syncId, int slotId, int button, SlotActionType actionType, PlayerEntity player, CallbackInfo ci) {
         if (BankOverlay2.shouldBlockSlotClickAfterScroll(syncId)) {
             ci.cancel();
+            return;
         }
+        ChatManager.onSlotClick(syncId, slotId, button, actionType);
     }
 }
