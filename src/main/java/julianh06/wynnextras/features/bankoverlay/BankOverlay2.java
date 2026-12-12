@@ -2788,29 +2788,10 @@ public class BankOverlay2 extends WEHandledScreen {
         return handler != null && !handler.getCursorStack().isEmpty() && BankOverlaySlotBridge.getExposedSlotAt(screen, x, y) != null;
     }
 
-    private SlotWidget getLiveSlotWidgetAt(double x, double y) {
-        if (inventoryWidget != null) {
-            for (int i = inventoryWidget.slots.size() - 1; i >= 0; i--) {
-                SlotWidget slot = inventoryWidget.slots.get(i);
-                if (slot.isVisible() && slot.isEnabled() && slot.contains((int) x, (int) y)) return slot;
-            }
-        }
-
-        if (activeInv >= 0 && activeInv < pages.size()) {
-            PageWidget page = pages.get(activeInv);
-            for (int i = page.slots.size() - 1; i >= 0; i--) {
-                SlotWidget slot = page.slots.get(i);
-                if (slot.isVisible() && slot.isEnabled() && slot.contains((int) x, (int) y)) return slot;
-            }
-        }
-
-        return null;
-    }
-
     private boolean deferMouseTweaksRightClickIfNeeded(double x, double y, int button) {
         if (!shouldDeferMouseTweaksRightClick(x, y, button)) return false;
 
-        SlotWidget slotWidget = getLiveSlotWidgetAt(x, y);
+        SlotWidget slotWidget = getLiveSlotWidgetAtStatic(x, y);
         Slot backingSlot = BankOverlaySlotBridge.getExposedSlotAt(screen, x, y);
         if (slotWidget == null || backingSlot == null) return false;
 
@@ -2908,7 +2889,12 @@ public class BankOverlay2 extends WEHandledScreen {
         if (!characterBankUnavailable) {
             int regularPageCount = getRenderableRegularPageCount();
             for(int i = 0; i < regularPageCount; i++) {
-                if (pages.get(i).mouseClicked(x, y, button, doubleClick)) return true;
+                PageWidget page = pages.get(i);
+                if (isPointInsidePageClip(x, y)) {
+                    if (page.mouseClicked(x, y, button, doubleClick)) return true;
+                } else if (x >= scissorx1 && x < scissorx2 && y >= scissory1 - 12 && y < scissory1
+                        && page.isVisible() && page.isEnabled() && page.sign != null
+                        && page.sign.mouseClicked(x, y, button)) return true;
             }
         }
         // Handle clicks on cross-class search results
@@ -3072,7 +3058,7 @@ public class BankOverlay2 extends WEHandledScreen {
             }
         }
 
-        if (activeInv >= 0 && activeInv < pages.size()) {
+        if (isPointInsidePageClip(x, y) && activeInv >= 0 && activeInv < pages.size()) {
             PageWidget page = pages.get(activeInv);
             for (int i = page.slots.size() - 1; i >= 0; i--) {
                 SlotWidget slot = page.slots.get(i);
