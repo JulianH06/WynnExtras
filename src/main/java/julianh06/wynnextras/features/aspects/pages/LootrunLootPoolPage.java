@@ -138,7 +138,7 @@ public class LootrunLootPoolPage extends PageWidget {
         float snapValue = 0.5f;
         float speed = 0.3f;
         float hDiff = hScrollTarget - hScrollOffset;
-        if (Math.abs(hDiff) < snapValue || !WynnExtrasConfig.INSTANCE.smoothScrollToggle) hScrollOffset = hScrollTarget;
+        if (Math.abs(hDiff) < snapValue) hScrollOffset = hScrollTarget;
         else hScrollOffset += hDiff * speed * tickDelta;
 
         int widgetY = 175;
@@ -429,7 +429,7 @@ public class LootrunLootPoolPage extends PageWidget {
                 float snapValue = 0.5f;
                 float speed = 0.3f;
                 float diff = (targetOffset - actualOffset);
-                if(Math.abs(diff) < snapValue || !WynnExtrasConfig.INSTANCE.smoothScrollToggle) actualOffset = targetOffset;
+                if(Math.abs(diff) < snapValue) actualOffset = targetOffset;
                 else actualOffset += diff * speed * tickDelta;
 
                 float contentTopPadding = 80f;
@@ -450,8 +450,6 @@ public class LootrunLootPoolPage extends PageWidget {
                 textY = drawItemsByRarity(ctx, textX, textY, items, "Legendary", width - 15, mouseX, mouseY, contentStartY, contentHeight, actualOffset);
                 ui.drawLine(x + 20, textY - 15, x + width - 20, textY - 15, 3, UIUtils.getVanillaDarkSeparatorColor(false));
                 textY = drawItemsByRarity(ctx, textX, textY, items, "Rare", width - 15, mouseX, mouseY, contentStartY, contentHeight, actualOffset);
-                ui.drawLine(x + 20, textY - 15, x + width - 20, textY - 15, 3, UIUtils.getVanillaDarkSeparatorColor(false));
-                textY = drawItemsByRarity(ctx, textX, textY, items, "Set", width - 15, mouseX, mouseY, contentStartY, contentHeight, actualOffset);
                 ui.drawLine(x + 20, textY - 15, x + width - 20, textY - 15, 3, UIUtils.getVanillaDarkSeparatorColor(false));
                 textY = drawItemsByRarity(ctx, textX, textY, items, "Unique", width - 15, mouseX, mouseY, contentStartY, contentHeight, actualOffset);
                 ui.drawLine(x + 20, textY - 15, x + width - 20, textY - 15, 3, UIUtils.getVanillaDarkSeparatorColor(false));
@@ -870,7 +868,6 @@ public class LootrunLootPoolPage extends PageWidget {
                 case "Fabled" -> "§c";
                 case "Legendary" -> "§b";
                 case "Rare" -> "§d";
-                case "Set" -> "§a";
                 case "Unique" -> "§e";
                 default -> "§f";
             };

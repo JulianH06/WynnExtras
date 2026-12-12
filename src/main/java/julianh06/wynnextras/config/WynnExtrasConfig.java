@@ -633,6 +633,7 @@ public class WynnExtrasConfig {
     // ==================== CHAT CLICK ====================
     public boolean chatClickPV = false;
     public boolean bombShareSuggestion = false;
+    public boolean wynnBuilderChatSuggestion = true;
     public boolean bombRethrowSuggestion = false;
     public boolean chatMediaPreviewEnabled = false;
     public ChatMediaPreviewLoadPolicy chatMediaPreviewLoadPolicy = ChatMediaPreviewLoadPolicy.CLICK_TO_LOAD;
@@ -668,6 +669,7 @@ public class WynnExtrasConfig {
     public boolean doNotFetchWynnExtrasGambits = false;
     public boolean doNotFetchWynnExtrasProfileTitles = false;
     public boolean doNotFetchWynnExtrasResetTimes = false;
+    public boolean doNotFetchWEBuilderData = false;
     public boolean doNotPublishOwnBadge = false;
     public boolean doNotPublishOwnAspects = false;
 

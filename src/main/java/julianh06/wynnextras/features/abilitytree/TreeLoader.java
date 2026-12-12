@@ -11,6 +11,8 @@ import julianh06.wynnextras.features.loader.SkillPointLoader;
 import julianh06.wynnextras.utils.WynncraftAuthManager;
 import julianh06.wynnextras.features.profileviewer.data.*;
 import julianh06.wynnextras.utils.UI.WEScreen;
+import julianh06.wynnextras.wynncraft.state.CharacterClass;
+import julianh06.wynnextras.wynncraft.state.CharacterState;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.MinecraftClient;
@@ -88,6 +90,38 @@ public class TreeLoader {
         ticksSinceLastAction = 0;
         lastAbilityTreeMenuClick = 0;
         pendingReset = null;
+    }
+
+    public static void loadAbilityTree(String className, Set<String> abilityIds) {
+        CharacterClass requestedClass = CharacterClass.parse(className);
+        CharacterClass currentClass = activeCharacterClass();
+        if (requestedClass == CharacterClass.UNKNOWN || currentClass != requestedClass) return;
+
+        List<AbilityMapData.Node> nodes = ApiAbilityPlanner.planFromAbilityIds(className, abilityIds);
+        if (nodes.isEmpty()) return;
+
+        String classKey = className.toLowerCase(Locale.ROOT);
+        AbilityTreeData liveClassTree = AbilityTreeCache.getClassTree(classKey);
+        if (liveClassTree == null) {
+            AbilityTreeCache.loadClassTree(classKey);
+            MinecraftUtils.sendMessageToClient(WynnExtras.addWynnExtrasPrefix(
+                    Text.of("Loading ability data for " + className
+                            + " from the Wynn API, please try again in a moment.")));
+            return;
+        }
+
+        MinecraftUtils.mc().setScreen(null);
+        resetAll();
+        wasStarted = true;
+        resetTree = true;
+        abilitiesToClick2 = nodes;
+        loadSkillpoints = false;
+        skillPointSet = null;
+        classTree = liveClassTree;
+    }
+
+    public static CharacterClass activeCharacterClass() {
+        return CharacterState.characterClass();
     }
 
     private static class PendingClick {

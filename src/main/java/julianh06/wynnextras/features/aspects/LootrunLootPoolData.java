@@ -46,7 +46,7 @@ public class LootrunLootPoolData {
      */
     public static class LootrunItem {
         public String name;
-        public String rarity; // Mythic, Fabled, Legendary, Rare, Set, Unique
+        public String rarity; // Mythic, Fabled, Legendary, Rare, Unique
         public String type;   // normal, shiny, tome
         public String tooltip; // Full tooltip text
         public String shinyStat; // For shiny items: the stat they have (e.g., "Health", "Mana Regen")

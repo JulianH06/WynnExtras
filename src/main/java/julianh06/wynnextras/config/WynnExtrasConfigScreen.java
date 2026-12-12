@@ -224,6 +224,8 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
                         () -> config.doNotFetchWynnExtrasProfileTitles, v -> config.doNotFetchWynnExtrasProfileTitles = v))
                 .add(toggle("Do Not Fetch Reset Times", "Stop fetching loot pool, lootrun, and gambit reset times from the WynnExtras server",
                         () -> config.doNotFetchWynnExtrasResetTimes, v -> config.doNotFetchWynnExtrasResetTimes = v))
+                .add(toggle("Do Not Fetch WEBuilder Data", "Use cached WEBuilder compatibility data without checking for updates",
+                        () -> config.doNotFetchWEBuilderData, v -> config.doNotFetchWEBuilderData = v))
                 .add(text("Fetch settings", "Changes apply to future requests. Some data may require a game restart to be fetched again."))
             .endSub();
 
@@ -821,6 +823,8 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
                     () -> config.chatClickPV, v -> config.chatClickPV = v))
             .add(toggle("Bomb Share Suggestion", "Show a clickable suggestion to share bombs when someone asks about them",
                     () -> config.bombShareSuggestion, v -> config.bombShareSuggestion = v))
+            .add(toggle("WEBuilder Link Suggestion", "Show a clickable suggestion to open WynnBuilder build links in WEBuilder",
+                    () -> config.wynnBuilderChatSuggestion, v -> config.wynnBuilderChatSuggestion = v))
             .add(toggle("Bomb Rethrow Suggestion", "Show a clickable suggestion to rethrow a bomb when it expires",
                     () -> config.bombRethrowSuggestion, v -> config.bombRethrowSuggestion = v))
             .add(toggle("Right-click chat to copy", "Right-click a chat message (while chat is open) to copy it to the clipboard",
@@ -1094,6 +1098,8 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
                     () -> config.doNotFetchWynnExtrasProfileTitles, v -> config.doNotFetchWynnExtrasProfileTitles = v))
             .add(toggle("Do Not Fetch Reset Times", "Stop fetching loot pool, lootrun, and gambit reset times from the WynnExtras server",
                     () -> config.doNotFetchWynnExtrasResetTimes, v -> config.doNotFetchWynnExtrasResetTimes = v))
+            .add(toggle("Do Not Fetch WEBuilder Data", "Use cached WEBuilder compatibility data without checking for updates",
+                    () -> config.doNotFetchWEBuilderData, v -> config.doNotFetchWEBuilderData = v))
             .add(text("Fetch settings", "Changes apply to future requests. Some data may require a game restart to be fetched again."))
         .endSub()
         .sub("Shopping List")

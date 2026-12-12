@@ -34,6 +34,7 @@ public class CommandLoader implements WELoader {
             for (String rootName : List.of("WynnExtras", "wynnextras", "we", "We", "WE")) {
                 dispatcher.register(buildRootCommand(rootName));
             }
+
             dispatcher.register(ChatCommands.register());
             dispatcher.register(ChatCommands.registerAlias());
 

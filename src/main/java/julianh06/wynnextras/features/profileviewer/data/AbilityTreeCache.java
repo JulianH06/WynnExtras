@@ -5,38 +5,41 @@ import julianh06.wynnextras.features.profileviewer.PV;
 import julianh06.wynnextras.utils.WynncraftApiHandler;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class AbilityTreeCache {
-    private static final Map<String, AbilityMapData> classMaps = new HashMap<>();
-    private static final Map<String, AbilityTreeData> classTrees = new HashMap<>();
-    private static final Map<String /* character uuid*/, AbilityMapData> playerTrees = new HashMap<>();
-    private static final Set<String> loading = new HashSet<>();
+    private static final Map<String, AbilityMapData> classMaps = new ConcurrentHashMap<>();
+    private static final Map<String, AbilityTreeData> classTrees = new ConcurrentHashMap<>();
+    private static final Map<String /* character uuid*/, AbilityMapData> playerTrees = new ConcurrentHashMap<>();
+    private static final Set<String> loading = ConcurrentHashMap.newKeySet();
 
     public static boolean isLoading(String className) {
         return loading.contains(className);
     }
 
     public static void loadClassTree(String className) {
-        if (classMaps.containsKey(className) || loading.contains(className)) return;
+        if (!classMaps.containsKey(className) && loading.add(className)) {
+            WynncraftApiHandler.fetchClassAbilityMap(className).thenAccept(tree -> {
+                classMaps.put(className, tree);
+                loading.remove(className);
+            }).exceptionally(ex -> {
+                WynnExtras.LOGGER.error("Failed to load ability map for " + className + ": " + ex.getMessage());
+                loading.remove(className);
+                return null;
+            });
+        }
 
-        loading.add(className);
-        WynncraftApiHandler.fetchClassAbilityMap(className).thenAccept(tree -> {
-            classMaps.put(className, tree);
-            loading.remove(className);
-        }).exceptionally(ex -> {
-            WynnExtras.LOGGER.error("Failed to load ability tree for " + className + ": " + ex.getMessage());
-            loading.remove(className);
-            return null;
-        });
-        loading.add(className + "tree");
-        WynncraftApiHandler.fetchClassAbilityTree(className).thenAccept(tree -> {
-            classTrees.put(className, tree);
-            loading.remove(className + "tree");
-        }).exceptionally(ex -> {
-            WynnExtras.LOGGER.error("Failed to load ability tree for " + className + ": " + ex.getMessage());
-            loading.remove(className + "tree");
-            return null;
-        });
+        String treeKey = className + "tree";
+        if (!classTrees.containsKey(className) && loading.add(treeKey)) {
+            WynncraftApiHandler.fetchClassAbilityTree(className).thenAccept(tree -> {
+                classTrees.put(className, tree);
+                loading.remove(treeKey);
+            }).exceptionally(ex -> {
+                WynnExtras.LOGGER.error("Failed to load ability tree for " + className + ": " + ex.getMessage());
+                loading.remove(treeKey);
+                return null;
+            });
+        }
     }
 
     public static void loadCharacterTree(String characterUUID) {
@@ -55,6 +58,10 @@ public class AbilityTreeCache {
 
     public static void cacheClassTree(String className, AbilityMapData tree) {
         classMaps.put(className, tree);
+    }
+
+    public static void cacheClassAbilityTree(String className, AbilityTreeData tree) {
+        classTrees.put(className, tree);
     }
 
     public static AbilityMapData getClassMap(String className /* warrior, archer, etc. */) {
