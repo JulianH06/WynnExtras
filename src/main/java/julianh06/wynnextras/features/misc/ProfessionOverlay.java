@@ -1,5 +1,7 @@
 package julianh06.wynnextras.features.misc;
 
+import julianh06.wynnextras.utils.render.SubpixTextRenderer;
+
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -553,7 +555,7 @@ public class ProfessionOverlay {
         ctx.getMatrices().pushMatrix();
         ctx.getMatrices().translate(baseX, baseY + lineIdx * lineH);
         ctx.getMatrices().scale(scale, scale);
-        ctx.drawText(mc.textRenderer, text, 0, 0, color, true);
+        SubpixTextRenderer.drawText(ctx, mc.textRenderer, text, 0, 0, color, true);
         ctx.getMatrices().popMatrix();
     }
 
@@ -561,7 +563,7 @@ public class ProfessionOverlay {
         ctx.getMatrices().pushMatrix();
         ctx.getMatrices().translate(baseX, baseY + lineIdx * lineH);
         ctx.getMatrices().scale(scale, scale);
-        ctx.drawText(mc.textRenderer, text.asOrderedText(), 0, 0, 0xFFFFFFFF, true);
+        SubpixTextRenderer.drawText(ctx, mc.textRenderer, text.asOrderedText(), 0, 0, 0xFFFFFFFF, true);
         ctx.getMatrices().popMatrix();
     }
 

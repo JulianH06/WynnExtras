@@ -1,5 +1,7 @@
 package julianh06.wynnextras.config.configoptions;
 
+import julianh06.wynnextras.utils.render.SubpixTextRenderer;
+
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.text.Style;
@@ -71,7 +73,7 @@ public abstract class ConfigOption {
         var nameLines = tr.wrapLines(Text.literal(name), textW);
         int ny = y + 8;
         for (var line : nameLines) {
-            ctx.drawTextWithShadow(tr, line, x + 8, ny, nameColor);
+            SubpixTextRenderer.drawTextWithShadow(ctx, tr, line, x + 8, ny, nameColor);
             ny += 10;
         }
         int dy = ny + 4;
@@ -82,7 +84,7 @@ public abstract class ConfigOption {
         } else if (desc != null && !desc.isEmpty()) {
             var descLines = tr.wrapLines(Text.literal(desc), textW);
             for (var line : descLines) {
-                ctx.drawTextWithShadow(tr, line, x + 8, dy, descColor);
+                SubpixTextRenderer.drawTextWithShadow(ctx, tr, line, x + 8, dy, descColor);
                 dy += 10;
             }
         }
@@ -110,10 +112,10 @@ public abstract class ConfigOption {
                 ctx.getMatrices().pushMatrix();
                 ctx.getMatrices().translate(drawX, curY);
                 ctx.getMatrices().scale(s, s);
-                ctx.drawTextWithShadow(tr, wl, 0, 0, drawColor);
+                SubpixTextRenderer.drawTextWithShadow(ctx, tr, wl, 0, 0, drawColor);
                 ctx.getMatrices().popMatrix();
             } else {
-                ctx.drawTextWithShadow(tr, wl, drawX, curY, drawColor);
+                SubpixTextRenderer.drawTextWithShadow(ctx, tr, wl, drawX, curY, drawColor);
             }
             curY += lineH;
         }

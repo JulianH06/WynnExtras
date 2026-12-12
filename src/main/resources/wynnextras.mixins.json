@@ -45,7 +45,8 @@
     "Invoker.GameRendererInvoker",
     "Invoker.GetTransformationInvoker",
     "Invoker.HandledScreenInvoker",
-    "Invoker.NativeImageInvoker"
+    "Invoker.NativeImageInvoker",
+    "Invoker.GuiRenderStateInvoker"
   ],
   "mixins": [
     "ChatScreenMixin",

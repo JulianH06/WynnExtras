@@ -1,5 +1,7 @@
 package julianh06.wynnextras.features.crafting;
 
+import julianh06.wynnextras.utils.render.SubpixTextRenderer;
+
 import julianh06.wynnextras.wynncraft.menu.MenuType;
 import julianh06.wynnextras.wynncraft.menu.WynncraftMenuService;
 import julianh06.wynnextras.features.crafting.model.GearAttackSpeed;
@@ -111,7 +113,7 @@ public class CraftingResultPreviewer {
 
         if (dataState == WynnDataService.State.NOT_LOADED || dataState == WynnDataService.State.LOADING) {
             Text status = Text.literal(dataService.getStatusMessage());
-            context.drawText(MinecraftClient.getInstance().textRenderer, status, xPos, yPos, 0xFFFF5555, true);
+            SubpixTextRenderer.drawText(context, MinecraftClient.getInstance().textRenderer, status, xPos, yPos, 0xFFFF5555, true);
             currentWidth = MinecraftClient.getInstance().textRenderer.getWidth(status);
             currentHeight = 11;
             return;
@@ -141,11 +143,11 @@ public class CraftingResultPreviewer {
             }
 
             Text pillWithTitle = WynnExtras.addWynnExtrasPrefix(Text.literal("Crafting preview").styled(s -> s.withColor(CustomColor.fromHexString("FFAA00").asInt())));
-            context.drawText(MinecraftClient.getInstance().textRenderer, pillWithTitle, xPos, yPos, 0xFFFFFFFF, true);
+            SubpixTextRenderer.drawText(context, MinecraftClient.getInstance().textRenderer, pillWithTitle, xPos, yPos, 0xFFFFFFFF, true);
 
             int y = yPos + 11;
             for (Text line : lines) {
-                context.drawText(MinecraftClient.getInstance().textRenderer, line, xPos, y, 0xFFFFFFFF, true);
+                SubpixTextRenderer.drawText(context, MinecraftClient.getInstance().textRenderer, line, xPos, y, 0xFFFFFFFF, true);
                 y += 11;
             }
 

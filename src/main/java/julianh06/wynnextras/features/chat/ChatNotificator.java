@@ -1,5 +1,7 @@
 package julianh06.wynnextras.features.chat;
 
+import julianh06.wynnextras.utils.render.SubpixTextRenderer;
+
 import julianh06.wynnextras.utils.colors.CustomColor;
 import julianh06.wynnextras.utils.MinecraftUtils;
 import julianh06.wynnextras.config.WynnExtrasConfig;
@@ -305,7 +307,7 @@ public class ChatNotificator {
         ctx.getMatrices().translate(cx + textCenterOffsetX + offsetX, cy + offsetY);
         ctx.getMatrices().rotate(rotation);
         ctx.getMatrices().scale(scale * animationScaleX, scale * animationScaleY);
-        ctx.drawText(mc.textRenderer, activeText, centeredTextX, -th / 2, CustomColor.fromInt(activeColor).withAlpha(alpha).asInt(), true);
+        SubpixTextRenderer.drawText(ctx, mc.textRenderer, activeText, centeredTextX, -th / 2, CustomColor.fromInt(activeColor).withAlpha(alpha).asInt(), true);
         ctx.getMatrices().popMatrix();
         if (clip) ctx.disableScissor();
     }

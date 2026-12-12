@@ -1,5 +1,7 @@
 package julianh06.wynnextras.features.misc;
 
+import julianh06.wynnextras.utils.render.SubpixTextRenderer;
+
 import julianh06.wynnextras.core.WynnExtras;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
@@ -22,6 +24,6 @@ public final class SlotNumberDebugger {
         String slotNumber = Integer.toString(slot.id);
         var textRenderer = MinecraftClient.getInstance().textRenderer;
         int x = slot.x + 16 - textRenderer.getWidth(slotNumber);
-        context.drawText(textRenderer, slotNumber, x, slot.y, 0xFFFFFF55, true);
+        SubpixTextRenderer.drawText(context, textRenderer, slotNumber, x, slot.y, 0xFFFFFF55, true);
     }
 }

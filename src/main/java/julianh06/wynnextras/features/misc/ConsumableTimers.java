@@ -1,5 +1,7 @@
 package julianh06.wynnextras.features.misc;
 
+import julianh06.wynnextras.utils.render.SubpixTextRenderer;
+
 import julianh06.wynnextras.config.WynnExtrasConfig;
 import julianh06.wynnextras.core.WynnExtras;
 import julianh06.wynnextras.utils.MinecraftUtils;
@@ -557,7 +559,7 @@ public class ConsumableTimers {
 
             ctx.drawItem(row.use().icon, rowX, y);
             for (int line = 0; line < renderRow.lines().size(); line++) {
-                ctx.drawText(mc.textRenderer, renderRow.lines().get(line), rowX + 20,
+                SubpixTextRenderer.drawText(ctx, mc.textRenderer, renderRow.lines().get(line), rowX + 20,
                         y + 4 + line * (mc.textRenderer.fontHeight + 1), timeColor(secs), true);
             }
             yOffset += growUp ? -rowHeight : rowHeight;
@@ -590,7 +592,7 @@ public class ConsumableTimers {
             int alpha = p.ticksLeft >= POPUP_FADE_TICKS ? 255 : Math.max(8, p.ticksLeft * 255 / POPUP_FADE_TICKS);
             int color = (alpha << 24) | 0xFFAA00;
             int w = mc.textRenderer.getWidth(p.text);
-            ctx.drawText(mc.textRenderer, p.text, -w / 2, y, color, true);
+            SubpixTextRenderer.drawText(ctx, mc.textRenderer, p.text, -w / 2, y, color, true);
             y += 12;
         }
         ctx.getMatrices().popMatrix();

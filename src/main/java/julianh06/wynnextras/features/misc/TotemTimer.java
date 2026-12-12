@@ -1,5 +1,7 @@
 package julianh06.wynnextras.features.misc;
 
+import julianh06.wynnextras.utils.render.SubpixTextRenderer;
+
 import julianh06.wynnextras.wynncraft.item.GearType;
 import julianh06.wynnextras.wynncraft.item.WynnItemParser;
 import julianh06.wynnextras.utils.MinecraftUtils;
@@ -446,7 +448,7 @@ public class TotemTimer {
                 ctx.getMatrices().pushMatrix();
                 ctx.getMatrices().translate(baseX, baseY + i * lineH);
                 ctx.getMatrices().scale(ts, ts);
-                ctx.drawText(mc.textRenderer, line, textOffsetX, -th / 2, color, true);
+                SubpixTextRenderer.drawText(ctx, mc.textRenderer, line, textOffsetX, -th / 2, color, true);
                 ctx.getMatrices().popMatrix();
                 i++;
             }
@@ -479,7 +481,7 @@ public class TotemTimer {
             ctx.getMatrices().pushMatrix();
             ctx.getMatrices().translate(wx, wy);
             ctx.getMatrices().scale(as, as);
-            ctx.drawText(mc.textRenderer, alarmText, textOffsetX, -th / 2, color, true);
+            SubpixTextRenderer.drawText(ctx, mc.textRenderer, alarmText, textOffsetX, -th / 2, color, true);
             ctx.getMatrices().popMatrix();
         }
     }

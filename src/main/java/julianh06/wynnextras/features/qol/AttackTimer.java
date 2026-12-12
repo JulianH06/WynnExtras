@@ -1,5 +1,7 @@
 package julianh06.wynnextras.features.qol;
 
+import julianh06.wynnextras.utils.render.SubpixTextRenderer;
+
 import julianh06.wynnextras.wynncraft.state.TerritoryState;
 import julianh06.wynnextras.config.WynnExtrasConfig;
 import julianh06.wynnextras.core.WynnExtras;
@@ -471,7 +473,7 @@ public class AttackTimer {
 
         int i = 0;
         for (Text line : lines) {
-            ctx.drawTextWithShadow(mc.textRenderer, line, x, y + i * rowH, 0xFFFFFFFF);
+            SubpixTextRenderer.drawTextWithShadow(ctx, mc.textRenderer, line, x, y + i * rowH, 0xFFFFFFFF);
             i++;
         }
     }
