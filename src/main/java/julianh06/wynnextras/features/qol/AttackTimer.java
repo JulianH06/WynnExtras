@@ -163,7 +163,7 @@ public class AttackTimer {
                 String terr = ws.group("terr").trim();
                 captureQueuedAttack(terr, Integer.parseInt(ws.group("minutes")) * 60L);
 
-                // "The war for X will start in N minutes" — auto-broadcast our cached defense
+                // "The war for X will start in N minutes" - auto-broadcast our cached defense
                 if (WynnExtrasConfig.INSTANCE.attackTimerAutoBroadcast) {
                     if (terr.equals(lastSelfLookupTerritory)
                             && System.currentTimeMillis() - lastSelfLookupAt < 5000) {
@@ -423,7 +423,15 @@ public class AttackTimer {
 
     private record QueuedDefense(String territory, String defense, long startsAt, boolean used) {}
 
+    public static void renderInScreen(DrawContext ctx) {
+        renderContent(ctx);
+    }
+
     private static void render(DrawContext ctx, RenderTickCounter tickCounter) {
+        renderContent(ctx);
+    }
+
+    private static void renderContent(DrawContext ctx) {
         if (!WynnExtrasConfig.INSTANCE.attackTimerMenuEnabled) return;
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc.player == null || mc.options.hudHidden) return;
