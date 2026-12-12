@@ -5,6 +5,7 @@ import julianh06.wynnextras.event.SetEntityDataEvent;
 import julianh06.wynnextras.features.bankoverlay.BankOverlay2;
 import julianh06.wynnextras.features.chat.ChatManager;
 import julianh06.wynnextras.features.misc.ServerTpsHud;
+import julianh06.wynnextras.utils.containernav.ContainerNavigationRuntime;
 import julianh06.wynnextras.wynncraft.state.RaidState;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayNetworkHandler;
@@ -50,6 +51,7 @@ public class ClientPacketListenerMixin {
     private void wynnExtras$continueBankPageJump(InventoryS2CPacket packet, CallbackInfo ci) {
         BankOverlay2.onBankContainerUpdate(packet.syncId(), packet.revision(), -1);
         BankOverlay2.onBankPageNavigationUpdate(packet.syncId(), packet.revision(), -1);
+        ContainerNavigationRuntime.receivedContent(packet.syncId());
     }
 
     @Inject(method = "onScreenHandlerSlotUpdate", at = @At("TAIL"))
@@ -58,6 +60,7 @@ public class ClientPacketListenerMixin {
         if (packet.getSlot() == 51 || packet.getSlot() == 52) {
             BankOverlay2.onBankPageNavigationUpdate(packet.getSyncId(), packet.getRevision(), packet.getSlot());
         }
+        ContainerNavigationRuntime.receivedContent(packet.getSyncId());
     }
 
     @ModifyArg(
