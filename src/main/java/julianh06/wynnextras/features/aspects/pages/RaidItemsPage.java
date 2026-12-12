@@ -148,7 +148,7 @@ public class RaidItemsPage extends PageWidget {
         }
 
         float hDiff = hScrollTarget - hScrollOffset;
-        if (Math.abs(hDiff) < 0.5f || !WynnExtrasConfig.INSTANCE.smoothScrollToggle) hScrollOffset = hScrollTarget;
+        if (Math.abs(hDiff) < 0.5f) hScrollOffset = hScrollTarget;
         else hScrollOffset += hDiff * 0.3f * tickDelta;
 
         int widgetY = 175;
@@ -353,7 +353,7 @@ public class RaidItemsPage extends PageWidget {
             );
 
             float diff = targetOffset - actualOffset;
-            if (Math.abs(diff) < 0.5f || !WynnExtrasConfig.INSTANCE.smoothScrollToggle) actualOffset = targetOffset;
+            if (Math.abs(diff) < 0.5f) actualOffset = targetOffset;
             else actualOffset += diff * 0.3f * tickDelta;
 
             float contentStartTextY = listTop + 25f;
@@ -368,7 +368,6 @@ public class RaidItemsPage extends PageWidget {
             textY = drawItemsByRarity(ctx, textX, textY, items, "Fabled", mouseX, mouseY, listTop, contentHeight);
             textY = drawItemsByRarity(ctx, textX, textY, items, "Legendary", mouseX, mouseY, listTop, contentHeight);
             textY = drawItemsByRarity(ctx, textX, textY, items, "Rare", mouseX, mouseY, listTop, contentHeight);
-            textY = drawItemsByRarity(ctx, textX, textY, items, "Set", mouseX, mouseY, listTop, contentHeight);
             textY = drawItemsByRarity(ctx, textX, textY, items, "Unique", mouseX, mouseY, listTop, contentHeight);
             textY = drawOtherItems(ctx, textX, textY, items, mouseX, mouseY, listTop, contentHeight);
 
@@ -487,7 +486,6 @@ public class RaidItemsPage extends PageWidget {
                 case "Fabled" -> "§c";
                 case "Legendary" -> "§b";
                 case "Rare" -> "§d";
-                case "Set" -> "§a";
                 case "Unique" -> "§e";
                 default -> "§f";
             };
@@ -496,6 +494,7 @@ public class RaidItemsPage extends PageWidget {
         private String formatDisplayName(LootrunLootPoolData.LootrunItem item) {
             String name = formatRewardName(item.name);
             if (item.always) name += " §7(always)";
+            if (item.amount > 1) name += " (" + item.amount + "x)";
             return name;
         }
 

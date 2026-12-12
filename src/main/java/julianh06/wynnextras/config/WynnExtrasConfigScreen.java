@@ -118,7 +118,7 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
         category("General", 0xFF81c539)
             .add(image(logoTexture, 800, 250, 0.4f,
                     List.of(
-                            line("Welcome to WynnExtras!").center().underline().bold().scale(1.5f).color(TEXT_LIGHT),
+                            line("Welcome to WynnExtras!").center().underline().bold().scale(1.5f).color(TEXT_LIGHT).vanillaText(),
                             emptyLine(0.75f),
                             line("Our goal is to make your Wynncraft experience as smooth and as customizable as possible!").center(),
                             emptyLine(0.2f),
@@ -224,6 +224,8 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
                         () -> config.doNotFetchWynnExtrasProfileTitles, v -> config.doNotFetchWynnExtrasProfileTitles = v))
                 .add(toggle("Do Not Fetch Reset Times", "Stop fetching loot pool, lootrun, and gambit reset times from the WynnExtras server",
                         () -> config.doNotFetchWynnExtrasResetTimes, v -> config.doNotFetchWynnExtrasResetTimes = v))
+                .add(toggle("Do Not Fetch WEBuilder Data", "Use cached WEBuilder compatibility data without checking for updates",
+                        () -> config.doNotFetchWEBuilderData, v -> config.doNotFetchWEBuilderData = v))
                 .add(text("Fetch settings", "Changes apply to future requests. Some data may require a game restart to be fetched again."))
             .endSub();
 
@@ -437,7 +439,9 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
                                 () -> config.attackTimerVeryHighDefenseColor, v -> config.attackTimerVeryHighDefenseColor = v,
                                 DEFAULT_CONFIG.attackTimerVeryHighDefenseColor, DEFAULT_CONFIG.attackTimerVeryHighDefenseColor),
                         () -> config.attackTimerMenuEnabled))
-                .sub("Wars / Territory")
+            .sub("Wars / Territory")
+                .add(toggle("Guild Attack Overlay", "Replace the guild attack menu with a screen where you see everything relevant at once",
+                        () -> config.guildAttackOverlayEnabled, v -> config.guildAttackOverlayEnabled = v))
                 .add(toggle("Weekly War Count", "Show number of wars in last 7 days on HUD",
                         () -> config.weeklyWarCountEnabled, v -> config.weeklyWarCountEnabled = v))
                 .add(toggle("War DPS Info", "Show tower EHP, DPS, team DPS, and ETA during wars",
@@ -465,6 +469,10 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
                 .add(visibleWhen(toggle("Wynntils Page Jump Buttons", "Show the normal Wynntils bank page jump buttons on the left",
                         () -> config.showWynntilsBankPageJumpButtons, v -> config.showWynntilsBankPageJumpButtons = v),
                         () -> config.bankOverlayMaxRows == 1 && config.bankOverlayMaxColumns == 1))
+                .add(toggle("Allow dropping items", "Allow dropping held items outside of the bank area",
+                        () -> config.bankOverlayAllowItemDropping, v -> config.bankOverlayAllowItemDropping = v))
+                .add(toggle("Allow drop key", "Allow using the drop key on hovered items",
+                        () -> config.bankOverlayAllowDropKey, v -> config.bankOverlayAllowDropKey = v))
                 .add(toggle("Hide empty rows", "Hides rows that only have locked pages",
                         () -> config.bankOverlayHideEmptyRows, v -> config.bankOverlayHideEmptyRows = v))
                 .add(toggle("Disable sticky nameplates", "Makes bank page nameplates scroll without sticking to the top",
@@ -815,6 +823,8 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
                     () -> config.chatClickPV, v -> config.chatClickPV = v))
             .add(toggle("Bomb Share Suggestion", "Show a clickable suggestion to share bombs when someone asks about them",
                     () -> config.bombShareSuggestion, v -> config.bombShareSuggestion = v))
+            .add(toggle("WEBuilder Link Suggestion", "Show a clickable suggestion to open WynnBuilder build links in WEBuilder",
+                    () -> config.wynnBuilderChatSuggestion, v -> config.wynnBuilderChatSuggestion = v))
             .add(toggle("Bomb Rethrow Suggestion", "Show a clickable suggestion to rethrow a bomb when it expires",
                     () -> config.bombRethrowSuggestion, v -> config.bombRethrowSuggestion = v))
             .add(toggle("Right-click chat to copy", "Right-click a chat message (while chat is open) to copy it to the clipboard",
@@ -884,13 +894,13 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
                 .add(slider("Max range", "Waypoints and their text are hidden beyond this distance",
                         1, 1000, () -> config.waypointMaxRange, v -> config.waypointMaxRange = v))
             .sub("Tetris")
-                .add(slider("DAS", "Delayed Auto Shift (ms) — delay before repeated movement begins",
+                .add(slider("DAS", "Delayed Auto Shift (ms) - delay before repeated movement begins",
                         0, 300, () -> config.tetrisDAS, v -> config.tetrisDAS = v))
-                .add(slider("ARR", "Auto Repeat Rate (ms) — speed of repeated moves, 0 = instant",
+                .add(slider("ARR", "Auto Repeat Rate (ms) - speed of repeated moves, 0 = instant",
                         0, 100, () -> config.tetrisARR, v -> config.tetrisARR = v))
                 .add(slider("SDF Delay", "Soft Drop delay (ms) before fast-fall kicks in",
                         0, 300, () -> config.tetrisSDFDelay, v -> config.tetrisSDFDelay = v))
-                .add(slider("SDF", "Soft Drop Factor (ms) — soft drop repeat speed, 0 = instant",
+                .add(slider("SDF", "Soft Drop Factor (ms) - soft drop repeat speed, 0 = instant",
                         0, 100, () -> config.tetrisSDF, v -> config.tetrisSDF = v))
                 .add(toggle("Remove background blur", "Hide the background blur in the Tetris menu",
                         () -> config.hideTetrisBackgroundBlur, v -> config.hideTetrisBackgroundBlur = v))
@@ -1088,6 +1098,8 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
                     () -> config.doNotFetchWynnExtrasProfileTitles, v -> config.doNotFetchWynnExtrasProfileTitles = v))
             .add(toggle("Do Not Fetch Reset Times", "Stop fetching loot pool, lootrun, and gambit reset times from the WynnExtras server",
                     () -> config.doNotFetchWynnExtrasResetTimes, v -> config.doNotFetchWynnExtrasResetTimes = v))
+            .add(toggle("Do Not Fetch WEBuilder Data", "Use cached WEBuilder compatibility data without checking for updates",
+                    () -> config.doNotFetchWEBuilderData, v -> config.doNotFetchWEBuilderData = v))
             .add(text("Fetch settings", "Changes apply to future requests. Some data may require a game restart to be fetched again."))
         .endSub()
         .sub("Shopping List")

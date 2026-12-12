@@ -51,7 +51,7 @@ public class SearchQueryParser {
 
     private static final Pattern LEVEL_PATTERN = Pattern.compile("level:(\\d+)(?:-(\\d+)|([+-]))?", Pattern.CASE_INSENSITIVE);
     private static final Pattern CLASS_PATTERN = Pattern.compile("class:(warrior|mage|archer|assassin|shaman)", Pattern.CASE_INSENSITIVE);
-    private static final Pattern RARITY_PATTERN = Pattern.compile("rarity:(common|unique|rare|legendary|fabled|mythic|set)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern RARITY_PATTERN = Pattern.compile("rarity:(common|unique|rare|legendary|fabled|mythic)", Pattern.CASE_INSENSITIVE);
     private static final Pattern PROF_PATTERN = Pattern.compile("prof:(\\w+)", Pattern.CASE_INSENSITIVE);
     private static final Pattern MAINSCALE_PATTERN = Pattern.compile("@mainscale:(\\d+(?:\\.\\d+)?)(?:-(\\d+(?:\\.\\d+)?))?", Pattern.CASE_INSENSITIVE);
     private static final Pattern CRAFTED_PATTERN = Pattern.compile("crafted:(true|false)", Pattern.CASE_INSENSITIVE);
@@ -239,7 +239,7 @@ public class SearchQueryParser {
         if (query.minLevel != null || query.maxLevel != null) {
             fullLore = getLoreAsString(stack);
             Integer itemLevel = wynnItem != null && wynnItem.level().isPresent()
-                    ? wynnItem.level().getAsInt() : parseLevelFromLore(fullLore);
+                    ? Integer.valueOf(wynnItem.level().getAsInt()) : parseLevelFromLore(fullLore);
             if (itemLevel == null) {
                 return false;
             }

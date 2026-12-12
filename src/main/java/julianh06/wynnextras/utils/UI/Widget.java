@@ -22,6 +22,8 @@ public abstract class Widget {
     protected Consumer<Widget> onBlurCallback = null;
 
     protected UIUtils ui;
+    private double uiScaleFactor = Double.NaN;
+    private boolean skipRender;
 
     public Widget(int x, int y, int width, int height) { setBounds(x, y, width, height); }
     public Widget() { setBounds(0, 0, 0, 0); }
@@ -46,6 +48,22 @@ public abstract class Widget {
     public int getY() { return y; }
     public int getWidth() { return width; }
     public int getHeight() { return height; }
+
+    public void setUiScaleFactor(double uiScaleFactor) {
+        this.uiScaleFactor = uiScaleFactor;
+    }
+
+    public void setSkipRender(boolean skipRender) {
+        this.skipRender = skipRender;
+    }
+
+    boolean shouldSkipRender() {
+        return skipRender;
+    }
+
+    double uiScaleFactor(double fallback) {
+        return Double.isNaN(uiScaleFactor) ? fallback : uiScaleFactor;
+    }
 
     public boolean isVisible() { return visible; }
     public void setVisible(boolean visible) { this.visible = visible; }
@@ -89,14 +107,14 @@ public abstract class Widget {
     }
 
     public void draw(DrawContext ctx, int mouseX, int mouseY, float tickDelta, UIUtils ui) {
-        this.ui = ui;
+        setUi(ui);
         if(!visible || this.ui == null) return;
         hovered = contains(mouseX, mouseY);
         updateValues();
         drawBackground(ctx, mouseX, mouseY, tickDelta);
         drawContent(ctx, mouseX, mouseY, tickDelta);
         for (Widget child : children) {
-            child.draw(ctx, mouseX, mouseY, tickDelta, ui);
+            child.draw(ctx, mouseX, mouseY, tickDelta, this.ui);
         }
         drawForeground(ctx, mouseX, mouseY, tickDelta);
     }
@@ -204,7 +222,13 @@ public abstract class Widget {
     }
 
     public void setUi(UIUtils ui) {
-        this.ui = ui;
+        if (ui == null) {
+            this.ui = null;
+        } else if (this.ui == null || this.ui == ui) {
+            this.ui = ui.copy();
+        } else {
+            this.ui.updateContext(ui);
+        }
     }
 
     public UIUtils getUi() {

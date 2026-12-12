@@ -459,6 +459,8 @@ public class WynnExtrasConfig {
 
     // ==================== INVENTORY ====================
     public boolean toggleBankOverlay = true;
+    public boolean bankOverlayAllowItemDropping = false;
+    public boolean bankOverlayAllowDropKey = false;
     public boolean smoothScrollToggle = true;
     public boolean bankQuickToggle = true;
     public boolean bankAllCharactersBrowseMode = false;
@@ -576,6 +578,7 @@ public class WynnExtrasConfig {
     public boolean warDpsEnabled = false;
     public int warDpsX = 5;
     public int warDpsY = 50;
+    public boolean guildAttackOverlayEnabled = false;
     public boolean attackTimerMenuEnabled = false;
     public boolean attackTimerAutoBroadcast = false;
     public int attackTimerX = 5;
@@ -630,6 +633,7 @@ public class WynnExtrasConfig {
     // ==================== CHAT CLICK ====================
     public boolean chatClickPV = false;
     public boolean bombShareSuggestion = false;
+    public boolean wynnBuilderChatSuggestion = true;
     public boolean bombRethrowSuggestion = false;
     public boolean chatMediaPreviewEnabled = false;
     public ChatMediaPreviewLoadPolicy chatMediaPreviewLoadPolicy = ChatMediaPreviewLoadPolicy.CLICK_TO_LOAD;
@@ -665,6 +669,7 @@ public class WynnExtrasConfig {
     public boolean doNotFetchWynnExtrasGambits = false;
     public boolean doNotFetchWynnExtrasProfileTitles = false;
     public boolean doNotFetchWynnExtrasResetTimes = false;
+    public boolean doNotFetchWEBuilderData = false;
     public boolean doNotPublishOwnBadge = false;
     public boolean doNotPublishOwnAspects = false;
 

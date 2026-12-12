@@ -112,10 +112,12 @@ public abstract class ConfigOption {
                 ctx.getMatrices().pushMatrix();
                 ctx.getMatrices().translate(drawX, curY);
                 ctx.getMatrices().scale(s, s);
-                SubpixTextRenderer.drawTextWithShadow(ctx, tr, wl, 0, 0, drawColor);
+                if (dl.vanillaText) ctx.drawTextWithShadow(tr, wl, 0, 0, drawColor);
+                else SubpixTextRenderer.drawTextWithShadow(ctx, tr, wl, 0, 0, drawColor);
                 ctx.getMatrices().popMatrix();
             } else {
-                SubpixTextRenderer.drawTextWithShadow(ctx, tr, wl, drawX, curY, drawColor);
+                if (dl.vanillaText) ctx.drawTextWithShadow(tr, wl, drawX, curY, drawColor);
+                else SubpixTextRenderer.drawTextWithShadow(ctx, tr, wl, drawX, curY, drawColor);
             }
             curY += lineH;
         }

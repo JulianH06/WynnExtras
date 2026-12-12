@@ -11,10 +11,12 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.util.Identifier;
 
 import java.util.*;
+import java.util.function.BiConsumer;
 
 import static julianh06.wynnextras.utils.WynncraftApiHandler.parseStyledHtml;
 
 public class AbilityTreeWidget extends Widget {
+    private static final int SEARCH_OVERLAY_PADDING = 4;
     static Identifier backgroundTexture = Identifier.of("wynnextras", "textures/gui/profileviewer/treetabbackground.png");
     static Identifier backgroundTextureDark = Identifier.of("wynnextras", "textures/gui/profileviewer/treetabbackground_dark.png");
 
@@ -60,6 +62,25 @@ public class AbilityTreeWidget extends Widget {
 
     public static final Identifier red = Identifier.of("wynnextras", "textures/gui/profileviewer/node/red.png");
     public static final Identifier redActive = Identifier.of("wynnextras", "textures/gui/profileviewer/node/red_active.png");
+
+    private static final Identifier greenHighlight = Identifier.of(
+            "wynnextras", "textures/gui/profileviewer/node/highlight/green.png");
+    private static final Identifier whiteHighlight = Identifier.of(
+            "wynnextras", "textures/gui/profileviewer/node/highlight/white.png");
+    private static final Identifier yellowHighlight = Identifier.of(
+            "wynnextras", "textures/gui/profileviewer/node/highlight/yellow.png");
+    private static final Identifier blueHighlight = Identifier.of(
+            "wynnextras", "textures/gui/profileviewer/node/highlight/blue.png");
+    private static final Identifier purpleHighlight = Identifier.of(
+            "wynnextras", "textures/gui/profileviewer/node/highlight/purple.png");
+    private static final Identifier redHighlight = Identifier.of(
+            "wynnextras", "textures/gui/profileviewer/node/highlight/red.png");
+    private static final Identifier ultimateHighlight = Identifier.of(
+            "wynnextras", "textures/gui/profileviewer/node/highlight/selected.png");
+    private static final Identifier warningExmark = Identifier.of(
+            "wynnextras", "textures/gui/profileviewer/node/exmark_orange.png");
+    private static final Identifier errorExmark = Identifier.of(
+            "wynnextras", "textures/gui/profileviewer/node/exmark_red.png");
 
     public static final Identifier vertical = Identifier.of("wynnextras", "textures/gui/profileviewer/connector/vertical.png");
     public static final Identifier verticalActive = Identifier.of("wynnextras", "textures/gui/profileviewer/connector/vertical_active.png");
@@ -114,8 +135,8 @@ public class AbilityTreeWidget extends Widget {
 
     private int scrollOffset;
 
-    public static AbilityMapData.Node currentHoveredNode = null;
-    public static boolean loaded = false;
+    private AbilityMapData.Node currentHoveredNode;
+    private boolean loaded;
 
     public AbilityMapData classTree;
     public AbilityMapData playerTree;
@@ -125,8 +146,22 @@ public class AbilityTreeWidget extends Widget {
     private final List<NodeWidget> nodeWidgets = new ArrayList<>();
 
     private String searchInput = "";
+    private Set<String> searchIds = Set.of();
+    private boolean searchActive;
+    private Set<String> selectedIds;
+    private Set<String> warningIds = Set.of();
+    private Set<String> errorIds = Set.of();
+    private BiConsumer<String, Boolean> nodeClickListener;
+    private boolean draggingNodes;
+    private boolean dragNodeState;
+    private final Set<String> draggedNodeIds = new HashSet<>();
 
     int botLimit;
+    private boolean clipEnabled;
+    private int clipX;
+    private int clipY;
+    private int clipWidth;
+    private int clipHeight;
 
     public AbilityTreeWidget(String className, int x, int y, int width, int height, int botLimit) {
         super(x, y, width, height);
@@ -159,6 +194,77 @@ public class AbilityTreeWidget extends Widget {
 
     public void setPlayerTree(AbilityMapData playerTree) {
         this.playerTree = playerTree;
+        this.selectedIds = null;
+        refreshState();
+    }
+
+    public void setSelectedIds(Set<String> selectedIds) {
+        Set<String> copy = selectedIds == null ? null : Set.copyOf(selectedIds);
+        if (Objects.equals(this.selectedIds, copy)) return;
+        this.selectedIds = copy;
+        refreshState();
+    }
+
+    public void setNodeClickListener(BiConsumer<String, Boolean> listener) {
+        this.nodeClickListener = listener;
+    }
+
+    private boolean beginNodeDrag(AbilityMapData.Node node) {
+        if (node.meta == null || node.meta.id == null || nodeClickListener == null) return false;
+        draggingNodes = true;
+        dragNodeState = !node.unlocked;
+        draggedNodeIds.clear();
+        applyDraggedNode(node);
+        return true;
+    }
+
+    private void applyDraggedNode(AbilityMapData.Node node) {
+        if (node.meta == null || node.meta.id == null || !draggedNodeIds.add(node.meta.id)) return;
+        nodeClickListener.accept(node.meta.id, dragNodeState);
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (!insideClip(mouseX, mouseY)) return false;
+        return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
+        if (button != 0 || !draggingNodes) return super.mouseDragged(mouseX, mouseY, button, deltaX, deltaY);
+        if (!insideClip(mouseX, mouseY)) return true;
+        for (NodeWidget widget : nodeWidgets) {
+            if (widget.contains((int) mouseX, (int) mouseY)) {
+                applyDraggedNode(widget.node);
+                break;
+            }
+        }
+        return true;
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (button == 0 && draggingNodes) {
+            draggingNodes = false;
+            draggedNodeIds.clear();
+            return true;
+        }
+        return super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    private boolean insideClip(double mouseX, double mouseY) {
+        if (!clipEnabled || ui == null) return true;
+        float left = ui.sx(clipX);
+        float top = ui.sy(clipY);
+        return mouseX >= left && mouseX < left + ui.sw(clipWidth)
+                && mouseY >= top && mouseY < top + ui.sh(clipHeight);
+    }
+
+    public void setViewport(int x, int y, int width, int height, int botLimit) {
+        if (this.x == x && this.y == y && this.width == width && this.height == height
+                && this.botLimit == botLimit) return;
+        setBounds(x, y, width, height);
+        this.botLimit = botLimit;
         refreshState();
     }
 
@@ -173,6 +279,14 @@ public class AbilityTreeWidget extends Widget {
 
         this.scrollOffset = scrollOffset;
         refreshState();
+    }
+
+    public void setClipBounds(int x, int y, int width, int height) {
+        clipEnabled = true;
+        clipX = x;
+        clipY = y;
+        clipWidth = Math.max(0, width);
+        clipHeight = Math.max(0, height);
     }
 
     public void refreshState() {
@@ -190,12 +304,12 @@ public class AbilityTreeWidget extends Widget {
             if (loadedClass != null) this.classTree = loadedClass;
         }
 
-        if (this.classTree == null || this.playerTree == null) {
+        if (this.classTree == null || (this.playerTree == null && this.selectedIds == null)) {
             loaded = false;
             return;
         }
 
-        state.prepare(this.classTree, this.playerTree);
+        state.prepare(this.classTree, this.playerTree, this.selectedIds);
         for (AbilityMapData.Node n : state.abilities) {
             NodeWidget w = new NodeWidget(x, y, n, botLimit, scrollOffset);
             w.parent = this;
@@ -221,18 +335,57 @@ public class AbilityTreeWidget extends Widget {
         this.searchInput = input == null ? "" : input;
     }
 
+    public void setSearchIds(Set<String> searchIds) {
+        this.searchIds = searchIds == null ? Set.of() : Set.copyOf(searchIds);
+    }
+
+    public void setSearchActive(boolean searchActive) {
+        this.searchActive = searchActive;
+    }
+
+    public void setHighlightedIds(Set<String> warningIds, Set<String> errorIds) {
+        this.warningIds = warningIds == null ? Set.of() : Set.copyOf(warningIds);
+        this.errorIds = errorIds == null ? Set.of() : Set.copyOf(errorIds);
+    }
+
     public AbilityMapData.Node getCurrentHoveredNode() {
         return currentHoveredNode;
     }
 
     @Override
+    public void draw(DrawContext ctx, int mouseX, int mouseY, float tickDelta, UIUtils ui) {
+        if (!clipEnabled) {
+            super.draw(ctx, mouseX, mouseY, tickDelta, ui);
+            return;
+        }
+        this.ui = ui;
+        if (!visible || this.ui == null) return;
+        hovered = contains(mouseX, mouseY);
+        updateValues();
+        ui.enableScissor(clipX, clipY, clipX + clipWidth, clipY + clipHeight);
+        try {
+            drawBackground(ctx, mouseX, mouseY, tickDelta);
+            drawContent(ctx, mouseX, mouseY, tickDelta);
+            for (Widget child : children) {
+                child.draw(ctx, mouseX, mouseY, tickDelta, ui);
+            }
+            drawForeground(ctx, mouseX, mouseY, tickDelta);
+        } finally {
+            ui.disableScissor();
+        }
+    }
+
+    @Override
     protected void drawContent(DrawContext ctx, int mouseX, int mouseY, float tickDelta) {
+        currentHoveredNode = null;
         if (!loaded || state.classTree == null) return;
+
+        drawPageDividers();
 
         for (AbilityMapData.Node node : state.connectors) {
             int yStart = y + 75 + node.coordinates.y * 75 - scrollOffset;
             Identifier tex = connectorTextureFor(node);
-            if (tex != null && yStart - 25 > y && yStart - 25 < y + botLimit) {
+            if (tex != null && yStart + 111 > y && yStart - 34 < y + botLimit) {
                 ui.drawImage(tex, x + node.coordinates.x * 75 + 917, yStart - 34, 145, 145);
             }
         }
@@ -247,28 +400,101 @@ public class AbilityTreeWidget extends Widget {
         }
     }
 
+    private void drawPageDividers() {
+        int page = 0;
+        for (List<AbilityMapData.Node> nodes : state.classTree.pages.values()) {
+            int yStart = nodes.stream()
+                    .mapToInt(node -> y + 75 + node.coordinates.y * 75 - scrollOffset)
+                    .max().orElse(y);
+            page++;
+            if (page >= state.classTree.pages.size()
+                    || yStart + 125 <= y
+                    || yStart + 75 >= y + botLimit) {
+                continue;
+            }
+            ui.drawImage(pageLineTexture, x + 1000, yStart + 75, 730, 32);
+            ui.drawText(String.valueOf(page + 1), x + 1000, yStart + 110,
+                    CustomColor.fromHexString("434654"));
+        }
+    }
+
     @Override
     protected void drawForeground(DrawContext ctx, int mouseX, int mouseY, float tickDelta) {
         if (!loaded) return;
 
+        if (searchActive && clipEnabled) drawSearchOverlay(ctx, mouseX, mouseY, tickDelta);
+
         AbilityTreeData treeData = AbilityTreeCache.getClassTree(this.className);
         if (treeData != null && treeData.pages != null && searchInput != null && !searchInput.isEmpty()) {
-            String search = searchInput.toLowerCase();
-            for (Map<String, AbilityTreeData.Ability> page : treeData.pages.values()) {
-                for (AbilityTreeData.Ability ability : page.values()) {
-                    if (ability.name == null) continue;
-                    if (ability.name.toLowerCase().contains(search)) {
-                        int yStart = y + 75 + ability.coordinates.y * 75 - scrollOffset + (450 * (ability.page - 1));
-                        if (yStart - 25 > y && yStart - 25 < y + botLimit) {
-                            ui.drawRectBorders(x + ability.coordinates.x * 75 + 943, yStart - 7,
-                                    90, 90,
-                                    CustomColor.fromHexString("FFFF00"));
-                        }
+            String search = normalizedSearchText(searchInput);
+            if (!search.isEmpty()) {
+                for (AbilityMapData.Node node : state.abilities) {
+                    if (node.meta == null || node.meta.id == null) continue;
+                    Map<String, AbilityTreeData.Ability> page = treeData.pages.get(node.meta.page);
+                    if (page == null) continue;
+                    AbilityTreeData.Ability ability = findAbilityMatchForHovered(page, node);
+                    if (ability == null || ability.name == null
+                            || !normalizedSearchText(ability.name).contains(search)) continue;
+                    int xStart = x + node.coordinates.x * 75 + 925;
+                    int yStart = y + 75 + node.coordinates.y * 75 - scrollOffset;
+                    if (yStart + 88 > y && yStart - 12 < y + botLimit) {
+                        ui.drawRectBorders(xStart + 13, yStart - 12, 100, 100,
+                                CustomColor.fromHexString("FFFF00"));
                     }
                 }
             }
         }
 
+        if (!warningIds.isEmpty() || !errorIds.isEmpty()) {
+            float exmarkSize = 125.0F;
+            for (AbilityMapData.Node node : state.abilities) {
+                if (node.meta == null || node.meta.id == null) continue;
+                boolean warning = warningIds.contains(node.meta.id);
+                boolean error = errorIds.contains(node.meta.id);
+                if (!warning && !error) continue;
+                int xStart = x + node.coordinates.x * 75 + 925;
+                int yStart = y + 75 + node.coordinates.y * 75 - scrollOffset;
+                if (yStart + 100 <= y || yStart - 25 >= y + botLimit) continue;
+                float exmarkX = xStart;
+                float exmarkY = yStart - 25;
+                if (warning && error) {
+                    ui.drawImage(warningExmark, exmarkX - 22, exmarkY, exmarkSize, exmarkSize);
+                    ui.drawImage(errorExmark, exmarkX + 22, exmarkY, exmarkSize, exmarkSize);
+                } else if (warning) {
+                    ui.drawImage(warningExmark, exmarkX, exmarkY, exmarkSize, exmarkSize);
+                } else {
+                    ui.drawImage(errorExmark, exmarkX, exmarkY, exmarkSize, exmarkSize);
+                }
+            }
+        }
+
+    }
+
+    private void drawSearchOverlay(DrawContext ctx, int mouseX, int mouseY, float tickDelta) {
+        ui.disableScissor();
+        ui.drawRect(
+                clipX - SEARCH_OVERLAY_PADDING,
+                clipY - SEARCH_OVERLAY_PADDING,
+                clipWidth + SEARCH_OVERLAY_PADDING * 2,
+                clipHeight + SEARCH_OVERLAY_PADDING * 2,
+                CustomColor.fromInt(0x88000000));
+        ui.enableScissor(clipX, clipY, clipX + clipWidth, clipY + clipHeight);
+
+        for (NodeWidget nodeWidget : nodeWidgets) {
+            if (nodeWidget.node.meta != null && nodeWidget.node.meta.id != null
+                    && searchIds.contains(nodeWidget.node.meta.id)) {
+                nodeWidget.draw(ctx, mouseX, mouseY, tickDelta, ui);
+                nodeWidget.drawSearchHighlight(ui);
+            }
+        }
+    }
+
+    private String normalizedSearchText(String value) {
+        return value.toLowerCase(Locale.ROOT)
+                .replaceAll("(?i)§[0-9A-FK-ORX]", "")
+                .replaceAll("<[^>]+>", "")
+                .replaceAll("[^\\p{L}\\p{N}]+", " ")
+                .trim();
     }
 
     public void drawNodeTooltip(DrawContext ctx, int mouseX, int mouseY) {
@@ -465,44 +691,40 @@ public class AbilityTreeWidget extends Widget {
             connectors.clear();
         }
 
-        void prepare(AbilityMapData classTree, AbilityMapData playerTree) {
+        void prepare(AbilityMapData classTree, AbilityMapData playerTree, Set<String> selectedIds) {
             this.classTree = classTree;
             this.playerTree = playerTree;
-            for (List<AbilityMapData.Node> nodes : this.playerTree.pages.values()) {
-                for (AbilityMapData.Node node : nodes) {
-                    if (node.meta != null) {
-                        if ("ability".equals(node.type) && node.meta.id != null) {
-                            unlockedIds.add(node.meta.id);
-                        } else if ("connector".equals(node.type)) {
-                            connectorCoordinates.add(new Pair<>(node.coordinates.x, node.coordinates.y));
+            if (selectedIds != null) {
+                unlockedIds.addAll(selectedIds);
+            } else {
+                for (List<AbilityMapData.Node> nodes : this.playerTree.pages.values()) {
+                    for (AbilityMapData.Node node : nodes) {
+                        if (node.meta != null) {
+                            if ("ability".equals(node.type) && node.meta.id != null) {
+                                unlockedIds.add(node.meta.id);
+                            } else if ("connector".equals(node.type)) {
+                                connectorCoordinates.add(new Pair<>(node.coordinates.x, node.coordinates.y));
+                            }
                         }
                     }
                 }
             }
-            int i = 0;
             for (List<AbilityMapData.Node> nodes : this.classTree.pages.values()) {
-                int yStart = Integer.MIN_VALUE;
                 for (AbilityMapData.Node node : nodes) {
-                    yStart = Math.max(yStart, y + 75 + node.coordinates.y * 75 - scrollOffset);
                     if (node.meta != null) {
                         if ("ability".equals(node.type) && node.meta.id != null) {
                             node.unlocked = unlockedIds.contains(node.meta.id);
                         } else {
                             Pair<Integer, Integer> coords = new Pair<>(node.coordinates.x, node.coordinates.y);
-                            node.unlocked = connectorCoordinates.contains(coords);
+                            node.unlocked = selectedIds == null
+                                    ? connectorCoordinates.contains(coords)
+                                    : node.meta.paths != null && node.meta.paths.stream().anyMatch(path ->
+                                            path.size() >= 2 && unlockedIds.contains(path.get(0))
+                                                    && unlockedIds.contains(path.get(1)));
                         }
                     }
                     if ("ability".equals(node.type)) abilities.add(node);
                     else connectors.add(node);
-                }
-                i++;
-                if(ui == null) return;
-                if(i < this.classTree.pages.size() && yStart + 75 > y && yStart + 75 < y + botLimit) {
-                    ui.drawImage(pageLineTexture, x + 1000, yStart + 75, 730, 32);
-                    if(i == 1 && yStart - 400 > y && yStart - 400 < y + botLimit) {
-                        ui.drawText(String.valueOf(i), x + 1000, yStart - 400, CustomColor.fromHexString("434654"));
-                    }
-                    ui.drawText(String.valueOf(i + 1), x + 1000, yStart + 110, CustomColor.fromHexString("434654"));
                 }
             }
         }
@@ -558,16 +780,45 @@ public class AbilityTreeWidget extends Widget {
                     }
                 }
             }
-            if(texture != null && yStart - 25 > y && yStart - 25 < y + botLimit) {
+            if(texture != null && yStart + 100 > y && yStart - 25 < y + botLimit) {
                 ui.drawImage(texture, xStart, yStart - 25, 125, 125);
                 if(overlay != null) {
                     ui.drawImage(overlay, xStart, yStart - 25, 125, 125);
                 }
-                if(contains(mouseX, mouseY) && mouseY < ui.sy(y + botLimit + 25) && mouseY > ui.sy(y + 100)) {
-                    currentHoveredNode = node;
+                if(contains(mouseX, mouseY)
+                        && mouseY < ui.sy(y + botLimit)
+                        && mouseY >= ui.sy(y)) {
+                    if (parent instanceof AbilityTreeWidget tree) tree.currentHoveredNode = node;
                 }
             }
         }
+
+        private void drawSearchHighlight(UIUtils ui) {
+            int xStart = x + node.coordinates.x * 75 + 925;
+            int yStart = y + 75 + node.coordinates.y * 75 - scrollOffset;
+            if (yStart + 100 <= y || yStart - 25 >= y + botLimit) return;
+
+            String iconName = ((AbilityMapData.Icon.IconValue) ((AbilityMapData.Icon) node.meta.icon).value).name;
+            Identifier texture = switch (iconName) {
+                case "abilityTree.nodeWarrior", "abilityTree.nodeShaman", "abilityTree.nodeArcher",
+                     "abilityTree.nodeMage", "abilityTree.nodeAssassin" -> greenHighlight;
+                case "abilityTree.nodeWhite" -> whiteHighlight;
+                case "abilityTree.nodeYellow" -> yellowHighlight;
+                case "abilityTree.nodeBlue" -> blueHighlight;
+                case "abilityTree.nodePurple" -> purpleHighlight;
+                case "abilityTree.nodeRed" -> redHighlight;
+                default -> iconName.startsWith("abilityTree.ultimate") ? ultimateHighlight : null;
+            };
+            if (texture != null) ui.drawImage(texture, xStart, yStart - 25, 125, 125);
+        }
+
+        @Override
+        protected boolean onClick(int button) {
+            if (button != 0 || node.meta == null || node.meta.id == null
+                    || !(parent instanceof AbilityTreeWidget tree) || tree.nodeClickListener == null) {
+                return false;
+            }
+            return tree.beginNodeDrag(node);
+        }
     }
 }
-

@@ -4,7 +4,6 @@ import julianh06.wynnextras.core.WynnExtras;
 import julianh06.wynnextras.utils.colors.CustomColor;
 import julianh06.wynnextras.utils.MinecraftUtils;
 import julianh06.wynnextras.utils.render.RenderUtils;
-import julianh06.wynnextras.config.WynnExtrasConfig;
 import julianh06.wynnextras.features.guildviewer.data.GuildData;
 import julianh06.wynnextras.features.profileviewer.OpenInBrowserButton;
 import julianh06.wynnextras.features.profileviewer.PV;
@@ -92,11 +91,10 @@ public class GVScreen extends WEScreen {
     public static BannerBlockEntity bannerBlockEntity;
     public static BannerGuiElementState bannerGuiState;
 
-    protected GVScreen(String guild) {
+    protected GVScreen() {
         super(Text.of("guild viewer"));
         openInBrowserButton = null;
         searchBar = null;
-        PVScreen.currentTab = PVScreen.Tab.General;
     }
 
     @Override
@@ -116,7 +114,7 @@ public class GVScreen extends WEScreen {
 
     @Override
     public void updateValues() {
-        int xStart = getLogicalWidth() / 2 - 900/* - (getLogicalWidth() - 1800 < 200 ? 50 : 0)*/;
+        int xStart = getLogicalWidth() / 2 - 900;
         int yStart = getLogicalHeight() / 2 - 375;
         backgroundImageWidget.setBounds(xStart, yStart, 1800, 750);
         darkModeToggleWidget.setBounds(xStart + 1800 - 120, yStart + 750, 120, 60);
@@ -154,7 +152,7 @@ public class GVScreen extends WEScreen {
         float snapValue = 0.5f;
         float speed = 0.3f;
         float diff = (targetOffset - actualOffset);
-        if(Math.abs(diff) < snapValue || !WynnExtrasConfig.INSTANCE.smoothScrollToggle || scrollBarWidget.scrollBarButtonWidget.isHeld) actualOffset = targetOffset;
+        if(Math.abs(diff) < snapValue || scrollBarWidget.scrollBarButtonWidget.isHeld) actualOffset = targetOffset;
         else actualOffset += diff * speed * delta;
         if(actualOffset < 0) actualOffset = 0;
 

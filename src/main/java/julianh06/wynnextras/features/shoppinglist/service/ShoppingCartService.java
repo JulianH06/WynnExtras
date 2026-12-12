@@ -61,8 +61,9 @@ public class ShoppingCartService {
         try {
             if (original != null) cart.remove(original);
             if (identityChanged && snapshot.contains(replacement) && policy == ExistingEntryPolicy.ADD) {
-                int existing = original != null && original.equals(replacement) ? 0 : snapshot.count(replacement);
-                cart.set(replacement, Math.addExact(existing, amount));
+                cart.add(replacement, amount);
+            } else if (!identityChanged && snapshot.count(original) == amount) {
+                cart.add(replacement, amount, snapshot.speedAmount(original));
             } else {
                 cart.set(replacement, amount);
             }

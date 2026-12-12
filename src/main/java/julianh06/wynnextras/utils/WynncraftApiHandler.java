@@ -52,7 +52,7 @@ public class WynncraftApiHandler {
     // All requests share the same client.
     private static final CompletableFuture<HttpClient> HTTP_CLIENT_FUTURE = CompletableFuture.supplyAsync(() ->
             HttpClient.newBuilder()
-                    .connectTimeout(Duration.ofSeconds(5))
+                    .connectTimeout(Duration.ofSeconds(10))
                     .build());
 
     private static CompletableFuture<HttpResponse<String>> sendAsync(HttpRequest request) {
@@ -77,6 +77,8 @@ public class WynncraftApiHandler {
     private static volatile Integer contentCompletionMax;
     private static volatile long contentCompletionMaxFetchedAt;
     private static final long CONTENT_COMPLETION_MAX_CACHE_MS = 3_600_000;
+    private static final Map<String, CompletableFuture<JsonObject>> CLASS_ABILITY_MAPS = new HashMap<>();
+    private static final Map<String, CompletableFuture<JsonObject>> CLASS_ABILITY_TREES = new HashMap<>();
 
     public static class ApiLootPool {
         public String name;
@@ -546,6 +548,38 @@ public class WynncraftApiHandler {
                     .collect(Collectors.toSet());
             return loadedClasses.containsAll(classes);
         }
+    }
+
+    private static Set<String> getOfficialAspectNames(List<ApiAspect> aspectList, List<String> classes) {
+        if (!hasAllAspectClasses(aspectList, classes)) return Set.of();
+
+        synchronized (aspectList) {
+            return aspectList.stream()
+                    .map(ApiAspect::getName)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toCollection(LinkedHashSet::new));
+        }
+    }
+
+    /**
+     * Returns only aspects known by the complete official Wynncraft catalogue.
+     * The persisted data is intentionally left unchanged as a safety fallback.
+     */
+    public static List<Aspect> filterAspectsToOfficial(List<Aspect> aspects) {
+        if (aspects == null || aspects.isEmpty()) return aspects;
+
+        List<String> classes = List.of("warrior", "shaman", "mage", "archer", "assassin");
+        List<ApiAspect> catalogue = fetchAllAspects();
+        Set<String> officialNames = getOfficialAspectNames(catalogue, classes);
+        if (officialNames.isEmpty()) return aspects;
+
+        Map<String, Aspect> filtered = new LinkedHashMap<>();
+        for (Aspect aspect : aspects) {
+            if (aspect != null && officialNames.contains(aspect.getName())) {
+                filtered.putIfAbsent(aspect.getName(), aspect);
+            }
+        }
+        return new ArrayList<>(filtered.values());
     }
 
     /** Default: silent on lookup failure. Auto-fetchers (GV/ProfessionOverlay/CharacterModelMixin etc.)
@@ -1156,6 +1190,13 @@ public class WynncraftApiHandler {
                             for (int i = 0; i < json.size(); i++) {
                                 JsonObject entry = json.get(i).getAsJsonObject();
                                 LeaderboardEntry player = gson.fromJson(entry, LeaderboardEntry.class);
+                                int officialAspectCount = getOfficialAspectNames(
+                                        fetchAllAspects(),
+                                        List.of("warrior", "shaman", "mage", "archer", "assassin")
+                                ).size();
+                                if (officialAspectCount > 0) {
+                                    player.maxAspectCount = Math.min(player.maxAspectCount, officialAspectCount);
+                                }
                                 result.add(player);
                             }
                             return result;
@@ -1239,25 +1280,52 @@ public class WynncraftApiHandler {
     }
 
     public static CompletableFuture<AbilityMapData> fetchClassAbilityMap(String className) {
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create("https://api.wynncraft.com/v3/ability/map/" + className))
-                .GET()
-                .build();
-
-        return sendAsync(request)
-                .thenApply(HttpResponse::body)
-                .thenApply(WynncraftApiHandler::parseAbilityMapData);
+        return fetchClassAbilityMapJson(className)
+                .thenApply(json -> parseAbilityMapData(json.toString()));
     }
 
     public static CompletableFuture<AbilityTreeData> fetchClassAbilityTree(String className) {
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create("https://api.wynncraft.com/v3/ability/tree/" + className))
-                .GET()
-                .build();
+        return fetchClassAbilityTreeJson(className)
+                .thenApply(json -> parseAbilityTreeData(json.toString()));
+    }
 
-        return sendAsync(request)
-                .thenApply(HttpResponse::body)
-                .thenApply(WynncraftApiHandler::parseAbilityTreeData);
+    public static synchronized CompletableFuture<JsonObject> fetchClassAbilityMapJson(String className) {
+        return fetchClassAbilityJson(CLASS_ABILITY_MAPS, "map", className);
+    }
+
+    public static synchronized CompletableFuture<JsonObject> fetchClassAbilityTreeJson(String className) {
+        return fetchClassAbilityJson(CLASS_ABILITY_TREES, "tree", className);
+    }
+
+    private static CompletableFuture<JsonObject> fetchClassAbilityJson(
+            Map<String, CompletableFuture<JsonObject>> cache, String type, String className
+    ) {
+        CompletableFuture<JsonObject> existing = cache.get(className);
+        if (existing != null) return existing;
+        CompletableFuture<JsonObject> created = fetchClassAbilityJson(type, className);
+        cache.put(className, created);
+        created.whenComplete((result, exception) -> {
+            if (exception == null) return;
+            synchronized (WynncraftApiHandler.class) {
+                cache.remove(className, created);
+            }
+        });
+        return created;
+    }
+
+    private static CompletableFuture<JsonObject> fetchClassAbilityJson(String type, String className) {
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create("https://api.wynncraft.com/v3/ability/" + type + "/" + className))
+                .GET().build();
+        return sendAsync(request).thenApply(response -> {
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                throw new IllegalStateException("Wynncraft ability " + type + " returned HTTP "
+                        + response.statusCode());
+            }
+            JsonElement json = JsonParser.parseString(response.body());
+            if (!json.isJsonObject()) throw new IllegalStateException("Wynncraft ability response is not an object");
+            return json.getAsJsonObject();
+        });
     }
 
     private static PlayerData parsePlayerData(String json) {
@@ -1428,7 +1496,7 @@ public class WynncraftApiHandler {
 
 
     private static Text parseSpan(String html, Style inheritedStyle) {
-        MutableText result = null;
+        MutableText result = Text.empty();
 
         int index = 0;
         while (index < html.length()) {
@@ -1437,7 +1505,7 @@ public class WynncraftApiHandler {
                 String remaining = stripHtml(html.substring(index));
                 if (!remaining.isEmpty()) {
                     MutableText piece = Text.literal(remaining).setStyle(inheritedStyle);
-                    result = (result == null) ? piece : result.append(piece);
+                    result.append(piece);
                 }
                 break;
             }
@@ -1445,7 +1513,7 @@ public class WynncraftApiHandler {
             String before = stripHtml(html.substring(index, spanStart));
             if (!before.isEmpty()) {
                 MutableText piece = Text.literal(before).setStyle(inheritedStyle);
-                result = (result == null) ? piece : result.append(piece);
+                result.append(piece);
             }
 
             int tagEnd = html.indexOf(">", spanStart);
@@ -1476,6 +1544,9 @@ public class WynncraftApiHandler {
             if (style.contains("font-weight:bold") || style.contains("font-weight:bolder")) {
                 newStyle = newStyle.withBold(true);
             }
+            if (style.contains("text-decoration: underline")) {
+                newStyle = newStyle.withUnderline(true);
+            }
 
             if (classAttr != null && !classAttr.isEmpty()) {
                 if (classAttr.contains("font-common")) {
@@ -1487,12 +1558,12 @@ public class WynncraftApiHandler {
 
             Text parsedInner = parseSpan(inner, newStyle);
             MutableText piece = parsedInner instanceof MutableText ? (MutableText) parsedInner : Text.literal(parsedInner.getString()).setStyle(newStyle);
-            result = (result == null) ? piece : result.append(piece);
+            result.append(piece);
 
             index = spanEnd + "</span>".length();
         }
 
-        return (result == null) ? Text.empty() : result;
+        return result;
     }
 
     public static String stripHtml(String input) {

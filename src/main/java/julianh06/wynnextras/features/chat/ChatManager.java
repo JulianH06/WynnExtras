@@ -5,8 +5,14 @@ import julianh06.wynnextras.annotations.WEModule;
 import julianh06.wynnextras.core.WynnExtras;
 import julianh06.wynnextras.core.loader.WELoader;
 import julianh06.wynnextras.event.ChatEvent;
+import julianh06.wynnextras.features.inventory.TradeMarketComparisonPanel;
+import julianh06.wynnextras.features.shoppinglist.service.ShoppingListTradeMarketSlotMatcher;
+import julianh06.wynnextras.features.shoppinglist.service.ShoppingListTradeMarketSearchService;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.screen.ingame.HandledScreen;
 import net.minecraft.client.network.ClientPlayerEntity;
+import net.minecraft.screen.slot.Slot;
+import net.minecraft.screen.slot.SlotActionType;
 import net.minecraft.text.Text;
 import net.neoforged.bus.api.SubscribeEvent;
 import julianh06.wynnextras.event.KeyInputEvent;
@@ -48,9 +54,29 @@ public class ChatManager implements WELoader {
 
        boolean containsCancel = msg.contains("cancel") || msg.contains("clear");
        if (currentChannel != ChatChannel.ALL && msg.contains("type") && containsCancel) {
-           awaitingRawInput = true;
-           rawInputExpireTime = System.currentTimeMillis() + 30_000;
+           awaitRawInput();
        }
+    }
+
+    public static void onSlotClick(int syncId, int slotId, int button, SlotActionType actionType) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (currentChannel == ChatChannel.ALL || ShoppingListTradeMarketSearchService.isWorkflowActive()
+                || button != 0 || actionType != SlotActionType.PICKUP
+                || !(client.currentScreen instanceof HandledScreen<?> screen)
+                || !TradeMarketComparisonPanel.isInTradeMarket()
+                || screen.getScreenHandler().syncId != syncId
+                || slotId < 0 || slotId >= screen.getScreenHandler().slots.size()) return;
+
+        Slot slot = screen.getScreenHandler().slots.get(slotId);
+        if (client.player != null && slot.inventory != client.player.getInventory() && slot.hasStack()
+                && ShoppingListTradeMarketSlotMatcher.isSearchFilterLabel(slot.getStack().getName().getString())) {
+            awaitRawInput();
+        }
+    }
+
+    private static void awaitRawInput() {
+        awaitingRawInput = true;
+        rawInputExpireTime = System.currentTimeMillis() + 30_000;
     }
 
     @SubscribeEvent

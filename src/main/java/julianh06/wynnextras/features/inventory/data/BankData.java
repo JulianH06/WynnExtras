@@ -25,6 +25,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -37,38 +38,47 @@ public abstract class BankData {
         thread.setDaemon(true);
         return thread;
     });
+    private static final ConcurrentHashMap<Path, AtomicLong> ASYNC_SAVE_GENERATIONS = new ConcurrentHashMap<>();
 
     private int lastPage = 1;
     @SerializedName("BankPages")
     private HashMap<Integer, List<ItemStack>> bankPages = new HashMap<>();
     @SerializedName("BankPageNames")
     private HashMap<Integer, String> bankPageNames = new HashMap<>();
-    private String characterNickname = null; // For character banks - stores the character's class name (e.g., "Dark Wizard")
+    private String characterNickname = null;
+    private String characterClass = null;
     private int characterLevel = 0; // For character banks - stores the character's combat level
     private List<String> characterGamemode = List.of();
     private ItemStack lastHeldWeapon = ItemStack.EMPTY;
     private List<ItemStack> playerInventory = List.of();
     private List<ItemStack> playerArmor = List.of();
+    private transient List<ItemStack> ingredientPouch = null;
     /** Per-page bag counts keyed by "RAID|TIER" (e.g. "NOG|LEGENDARY" -> 3). Stored as plain
      *  numbers so they survive serialization without depending on Wynntils item annotations. */
     private HashMap<Integer, HashMap<String, Integer>> bagCounts = new HashMap<>();
-    private final AtomicLong asyncSaveGeneration = new AtomicLong();
-
     public abstract Path getConfigPath();
 
     public void save() {
-        asyncSaveGeneration.incrementAndGet();
-        writeToPath(getConfigPath(), this);
+        Path path = getConfigPath();
+        saveGeneration(path).incrementAndGet();
+        writeToPath(path, this);
     }
 
     public void saveAsyncDebounced() {
         Path path = getConfigPath();
         BankDataSaveSnapshot snapshot = createSaveSnapshot();
-        long generation = asyncSaveGeneration.incrementAndGet();
+        AtomicLong pathGeneration = saveGeneration(path);
+        long generation = pathGeneration.incrementAndGet();
         SAVE_EXECUTOR.schedule(() -> {
-            if (asyncSaveGeneration.get() != generation) return;
+            if (pathGeneration.get() != generation) {
+                return;
+            }
             writeToPath(path, snapshot);
         }, ASYNC_SAVE_DELAY_MS, TimeUnit.MILLISECONDS);
+    }
+
+    private static AtomicLong saveGeneration(Path path) {
+        return ASYNC_SAVE_GENERATIONS.computeIfAbsent(path.toAbsolutePath().normalize(), ignored -> new AtomicLong());
     }
 
     private static void writeToPath(Path path, Object data) {
@@ -114,11 +124,13 @@ public abstract class BankData {
                     this.lastPage = loaded.lastPage;
                     this.bankPageNames = loaded.bankPageNames != null ? loaded.bankPageNames : new HashMap<>();
                     this.characterNickname = loaded.characterNickname;
+                    this.characterClass = loaded.characterClass;
                     this.characterLevel = loaded.characterLevel;
                     this.characterGamemode = loaded.characterGamemode != null ? List.copyOf(loaded.characterGamemode) : List.of();
                     this.lastHeldWeapon = loaded.lastHeldWeapon == null ? ItemStack.EMPTY : loaded.lastHeldWeapon.copy();
                     this.playerInventory = loaded.playerInventory != null ? loaded.playerInventory : List.of();
                     this.playerArmor = loaded.playerArmor != null ? loaded.playerArmor : List.of();
+                    this.ingredientPouch = null;
                     this.bagCounts = loaded.bagCounts != null ? loaded.bagCounts : new HashMap<>();
                 } else {
                     clearData();
@@ -137,11 +149,13 @@ public abstract class BankData {
         this.lastPage = 1;
         this.bankPageNames = new HashMap<>();
         this.characterNickname = null;
+        this.characterClass = null;
         this.characterLevel = 0;
         this.characterGamemode = List.of();
         this.lastHeldWeapon = ItemStack.EMPTY;
         this.playerInventory = List.of();
         this.playerArmor = List.of();
+        this.ingredientPouch = null;
         this.bagCounts = new HashMap<>();
     }
 
@@ -173,6 +187,10 @@ public abstract class BankData {
         return characterLevel;
     }
 
+    public String getCharacterClass() {
+        return characterClass;
+    }
+
     public List<String> getCharacterGamemode() {
         return characterGamemode == null ? List.of() : characterGamemode;
     }
@@ -192,6 +210,11 @@ public abstract class BankData {
     public void setCharacterInfo(String characterNickname, int characterLevel, List<String> characterGamemode) {
         setCharacterInfo(characterNickname, characterLevel);
         this.characterGamemode = characterGamemode == null ? List.of() : List.copyOf(characterGamemode);
+    }
+
+    public void setCharacterState(String characterClass, int characterLevel) {
+        this.characterClass = characterClass;
+        this.characterLevel = characterLevel;
     }
 
     public ItemStack getLastHeldWeapon() {
@@ -215,6 +238,18 @@ public abstract class BankData {
         this.playerArmor = copyItemList(playerArmor);
     }
 
+    public boolean hasIngredientPouchSnapshot() {
+        return ingredientPouch != null;
+    }
+
+    public List<ItemStack> getIngredientPouch() {
+        return ingredientPouch == null ? List.of() : ingredientPouch;
+    }
+
+    public void setIngredientPouchSnapshot(List<ItemStack> ingredientPouch) {
+        this.ingredientPouch = copyItemList(ingredientPouch);
+    }
+
     public HashMap<Integer, HashMap<String, Integer>> getBagCounts() {
         return bagCounts;
     }
@@ -232,6 +267,7 @@ public abstract class BankData {
         snapshot.bankPages = copyBankPages(bankPages);
         snapshot.bankPageNames = bankPageNames == null ? new HashMap<>() : new HashMap<>(bankPageNames);
         snapshot.characterNickname = characterNickname;
+        snapshot.characterClass = characterClass;
         snapshot.characterLevel = characterLevel;
         snapshot.characterGamemode = characterGamemode == null ? List.of() : List.copyOf(characterGamemode);
         snapshot.lastHeldWeapon = lastHeldWeapon == null ? ItemStack.EMPTY : lastHeldWeapon.copy();
@@ -262,6 +298,7 @@ public abstract class BankData {
         @SerializedName("BankPageNames")
         private HashMap<Integer, String> bankPageNames = new HashMap<>();
         private String characterNickname = null;
+        private String characterClass = null;
         private int characterLevel = 0;
         private List<String> characterGamemode = List.of();
         private ItemStack lastHeldWeapon = ItemStack.EMPTY;

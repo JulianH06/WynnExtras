@@ -16,8 +16,8 @@ out vec4 fragColor;
 
 vec4 fetchTexel(ivec2 pos, ivec2 maxPos) {
     bool knownRect = glyphRect.z > glyphRect.x && glyphRect.w > glyphRect.y;
-    if (knownRect && (any(lessThan(pos, glyphRect.xy)) || any(greaterThanEqual(pos, glyphRect.zw)))) {
-        return vec4(0.0);
+    if (knownRect) {
+        pos = clamp(pos, glyphRect.xy, glyphRect.zw - ivec2(1));
     }
     return texelFetch(Sampler0, clamp(pos, ivec2(0), maxPos), 0);
 }

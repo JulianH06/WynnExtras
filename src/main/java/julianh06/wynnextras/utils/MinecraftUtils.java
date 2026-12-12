@@ -123,12 +123,11 @@ public class MinecraftUtils {
     }
 
     public static void playSoundUI(SoundEvent sound) {
-        playSoundUI(sound, 1f);
+        playSoundUI(sound, 0.25f);
     }
 
     public static void playSoundUI(SoundEvent sound, float volume) {
-        ClientPlayerEntity player = localPlayerOrNull();
-        if (player != null) player.playSound(sound, volume, 1f);
+        playSoundUI(sound, volume, 1f);
     }
 
     public static void playSoundUI(SoundEvent sound, float volume, float pitch) {
