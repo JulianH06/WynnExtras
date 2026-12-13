@@ -148,7 +148,7 @@ public class BombRethrow {
     private static String normalizeChatMessage(String message) {
         if (message == null) return "";
         return message.replaceAll("§(?:#[0-9a-fA-F]{8}|[0-9a-fk-orA-FK-OR])", "")
-                .replaceAll("\\p{Co}", " ")
+                .replaceAll("[\\p{Co}\\x{CFFFC}\\x{D0006}]", " ")
                 .replaceAll("(?U)\\s+", " ")
                 .trim();
     }

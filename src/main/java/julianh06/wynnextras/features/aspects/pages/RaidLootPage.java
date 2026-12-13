@@ -1,5 +1,6 @@
 package julianh06.wynnextras.features.aspects.pages;
 
+import julianh06.wynnextras.config.WynnExtrasConfig;
 import julianh06.wynnextras.features.aspects.AspectScreen;
 import julianh06.wynnextras.features.raid.RaidLootConfig;
 import julianh06.wynnextras.features.raid.RaidLootData;
@@ -185,10 +186,12 @@ public class RaidLootPage extends PageWidget {
         }
 
         // Per-raid breakdown
-        startY = 620;
+        boolean scanningEnabled = WynnExtrasConfig.INSTANCE.automaticAspectScanning;
+        startY = scanningEnabled ? 620 : 600;
+        int breakdownSpacing = scanningEnabled ? 30 : 24;
         if (raidToggleWidgets.stream().anyMatch(widget -> widget.toggled)) {
             ui.drawCenteredText("§e§lPER-RAID BREAKDOWN", centerX, startY);
-            startY += 40;
+            startY += scanningEnabled ? 40 : 30;
 
             for (int i = 0; i < RAID_CODES.length; i++) {
                 if (!raidToggleWidgets.get(i).toggled) continue;
@@ -196,7 +199,7 @@ public class RaidLootPage extends PageWidget {
                 RaidLootData.RaidSpecificLoot raidStats = lootData.perRaidData.get(RAID_CODES[i]);
                 if (raidStats == null) {
                     ui.drawCenteredText(RAID_COLORS[i] + "§l" + RAID_NAMES[i] + ": §7No data", centerX, startY);
-                    startY += 30;
+                    startY += breakdownSpacing;
                     continue;
                 }
 
@@ -226,8 +229,14 @@ public class RaidLootPage extends PageWidget {
                     }
                     ui.drawCenteredText(RAID_COLORS[i] + "§l" + RAID_NAMES[i] + ": §f" + runs + " runs §8| §a" + emeraldText + " total", centerX, startY);
                 }
-                startY += 30;
+                startY += breakdownSpacing;
             }
+        }
+
+        if (!scanningEnabled) {
+            startY += 10;
+            drawAspectStats(centerX, startY, combinedStats, totalRuns, true);
+            ui.drawCenteredText("§7Automatic aspect scanning must be enabled to track aspects", centerX, startY + lineHeight);
         }
     }
 
@@ -265,7 +274,9 @@ public class RaidLootPage extends PageWidget {
         ui.drawCenteredText("§c§lWards/Run: §f" + String.format("%.2f", (double) stats.totalWards / totalRuns), centerX, startY);
         startY += lineHeight;
 
-        ui.drawCenteredText("§5§lAspects/Run: §f" + String.format("%.2f", (double)stats.totalAspects / totalRuns) + " §7(§5" + String.format("%.2f", (double)stats.mythicAspects / totalRuns) + " §7mythic§7)", centerX, startY);
+        if (WynnExtrasConfig.INSTANCE.automaticAspectScanning) {
+            drawAspectStats(centerX, startY, stats, totalRuns, false);
+        }
     }
 
     private void renderTotalStats(DrawContext context, int centerX, int startY, int lineHeight,
@@ -301,7 +312,22 @@ public class RaidLootPage extends PageWidget {
         ui.drawCenteredText("§c§lWards: §f" + stats.totalWards, centerX, startY);
         startY += lineHeight;
 
-        ui.drawCenteredText("§5§lAspects: §f" + stats.totalAspects + " §7(§5" + stats.mythicAspects + " §7mythic, §c" + stats.fabledAspects + " §7fabled, §b" + stats.legendaryAspects + " §7legendary§7)", centerX, startY);
+        if (WynnExtrasConfig.INSTANCE.automaticAspectScanning) {
+            drawAspectStats(centerX, startY, stats, totalRuns, false);
+        }
+    }
+
+    private void drawAspectStats(int centerX, int y, RaidLootData.RaidSpecificLoot stats, int totalRuns, boolean disabled) {
+        String text;
+        if (showRates && totalRuns > 0) {
+            text = "§5§lAspects/Run: §f" + String.format("%.2f", (double) stats.totalAspects / totalRuns)
+                    + " §7(§5" + String.format("%.2f", (double) stats.mythicAspects / totalRuns) + " §7mythic§7)";
+        } else {
+            text = "§5§lAspects: §f" + stats.totalAspects + " §7(§5" + stats.mythicAspects
+                    + " §7mythic, §c" + stats.fabledAspects + " §7fabled, §b" + stats.legendaryAspects + " §7legendary§7)";
+        }
+        if (disabled) text = "§8" + text.replaceAll("§[0-9a-fklmnor]", "");
+        ui.drawCenteredText(text, centerX, y);
     }
 
     @Override

@@ -9,6 +9,7 @@ import julianh06.wynnextras.utils.render.VerticalAlignment;
 import julianh06.wynnextras.config.WynnExtrasConfig;
 import julianh06.wynnextras.core.WynnExtras;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.ChatScreen;
@@ -40,6 +41,7 @@ public class RaidLootTrackerOverlay {
     private static double dragStartY = 0;
     private static ArrowClick pendingArrowClick = ArrowClick.NONE;
     private static boolean pendingEditClick = false;
+    private static boolean pendingLockClick = false;
     private static String pendingLineClick = null;
     private static int activeButton = -1;
     private static boolean editMode = false;
@@ -98,6 +100,7 @@ public class RaidLootTrackerOverlay {
     private static int[] modeRightArrowBounds = new int[4];
     private static int[] modeNameBounds = new int[4];
     private static int[] editButtonBounds = new int[4];
+    private static int[] lockButtonBounds = new int[4];
 
     // Reward chest coordinates for proximity check
     private static final Map<String, double[]> REWARD_CHEST_COORDS = Map.of(
@@ -140,6 +143,9 @@ public class RaidLootTrackerOverlay {
 
     public static void register() {
         HudRenderCallback.EVENT.register(RaidLootTrackerOverlay::render);
+        ScreenEvents.AFTER_INIT.register((client, screen, width, height) ->
+                ScreenEvents.afterRender(screen).register((s, context, mouseX, mouseY, tickDelta) ->
+                        renderOnScreen(context, mouseX, mouseY)));
     }
 
     private static void loadConfig() {
@@ -226,6 +232,12 @@ public class RaidLootTrackerOverlay {
 
         // Compute effective width (background + layout) so long labels/values don't overflow
         effectiveWidth = Math.max(WIDTH, cachedMaxContentWidth(config, compact, selectedFilter));
+        if (canEdit && editMode) {
+            effectiveWidth = Math.max(effectiveWidth, (int) Math.ceil(getTextWidth("[WE] Raid Loot") +
+                    getTextWidth("  [Edit: ON]")));
+            effectiveWidth = Math.max(effectiveWidth, (int) Math.ceil(getTextWidth("[◀ " + selectedFilter + " ▶]  [◀ "
+                    + MODES[config.raidLootTrackerMode.ordinal()] + " ▶]  [Lock Location]")));
+        }
 
         // Get appropriate data
         RaidLootData.RaidSpecificLoot displayData;
@@ -313,7 +325,16 @@ public class RaidLootTrackerOverlay {
         } else {
             editButtonBounds = new int[4];
         }
+        lockButtonBounds = new int[4];
         y += LINE_HEIGHT + 2;
+
+        float modeRight = xPos + effectiveWidth;
+        if (canEdit && editMode) {
+            String lockText = "[Lock Location]";
+            drawTextRight(context, lockText, modeRight, y, config.raidLootTrackerLocked ? SESSION_COLOR : FILTER_ARROW_COLOR);
+            lockButtonBounds = new int[]{(int) (modeRight - getTextWidth(lockText)), y, (int) modeRight, y + LINE_HEIGHT};
+            modeRight -= getTextWidth(lockText) + getTextWidth("  ");
+        }
 
         String modeText = MODES[config.raidLootTrackerMode.ordinal()];
         CustomColor modeColor = MODE_COLORS[config.raidLootTrackerMode.ordinal()];
@@ -337,12 +358,12 @@ public class RaidLootTrackerOverlay {
 
         String modeRightArrow = "\u25B6]";
         float modeRightArrowWidth = getTextWidth(modeRightArrow);
-        drawTextRight(context, modeRightArrow, xPos + effectiveWidth, y, FILTER_ARROW_COLOR);
-        modeRightArrowBounds = new int[]{(int) (xPos + effectiveWidth - modeRightArrowWidth), y,
-                xPos + effectiveWidth, y + LINE_HEIGHT};
+        drawTextRight(context, modeRightArrow, modeRight, y, FILTER_ARROW_COLOR);
+        modeRightArrowBounds = new int[]{(int) (modeRight - modeRightArrowWidth), y,
+                (int) modeRight, y + LINE_HEIGHT};
 
         float modeNameWidth = getTextWidth(modeText);
-        float modeNameEndX = xPos + effectiveWidth - modeRightArrowWidth - spaceWidth;
+        float modeNameEndX = modeRight - modeRightArrowWidth - spaceWidth;
         drawTextRight(context, modeText, modeNameEndX, y, modeColor);
         modeNameBounds = new int[]{(int) (modeNameEndX - modeNameWidth), y, (int) modeNameEndX, y + LINE_HEIGHT};
 
@@ -692,6 +713,7 @@ public class RaidLootTrackerOverlay {
 
             boolean wasDragging = isDragging;
             boolean editClicked = !hasDragged && pendingEditClick && isInBounds(mouseX, mouseY, editButtonBounds);
+            boolean lockClicked = !hasDragged && pendingLockClick && isInBounds(mouseX, mouseY, lockButtonBounds);
             boolean arrowClicked = !hasDragged && isArrowInBounds(pendingArrowClick, mouseX, mouseY);
             boolean lineClicked = !hasDragged && pendingLineClick != null && inBounds && pendingLineClick.equals(getLineClick(mouseY));
 
@@ -701,23 +723,34 @@ public class RaidLootTrackerOverlay {
             }
 
             if (editClicked) editMode = !editMode;
+            if (lockClicked) {
+                config.raidLootTrackerLocked = !config.raidLootTrackerLocked;
+                WynnExtrasConfig.save();
+            }
             if (arrowClicked) applyArrowClick(pendingArrowClick, config);
             if (lineClicked) toggleLine(pendingLineClick);
 
             pendingArrowClick = ArrowClick.NONE;
             pendingEditClick = false;
+            pendingLockClick = false;
             pendingLineClick = null;
             activeButton = -1;
             hasDragged = false;
-            return wasDragging || editClicked || arrowClicked || lineClicked;
+            return wasDragging || editClicked || lockClicked || arrowClicked || lineClicked;
         }
 
-        if (!inBounds || !canInteract || button < 0 || button > 1) return false;
+        if (!inBounds || !canInteract || button != 0 ||
+                (inInventoryScreen && !config.raidLootTrackerRenderInInventory) ||
+                (inChatScreen && !config.raidLootTrackerRenderInChat) ||
+                (config.raidLootTrackerOnlyNearChest && !isNearLootChest())) return false;
 
         pendingEditClick = (inInventoryScreen || inChatScreen) && isInBounds(mouseX, mouseY, editButtonBounds);
-        pendingArrowClick = pendingEditClick ? ArrowClick.NONE : getArrowClick(mouseX, mouseY);
-        pendingLineClick = !pendingEditClick && pendingArrowClick == ArrowClick.NONE && editMode &&
+        pendingLockClick = !pendingEditClick && editMode && (inInventoryScreen || inChatScreen) && isInBounds(mouseX, mouseY, lockButtonBounds);
+        pendingArrowClick = pendingEditClick || pendingLockClick ? ArrowClick.NONE : getArrowClick(mouseX, mouseY);
+        pendingLineClick = !pendingEditClick && !pendingLockClick && pendingArrowClick == ArrowClick.NONE && editMode &&
                 (inInventoryScreen || inChatScreen) ? getLineClick(mouseY) : null;
+        if (config.raidLootTrackerLocked && !pendingEditClick && !pendingLockClick &&
+                pendingArrowClick == ArrowClick.NONE && pendingLineClick == null) return false;
         activeButton = button;
         isDragging = true;
         hasDragged = false;
@@ -794,11 +827,13 @@ public class RaidLootTrackerOverlay {
             hasDragged = false;
             pendingArrowClick = ArrowClick.NONE;
             pendingEditClick = false;
+            pendingLockClick = false;
             pendingLineClick = null;
             activeButton = -1;
             return;
         }
 
+        if (WynnExtrasConfig.INSTANCE.raidLootTrackerLocked) return;
         if (!hasDragged) {
             double deltaX = mouseX - dragStartX;
             double deltaY = mouseY - dragStartY;

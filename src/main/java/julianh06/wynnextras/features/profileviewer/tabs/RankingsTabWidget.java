@@ -191,7 +191,7 @@ public class RankingsTabWidget extends PVScreen.TabWidget {
 
 
             CustomColor textColor = CustomColor.fromHexString("FFFFFF");
-            if(globalPlacement <= 100 && globalPlacement > 0 && !WynnExtrasConfig.INSTANCE.removeChroma) {
+            if(!WynnExtrasConfig.INSTANCE.removeChroma && ((globalPlacement <= 100 && globalPlacement > 0) || (soloPlacement <= 100 && soloPlacement > 0))) {
                 textColor = CustomColor.RAINBOW;
             }
 

@@ -5,6 +5,7 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import julianh06.wynnextras.annotations.WEModule;
 import julianh06.wynnextras.config.WynnExtrasConfig;
 import julianh06.wynnextras.core.WynnExtras;
+import julianh06.wynnextras.event.TickEvent;
 import julianh06.wynnextras.features.aspects.ScreenTitleDebugger;
 import julianh06.wynnextras.features.crafting.calc.ProfessionCalculatorScreen;
 import julianh06.wynnextras.features.misc.HudEditScreen;
@@ -21,7 +22,10 @@ import julianh06.wynnextras.wynncraft.state.BombState;
 import julianh06.wynnextras.wynncraft.state.CharacterState;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.network.ClientPlayNetworkHandler;
+import net.neoforged.bus.api.SubscribeEvent;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -34,6 +38,11 @@ public final class WynnExtrasCommands {
     private static final Set<String> PROF_BOMBS = Set.of("PROFESSION_XP", "PROFESSION_SPEED");
     private static final Set<String> LOOT_BOMBS = Set.of("LOOT", "LOOT_CHEST");
     private static final Set<String> COMBAT_BOMBS = Set.of("COMBAT_XP");
+    private static boolean bombshareDebug;
+    private static final ArrayDeque<String> pendingBombshare = new ArrayDeque<>();
+    private static ClientPlayNetworkHandler bombshareConnection;
+    private static String bombshareChannel;
+    private static int bombshareDelay;
 
     private static final SubCommand RAID_LOOT_RESET_ALL = new SubCommand("all", "", context -> {
         RaidLootConfig.INSTANCE.data.resetAll();
@@ -96,8 +105,15 @@ public final class WynnExtrasCommands {
         return 1;
     }, null, null);
 
+    private static final SubCommand DEBUG_BOMBSHARE = new SubCommand("bombshare", "", context -> {
+        bombshareDebug = !bombshareDebug;
+        MinecraftUtils.sendMessageToClient(WynnExtras.addWynnExtrasPrefix(
+                bombshareDebug ? "§eBomb share debug enabled: sharing fake bombs." : "§aBomb share debug disabled."));
+        return 1;
+    }, null, null);
+
     private static final Command DEBUG = new Command(
-            "debug", "debug commands", context -> 1, List.of(DEBUG_SLOT, DEBUG_SCREEN), null);
+            "debug", "debug commands", context -> 1, List.of(DEBUG_SLOT, DEBUG_SCREEN, DEBUG_BOMBSHARE), null);
 
     private static final Command PROF = new Command("prof", context -> {
         WEScreen.open(ProfessionCalculatorScreen::new);
@@ -192,8 +208,13 @@ public final class WynnExtrasCommands {
             "bombshare",
             "shares active bombs",
             context -> {
-                executeBombshare("g", null);
-                return 1;
+                String channel;
+                try {
+                    channel = StringArgumentType.getString(context, "channel");
+                } catch (IllegalArgumentException ignored) {
+                    channel = "p";
+                }
+                return executeBombshare(channel, null);
             },
             null,
             List.of(ClientCommandManager.argument("channel", StringArgumentType.word())
@@ -374,7 +395,16 @@ public final class WynnExtrasCommands {
     private static String buildBombshare(Set<String> filter) {
         Map<String, List<String>> bombsByType = new LinkedHashMap<>();
         Map<String, String> displayNames = new HashMap<>();
-        for (BombState.Bomb bomb : BombState.bombs()) {
+        List<BombState.Bomb> bombs = BombState.bombs();
+        if (bombshareDebug) {
+            bombs = new ArrayList<>();
+            for (String type : List.of("PROFESSION_XP", "PROFESSION_SPEED", "COMBAT_XP", "DUNGEON", "LOOT", "LOOT_CHEST")) {
+                for (int i = 1; i <= 35; i++) {
+                    bombs.add(new BombState.Bomb(type, type, "EU" + i, Long.MAX_VALUE));
+                }
+            }
+        }
+        for (BombState.Bomb bomb : bombs) {
             if (!bomb.active() || filter != null && !filter.contains(bomb.type())) continue;
             displayNames.put(bomb.type(), bomb.displayName());
             bombsByType.computeIfAbsent(bomb.type(), ignored -> new ArrayList<>()).add(bomb.server());
@@ -384,7 +414,7 @@ public final class WynnExtrasCommands {
         Map<String, String> shortNames = Map.of(
                 "PROFESSION_XP", "ProfXP", "PROFESSION_SPEED", "ProfSpeed",
                 "COMBAT_XP", "CombatXP", "DUNGEON", "Dungeon", "LOOT", "Loot", "LOOT_CHEST", "LootChest");
-        StringBuilder message = new StringBuilder("[WynnExtras]");
+        StringBuilder message = new StringBuilder(bombshareDebug ? "[WynnExtras DEBUG FAKE]" : "[WynnExtras]");
         for (var entry : bombsByType.entrySet()) {
             String name = shortNames.getOrDefault(entry.getKey(),
                     displayNames.getOrDefault(entry.getKey(), entry.getKey()));
@@ -395,14 +425,66 @@ public final class WynnExtrasCommands {
 
     private static void sendBombshareCommand(String chatPrefix, Set<String> filter) {
         if (MinecraftUtils.player() != null) {
-            MinecraftUtils.player().networkHandler.sendChatCommand(chatPrefix + " " + buildBombshare(filter));
+            queueBombshare(splitBombshare(buildBombshare(filter), 255 - chatPrefix.length() - 1), chatPrefix);
         }
     }
 
     private static void executeBombshareAll(Set<String> filter) {
         if (MinecraftUtils.player() != null) {
-            MinecraftUtils.player().networkHandler.sendChatMessage(buildBombshare(filter));
+            queueBombshare(splitBombshare(buildBombshare(filter), 256), null);
         }
+    }
+
+    private static void queueBombshare(List<String> messages, String channel) {
+        pendingBombshare.clear();
+        pendingBombshare.addAll(messages);
+        bombshareConnection = MinecraftUtils.player().networkHandler;
+        bombshareChannel = channel;
+        sendNextBombshare();
+    }
+
+    @SubscribeEvent
+    public void onBombshareTick(TickEvent event) {
+        if (pendingBombshare.isEmpty()) return;
+        if (MinecraftUtils.player() == null || MinecraftUtils.player().networkHandler != bombshareConnection) {
+            pendingBombshare.clear();
+            return;
+        }
+        if (--bombshareDelay <= 0) sendNextBombshare();
+    }
+
+    private static void sendNextBombshare() {
+        String message = pendingBombshare.removeFirst();
+        if (bombshareChannel == null) bombshareConnection.sendChatMessage(message);
+        else bombshareConnection.sendChatCommand(bombshareChannel + " " + message);
+        bombshareDelay = 10;
+    }
+
+    private static List<String> splitBombshare(String message, int limit) {
+        if (message.length() <= limit) return List.of(message);
+        String prefix = bombshareDebug ? "[WynnExtras DEBUG FAKE]" : "[WynnExtras]";
+        List<String> messages = new ArrayList<>();
+        StringBuilder part = new StringBuilder(prefix);
+        String type = "";
+        for (String section : message.substring(prefix.length()).split(" (?=\\[)")) {
+            if (section.isEmpty()) continue;
+            int end = section.indexOf("] ");
+            if (end < 0) continue;
+            type = section.substring(0, end + 1);
+            boolean first = true;
+            for (String server : section.substring(end + 2).split(", ")) {
+                String addition = first ? " " + type + " " + server : ", " + server;
+                if (part.length() + addition.length() > limit) {
+                    messages.add(part.toString());
+                    part = new StringBuilder(prefix);
+                    addition = " " + type + " " + server;
+                }
+                part.append(addition);
+                first = false;
+            }
+        }
+        if (part.length() > prefix.length()) messages.add(part.toString());
+        return messages;
     }
 
     private static void copyBombshareToClipboard(Set<String> filter) {

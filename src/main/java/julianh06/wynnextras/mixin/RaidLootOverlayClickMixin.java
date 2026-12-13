@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(Mouse.class)
 public class RaidLootOverlayClickMixin {
-    @Inject(method = "onMouseButton", at = @At("HEAD"))
+    @Inject(method = "onMouseButton", at = @At("HEAD"), cancellable = true)
     private void onMouseClick(long window, MouseInput input, int action, CallbackInfo ci) {
         int mods = input.modifiers();
         int button = input.button();
@@ -26,9 +26,8 @@ public class RaidLootOverlayClickMixin {
 
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc.getWindow() != null) {
-            double scale = mc.getWindow().getScaleFactor();
-            mouseX = mouseX / scale;
-            mouseY = mouseY / scale;
+            mouseX = mouse.getScaledX(mc.getWindow());
+            mouseY = mouse.getScaledY(mc.getWindow());
         }
 
         // Check if ctrl/shift is held
@@ -40,9 +39,10 @@ public class RaidLootOverlayClickMixin {
             boolean dragClaimed = false;
 
             if (!dragClaimed) {
-                boolean was = RaidLootTrackerOverlay.isDragging();
-                RaidLootTrackerOverlay.handleClick(mouseX, mouseY, button, action, ctrlHeld, shiftHeld);
-                if (!was && RaidLootTrackerOverlay.isDragging()) dragClaimed = true;
+                if (RaidLootTrackerOverlay.handleClick(mouseX, mouseY, button, action, ctrlHeld, shiftHeld)) {
+                    ci.cancel();
+                    return;
+                }
             }
             if (!dragClaimed) {
                 boolean was = TradeMarketOverlay.isDragging();
@@ -59,7 +59,10 @@ public class RaidLootOverlayClickMixin {
             }
         } else {
             // On mouseup: all overlays release drag independently
-            RaidLootTrackerOverlay.handleClick(mouseX, mouseY, button, action, ctrlHeld, shiftHeld);
+            if (RaidLootTrackerOverlay.handleClick(mouseX, mouseY, button, action, ctrlHeld, shiftHeld)) {
+                ci.cancel();
+                return;
+            }
             TradeMarketOverlay.handleClick(mouseX, mouseY, button, action);
             CraftingResultPreviewer.handleClick(mouseX, mouseY, button, action);
             TreeRoomMinimap.handleClick(mouseX, mouseY, button, action, ctrlHeld, shiftHeld);
@@ -70,9 +73,8 @@ public class RaidLootOverlayClickMixin {
     private void onMouseMove(long window, double x, double y, CallbackInfo ci) {
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc.getWindow() != null) {
-            double scale = mc.getWindow().getScaleFactor();
-            x = x / scale;
-            y = y / scale;
+            x = Mouse.scaleX(mc.getWindow(), x);
+            y = Mouse.scaleY(mc.getWindow(), y);
         }
 
         RaidLootTrackerOverlay.handleMouseMove(x, y);
@@ -91,9 +93,8 @@ public class RaidLootOverlayClickMixin {
         double mouseY = mouse.getY();
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc.getWindow() != null) {
-            double scale = mc.getWindow().getScaleFactor();
-            mouseX = mouseX / scale;
-            mouseY = mouseY / scale;
+            mouseX = mouse.getScaledX(mc.getWindow());
+            mouseY = mouse.getScaledY(mc.getWindow());
         }
         if (TreeRoomMinimap.handleScroll(mouseX, mouseY, vertical)) {
             ci.cancel();

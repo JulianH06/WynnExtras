@@ -533,6 +533,7 @@ public class WynnExtrasConfig {
     public boolean raidLootTrackerCompact = false;
     public int raidLootTrackerX = 5;
     public int raidLootTrackerY = 5;
+    public boolean raidLootTrackerLocked = false;
     public List<String> raidLootTrackerHiddenLines = new ArrayList<>();
     public boolean raidLootTrackerBackground = true;
     public RaidLootTrackerOverlay.mode raidLootTrackerMode = RaidLootTrackerOverlay.mode.ALL;

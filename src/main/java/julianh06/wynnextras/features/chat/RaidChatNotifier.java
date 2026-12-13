@@ -89,6 +89,7 @@ public class RaidChatNotifier {
             new SlimeGatheringDetector(),
             new BindingSealDetector(),
             new LightGatheringDetector(),
+            new DecayCrystalDetector(),
             new InfectionClearDetector(),
             new WatchPhaseDetector(),
             new ShadowlingDetector(),
@@ -384,6 +385,7 @@ public class RaidChatNotifier {
             Pattern.compile("goo to the tower! \\[(\\d+/\\d+)]", Pattern.CASE_INSENSITIVE),
             Pattern.compile("binding seal! \\[(\\d+/\\d+)]", Pattern.CASE_INSENSITIVE),
             Pattern.compile("light crystals to the tower! \\[(\\d+/\\d+)]", Pattern.CASE_INSENSITIVE),
+            Pattern.compile("purified \\d+ decay crystals?! \\[(\\d+/\\d+)]", Pattern.CASE_INSENSITIVE),
             Pattern.compile("infection cleared! \\[(\\d+/\\d+)]", Pattern.CASE_INSENSITIVE),
             Pattern.compile("has been killed! \\[(\\d+/\\d+)]", Pattern.CASE_INSENSITIVE),
             Pattern.compile("the obelisks have appeared; they must be", Pattern.CASE_INSENSITIVE),
@@ -534,6 +536,40 @@ public class RaidChatNotifier {
         }
     }
 
+    private static class DecayCrystalDetector implements RaidMessageDetector {
+        private static final Pattern PATTERN = Pattern.compile("Purified (\\d+) Decay Crystals?! \\[(\\d+/\\d+)]", Pattern.CASE_INSENSITIVE);
+
+        @Override
+        public boolean matches(String msg) {
+            return PATTERN.matcher(msg).find();
+        }
+
+        @Override
+        public String extractProgress(String msg) {
+            Matcher matcher = PATTERN.matcher(msg);
+            return matcher.find() ? matcher.group(1) + "|" + matcher.group(2) : null;
+        }
+
+        @Override
+        public String getFormattedMessage(String progress, String timestamp) {
+            if (progress == null) return "";
+            String[] parts = progress.split("\\|", 2);
+            String output = "§bPurified " + parts[0] + " Decay Crystal" + (parts[0].equals("1") ? "" : "s")
+                    + " [" + parts[1] + "] §c@ " + timestamp;
+            OptionalLong roomTime = RaidState.currentRoomTimeOptional();
+            if (roomTime.isEmpty()) return output;
+
+            long elapsed = roomTime.getAsLong();
+            String key = "decaycrystal_" + parts[1];
+            Long pb = getPB(key);
+            if (pb == null || elapsed < pb) {
+                savePB(key, elapsed);
+                return output + (pb == null ? " §e[First PB]" : " §e[New PB! Old: " + formatTime(pb) + "]");
+            }
+            return output + " §7[PB: " + formatTime(pb) + "]";
+        }
+    }
+
     private static class InfectionClearDetector implements RaidMessageDetector {
         private static final Pattern PATTERN = Pattern.compile("(.+?) infection cleared! \\[(\\d+/\\d+)]", Pattern.CASE_INSENSITIVE);
 
@@ -545,7 +581,7 @@ public class RaidChatNotifier {
         @Override
         public String extractProgress(String msg) {
             Matcher matcher = PATTERN.matcher(msg);
-            return matcher.find() ? matcher.group(1).trim() + "|" + matcher.group(2) : null;
+            return matcher.find() ? matcher.group(1).replaceAll("[\\p{Cc}\\p{Cf}\\p{Co}]", "").trim() + "|" + matcher.group(2) : null;
         }
 
         @Override
