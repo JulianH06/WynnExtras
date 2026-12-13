@@ -916,8 +916,13 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
                                 1, 100, () -> config.tetris20GLevel, v -> config.tetris20GLevel = v),
                         () -> config.tetris20GEnabled))
             .endSub()
-            .add(toggle("Fun item identifier", "Make rolling items more fun",
+            .sub("Fun item identifier")
+                .add(toggle("Fun item identifier", "Make rolling items more fun",
                     () -> config.identifierCaseOpening, v -> config.identifierCaseOpening = v))
+            .add(visibleWhen(toggle("Roll ranges", "Show roll ranges instead of exact percentages",
+                            () -> config.identifierRollRanges, v -> config.identifierRollRanges = v),
+                    () -> config.identifierCaseOpening))
+            .endSub()
             .add(toggle("Mount color backgrounds", "Use the mount's primary color as its item background",
                     () -> config.mountPrimaryColorBackground, v -> config.mountPrimaryColorBackground = v))
             .add(toggle("Show Own Nametag", "Render your nametag above your head",

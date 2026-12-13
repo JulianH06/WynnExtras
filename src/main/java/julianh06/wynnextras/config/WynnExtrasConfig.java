@@ -817,6 +817,7 @@ public class WynnExtrasConfig {
     public int customGUIScale = 3;
     public boolean removeFrontPersonView = false;
     public boolean identifierCaseOpening = false;
+    public boolean identifierRollRanges = false;
     public boolean sourceOfTruthToggle = false;
     public boolean territoryEstimateToggle = false;
     public boolean removeChroma = false;

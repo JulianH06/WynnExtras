@@ -1,5 +1,6 @@
 package julianh06.wynnextras.features.misc;
 
+import julianh06.wynnextras.config.WynnExtrasConfig;
 import julianh06.wynnextras.features.crafting.data.WynnDataService;
 import julianh06.wynnextras.utils.MinecraftUtils;
 import julianh06.wynnextras.utils.UI.WEMenuExtension;
@@ -11,12 +12,9 @@ import julianh06.wynnextras.wynncraft.menu.WynncraftMenuService;
 import julianh06.wynnextras.wynncraft.item.IdentifierRollResolver;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
-import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
-import net.minecraft.item.tooltip.TooltipType;
 import net.minecraft.screen.ScreenHandler;
 import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.Text;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
@@ -115,8 +113,7 @@ public final class IdentifierCaseOpeningOverlay extends WEMenuExtension {
         for (RollStripWidget widget : rollWidgets) {
             if (!widget.resultHovered || widget.resultStack.isEmpty()) continue;
             MinecraftClient client = MinecraftClient.getInstance();
-            List<Text> tooltip = widget.resultStack.getTooltip(Item.TooltipContext.DEFAULT, client.player, TooltipType.BASIC);
-            ctx.drawTooltip(client.textRenderer, tooltip, mouseX, mouseY);
+            ctx.drawItemTooltip(client.textRenderer, widget.resultStack, mouseX, mouseY);
             return;
         }
     }
@@ -185,7 +182,7 @@ public final class IdentifierCaseOpeningOverlay extends WEMenuExtension {
             if (input.slot() >= handler.slots.size()) return;
             ItemStack stack = handler.getSlot(input.slot()).getStack();
             if (isEmptyInput(stack)) return;
-            stacks.add(stack.copy());
+            stacks.add(stack);
         }
 
         if (resultCandidateSince == 0) resultCandidateSince = now;
@@ -465,7 +462,7 @@ public final class IdentifierCaseOpeningOverlay extends WEMenuExtension {
         }
 
         private void prepareSettling(ItemStack stack, float overallRoll, long now) {
-            resultStack = stack.copy();
+            resultStack = stack;
             resultRoll = overallRoll;
             settleStartOffset = spinningOffset(now);
             settleStartVelocity = spinningVelocity(now);
@@ -550,7 +547,7 @@ public final class IdentifierCaseOpeningOverlay extends WEMenuExtension {
                 String name = cardName(cardIndex, resultCard);
                 float roll = resultCard ? resultRoll : randomRoll(cardIndex, name);
                 drawCard(mouseX, mouseY, cardX, viewportY + 2, viewportHeight - 4,
-                        name, roll, resultCard, alpha);
+                        name, roll, cardIndex, resultCard, alpha);
             }
             ctx.disableScissor();
 
@@ -561,11 +558,12 @@ public final class IdentifierCaseOpeningOverlay extends WEMenuExtension {
         }
 
         private void drawCard(int mouseX, int mouseY, float cardX, int cardY, int cardHeight,
-                              String name, float roll, boolean resultCard, float alpha) {
+                              String name, float roll, int cardIndex, boolean resultCard, float alpha) {
             float distance = Math.abs(cardX + CARD_WIDTH / 2f - (x + width / 2f));
             float emphasis = 1f - Math.clamp(distance / CARD_STRIDE, 0f, 1f);
             float visualWidth = CARD_WIDTH;
-            CustomColor rollColor = rollColor(roll);
+            int intervalSize = 10 + (int) Math.floorMod(mix(cardIndex ^ 0x31B7A9D5), 11);
+            CustomColor rollColor = rollColor(roll, intervalSize);
             CustomColor accent = rollColor.withAlpha(alpha);
             ui.drawRect(cardX, (float) cardY, visualWidth, (float) cardHeight, rollColor.withAlpha(alpha * 0.3f));
 
@@ -580,7 +578,7 @@ public final class IdentifierCaseOpeningOverlay extends WEMenuExtension {
                 ui.drawCenteredText(nameLines.get(1), cardX + visualWidth / 2f, (float) cardY + (float) cardHeight * 0.43f,
                         color("F5F7FA", alpha), nameScale);
             }
-            ui.drawCenteredText(formatRoll(roll), cardX + visualWidth / 2f, (float) cardY + (float) cardHeight * 0.68f,
+            ui.drawCenteredText(formatRoll(roll, intervalSize), cardX + visualWidth / 2f, (float) cardY + (float) cardHeight * 0.68f,
                     accent, 1f + emphasis * 0.06f);
 
             if (!resultCard) return;
@@ -631,12 +629,24 @@ public final class IdentifierCaseOpeningOverlay extends WEMenuExtension {
             return value;
         }
 
-        private String formatRoll(float roll) {
-            return Float.isNaN(roll) ? "N/A" : formatRollValue(roll) + "%";
+        private String formatRoll(float roll, int intervalSize) {
+            if (Float.isNaN(roll)) return "N/A";
+            if (WynnExtrasConfig.INSTANCE.identifierRollRanges) {
+                int lower = intervalLowerBound(roll, intervalSize);
+                return lower + "–" + (lower + intervalSize) + "%";
+            }
+            return formatRollValue(roll) + "%";
         }
 
-        private CustomColor rollColor(float roll) {
+        private int intervalLowerBound(float roll, int intervalSize) {
+            return Math.clamp((int) (roll / intervalSize) * intervalSize, 0, 100 - intervalSize);
+        }
+
+        private CustomColor rollColor(float roll, int intervalSize) {
             if (Float.isNaN(roll)) return CustomColor.fromHexString("AAB2BF");
+            if (WynnExtrasConfig.INSTANCE.identifierRollRanges) {
+                roll = intervalLowerBound(roll, intervalSize);
+            }
             return CustomColor.fromInt(WeightDisplay.getScaleColor(roll));
         }
     }

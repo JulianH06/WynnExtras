@@ -26,6 +26,14 @@ public final class RenderUtils {
 
     public static void drawLine(DrawContext context, CustomColor color, float x1, float y1,
                                 float x2, float y2, float thickness) {
+        if (x1 != x2 && y1 != y2) {
+            context.getMatrices().pushMatrix();
+            context.getMatrices().translate(x1, y1);
+            context.getMatrices().rotate((float) Math.atan2(y2 - y1, x2 - x1));
+            drawRect(context, color, 0, -thickness / 2, (float) Math.hypot(x2 - x1, y2 - y1), thickness);
+            context.getMatrices().popMatrix();
+            return;
+        }
         if (Math.abs(x2 - x1) >= Math.abs(y2 - y1)) {
             drawRect(context, color, Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1) + thickness, thickness);
         } else {
