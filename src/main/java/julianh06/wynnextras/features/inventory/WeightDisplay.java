@@ -29,6 +29,7 @@ import java.net.URISyntaxException;
 import java.net.URL;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 
 
@@ -452,7 +453,36 @@ public class WeightDisplay {
         }
     }
 
-    public static void populateStatRangesFromDatabase() {
+    private static CompletableFuture<Void> initialization;
+    private static boolean initializationPending;
+
+    public static synchronized void initialize() {
+        if (initialization != null && !initialization.isDone()) {
+            initializationPending = true;
+            return;
+        }
+        initializationPending = false;
+
+        var data = WynnDataService.getInstance().initialize();
+        var wynnpool = CompletableFuture.runAsync(WeightDisplay::getWeightsFromWynnpool);
+        var nori = CompletableFuture.runAsync(WeightDisplay::getWeightsFromNori);
+        var wynnpoolRanges = CompletableFuture.allOf(data, wynnpool)
+                .thenRunAsync(WeightDisplay::populateStatRangesFromDatabase);
+        var noriRanges = CompletableFuture.allOf(data, nori)
+                .thenRunAsync(WeightDisplay::populateStatRangesFromDatabase);
+        initialization = CompletableFuture.allOf(wynnpoolRanges, noriRanges)
+                .exceptionally(error -> {
+                    Core.LOGGER.logError("Could not initialize item scales: " + error.getMessage());
+                    return null;
+                });
+        initialization.thenRunAsync(() -> {
+            synchronized (WeightDisplay.class) {
+                if (initializationPending) initialize();
+            }
+        });
+    }
+
+    public static synchronized void populateStatRangesFromDatabase() {
         WynnDataService.WynnDataSnapshot snapshot = WynnDataService.getInstance().snapshot();
         if (snapshot == null) return;
 
@@ -463,6 +493,10 @@ public class WeightDisplay {
 
             StatRangeCandidate candidate = new StatRangeCandidate(item.internalName(), Map.copyOf(ranges));
             candidatesByDisplayName.computeIfAbsent(item.displayName(), ignored -> new ArrayList<>()).add(candidate);
+            if (item.internalName().startsWith("Masterwork ")) {
+                String ascendedName = "Ascended " + item.internalName().substring("Masterwork ".length());
+                candidatesByDisplayName.computeIfAbsent(ascendedName, ignored -> new ArrayList<>()).add(candidate);
+            }
             if (!item.displayName().equals(item.internalName())) {
                 candidatesByDisplayName.computeIfAbsent(item.internalName(), ignored -> new ArrayList<>()).add(candidate);
             }
@@ -579,6 +613,8 @@ public class WeightDisplay {
 
             conn.setRequestMethod("GET");
             conn.setDoOutput(false);
+            conn.setConnectTimeout(5000);
+            conn.setReadTimeout(10000);
 
             int responseCode = conn.getResponseCode();
             if (responseCode != 200) {
@@ -611,8 +647,11 @@ public class WeightDisplay {
 
             conn.setRequestMethod("GET");
             conn.setDoOutput(false);
+            conn.setConnectTimeout(5000);
+            conn.setReadTimeout(10000);
 
-            if (conn.getResponseCode() != 200) return;
+            int responseCode = conn.getResponseCode();
+            if (responseCode != 200) return;
 
             try (InputStream is = conn.getInputStream();
                  BufferedReader reader = new BufferedReader(new InputStreamReader(is))) {

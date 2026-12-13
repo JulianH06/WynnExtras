@@ -78,7 +78,7 @@ public class LeaderboardButtonListWidget extends Widget {
             actualOffset += difference * Math.min(1f, 0.3f * tickDelta);
         }
 
-        int buttonWidth = maxOffset > 0 ? width - SCROLLBAR_WIDTH - SCROLLBAR_GAP : width;
+        int buttonWidth = (maxOffset > 0 ? width - SCROLLBAR_WIDTH - SCROLLBAR_GAP : width) - 4;
         int buttonY = y - Math.round(actualOffset);
         for (LeaderboardButtonWidget button : buttons) {
             button.setBounds(x, buttonY, buttonWidth, BUTTON_HEIGHT);

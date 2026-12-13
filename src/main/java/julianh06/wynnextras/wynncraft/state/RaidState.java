@@ -48,6 +48,7 @@ public final class RaidState {
     private static boolean awaitingRaidResume;
     private static int raidResumeTicksRemaining;
     private static long lateCompletionDeadline;
+    private static boolean parasiteStaleCompletionVisible;
     private static final Map<Integer, RaidRoomData> ROOMS = new LinkedHashMap<>();
     private static final Pattern FORMATTING_CODE = Pattern.compile("§[0-9a-fk-orx]");
     private static final long LATE_COMPLETION_GRACE_MS = 5_000;
@@ -120,9 +121,16 @@ public final class RaidState {
             if (objective == null) return;
             confirmRaidResume(clean(objective.getDisplayName().getString()));
             long observedAt = System.currentTimeMillis();
+            boolean completionVisible = false;
             for (ScoreboardEntry entry : scoreboard.getScoreboardEntries(objective)) {
                 Text displayedName = Team.decorateName(scoreboard.getScoreHolderTeam(entry.owner()), entry.name());
-                observeScoreboardLine(clean(displayedName.getString()), observedAt);
+                String line = clean(displayedName.getString());
+                if (line.equals("Challenge Completed!")) completionVisible = true;
+                observeScoreboardLine(line, observedAt);
+            }
+            if (isParasiteRoom()) {
+                if (!completionVisible) parasiteStaleCompletionVisible = false;
+                else if (isInLateCompletionWindow(observedAt)) parasiteStaleCompletionVisible = true;
             }
         } catch (Throwable ignored) {}
     }
@@ -130,7 +138,9 @@ public final class RaidState {
     private static void observeScoreboardLine(String line, long observedAt) {
         confirmRaidResume(line);
         if (line.equals("Challenge Completed!")) {
-            if (!isInLateCompletionWindow(observedAt)) completeRoom(observedAt);
+            if (!isInLateCompletionWindow(observedAt) && !(isParasiteRoom() && parasiteStaleCompletionVisible)) {
+                completeRoom(observedAt);
+            }
         } else if (line.startsWith("Too many players have") || line.equals("You ran out of time!")) {
             end(EndStatus.FAILED, observedAt);
         } else {
@@ -160,6 +170,7 @@ public final class RaidState {
         awaitingRaidResume = false;
         raidResumeTicksRemaining = 0;
         lateCompletionDeadline = 0;
+        parasiteStaleCompletionVisible = false;
         ROOMS.clear();
         RaidChatNotifier.resetCounters();
         PartyState.requestRefresh();
@@ -201,6 +212,7 @@ public final class RaidState {
         awaitingRaidResume = false;
         raidResumeTicksRemaining = 0;
         lateCompletionDeadline = 0;
+        parasiteStaleCompletionVisible = false;
         PlayerHider.onRaidEnded();
         if (status == EndStatus.COMPLETED) new RaidEndedEvent.Completed(snapshot).post();
         else new RaidEndedEvent.Failed(snapshot).post();
@@ -226,6 +238,7 @@ public final class RaidState {
         awaitingRaidResume = false;
         raidResumeTicksRemaining = 0;
         lateCompletionDeadline = 0;
+        parasiteStaleCompletionVisible = false;
         ROOMS.clear();
         PlayerHider.onRaidEnded();
         MinecraftUtils.sendMessageToClient(WynnExtras.addWynnExtrasPrefix(
@@ -241,6 +254,10 @@ public final class RaidState {
         if (roomStartTime > 0) {
             completeRoom(observedAt);
             lateCompletionDeadline = observedAt + LATE_COMPLETION_GRACE_MS;
+        }
+        if (raidKind == WERaidKind.NOL && nextRoom == 5) {
+            lateCompletionDeadline = observedAt + LATE_COMPLETION_GRACE_MS;
+            parasiteStaleCompletionVisible = false;
         }
 
         room = nextRoom;
@@ -300,6 +317,10 @@ public final class RaidState {
 
     private static boolean isInLateCompletionWindow(long now) {
         return now < lateCompletionDeadline;
+    }
+
+    private static boolean isParasiteRoom() {
+        return raidKind == WERaidKind.NOL && room == 5 && roomStartTime > 0;
     }
 
     private static int totalChallenges(WERaidKind kind) {

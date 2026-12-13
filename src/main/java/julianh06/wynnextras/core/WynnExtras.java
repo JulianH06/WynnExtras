@@ -258,10 +258,7 @@ public class WynnExtras implements ClientModInitializer {
 			BankOverlay2.invalidateBagTotalCache();
 			WynncraftApiHandler.load();
 
-			CompletableFuture<Void> wynnpoolFuture = CompletableFuture.runAsync(WeightDisplay::getWeightsFromWynnpool);
-			CompletableFuture<Void> noriFuture = CompletableFuture.runAsync(WeightDisplay::getWeightsFromNori);
-			CompletableFuture.allOf(WynnDataService.getInstance().initialize(), wynnpoolFuture, noriFuture)
-					.thenRunAsync(WeightDisplay::populateStatRangesFromDatabase);
+			WeightDisplay.initialize();
 		});
 
 		// Flush any pending (debounced) achievement upload when leaving a server, so a change made

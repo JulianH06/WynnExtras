@@ -1,5 +1,8 @@
 package julianh06.wynnextras.config;
 
+import julianh06.wynnextras.features.buildplanner.BuildPlannerFeature;
+import julianh06.wynnextras.features.buildplanner.config.ToolWorkspaceManager;
+import julianh06.wynnextras.features.leaderboardviewer.LV;
 import julianh06.wynnextras.utils.render.SubpixTextRenderer;
 
 import julianh06.wynnextras.config.configoptions.*;
@@ -130,6 +133,9 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
                             emptyLine(0.5f)
                     )))
             .sub("Quick Access")
+                .add(button("WEBuilder", "Open WEBuilder", (x) -> {
+                    BuildPlannerFeature.open(null, ToolWorkspaceManager.Type.BUILDER);
+                }, "Open"))
                 .add(button("Loot Pools", "Open the Loot Pools screen", (x) -> {
                     WEScreen.open(AspectScreen::new);
                     AspectScreen.currentPage = AspectScreen.Page.AspectLootpool;
@@ -1063,139 +1069,111 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
         .excludeFromSearch()
         .add(text("", "All features added in this update. Toggle any of them on or off."))
 
-        .add(toggle("Fun item identifier", "Make rolling items more fun",
-                () -> config.identifierCaseOpening, v -> config.identifierCaseOpening = v))
-        .add(toggle("Disable Update Reminder", "Do not show a chat message when a new WynnExtras version is available",
-                () -> config.updateReminderDisabled, v -> config.updateReminderDisabled = v))
-        .add(toggle("Powder combine helper", "Show quick combine buttons in the powder master menu",
-                () -> config.powderCombineHelper, v -> config.powderCombineHelper = v))
-        .add(toggle("Mount color backgrounds", "Use the mount's primary color as its item background",
-                () -> config.mountPrimaryColorBackground, v -> config.mountPrimaryColorBackground = v))
-        .add(toggle("Server TPS", "Show the server's current ticks per second on the HUD",
-                () -> config.serverTpsEnabled, v -> config.serverTpsEnabled = v))
-        .add(toggle("FPS", "Show the client's current frames per second on the HUD",
-                () -> config.fpsHudEnabled, v -> config.fpsHudEnabled = v))
-        .sub("Privacy")
-            .add(button("Privacy policy", "You can find more information here", (x) -> {
-                LinkUtils.openLink("https://wynnextras.com/privacy");
-            }, "Open"))
-            .add(dropdown("Telemetry", "Choose whether usage statistics are sent with your Minecraft UUID, anonymously, or not at all",
-                    WynnExtrasConfig.TelemetryMode.class, () -> config.telemetryMode, v -> config.telemetryMode = v))
-            .add(toggle("Do Not Publish Own Badge", "Hide your WynnExtras badge from other players and stop uploading it",
-                    () -> config.doNotPublishOwnBadge, v -> config.doNotPublishOwnBadge = v))
-            .add(toggle("Do Not Publish Own Aspects", "Hide your personal aspects and stop uploading them",
-                    () -> config.doNotPublishOwnAspects, v -> config.doNotPublishOwnAspects = v))
-            .add(toggle("Do Not Publish Own Achievements", "Stop uploading your achievement progress to the WynnExtras server",
-                    () -> !config.uploadAchievements, v -> config.uploadAchievements = !v))
-            .add(toggle("Do Not Crowdsource Daily Gambits", "Stop sharing discovered gambits with the WynnExtras server",
-                    () -> !config.crowdSourceGambits, v -> config.crowdSourceGambits = !v))
-            .add(toggle("Do Not Fetch Badges", "Stop fetching other players' badges from the WynnExtras server",
-                    () -> config.doNotFetchWynnExtrasBadges, v -> config.doNotFetchWynnExtrasBadges = v))
-            .add(toggle("Do Not Fetch Achievements", "Stop fetching other players' achievements from the WynnExtras server",
-                    () -> config.doNotFetchWynnExtrasAchievements, v -> config.doNotFetchWynnExtrasAchievements = v))
-            .add(toggle("Do Not Fetch Aspects", "Stop fetching player aspects and the aspect leaderboard from the WynnExtras server",
-                    () -> config.doNotFetchWynnExtrasAspects, v -> config.doNotFetchWynnExtrasAspects = v))
-            .add(toggle("Do Not Fetch Gambits", "Stop fetching crowdsourced gambits from the WynnExtras server",
-                    () -> config.doNotFetchWynnExtrasGambits, v -> config.doNotFetchWynnExtrasGambits = v))
-            .add(toggle("Do Not Fetch Profile Titles", "Stop fetching custom profile titles from the WynnExtras server",
-                    () -> config.doNotFetchWynnExtrasProfileTitles, v -> config.doNotFetchWynnExtrasProfileTitles = v))
-            .add(toggle("Do Not Fetch Reset Times", "Stop fetching loot pool, lootrun, and gambit reset times from the WynnExtras server",
-                    () -> config.doNotFetchWynnExtrasResetTimes, v -> config.doNotFetchWynnExtrasResetTimes = v))
-            .add(toggle("Do Not Fetch WEBuilder Data", "Use cached WEBuilder compatibility data without checking for updates",
-                    () -> config.doNotFetchWEBuilderData, v -> config.doNotFetchWEBuilderData = v))
-            .add(text("Fetch settings", "Changes apply to future requests. Some data may require a game restart to be fetched again."))
+        .sub("WEBuilder")
+            .add(button("WEBuilder", "Ingame WynnBuilder with importing/exporting, open with /we builder, /we crafter and /we atlas", (Void) -> BuildPlannerFeature.open(null, ToolWorkspaceManager.Type.BUILDER), "Open"))
+            .add(toggle("WEBuilder Link Suggestion", "Show a clickable suggestion to open WynnBuilder build links in WEBuilder", () -> config.wynnBuilderChatSuggestion, v -> config.wynnBuilderChatSuggestion = v))
+            .add(toggle("Do Not Fetch WEBuilder Data", "Use cached WEBuilder compatibility data without automatically checking for updates", () -> config.doNotFetchWEBuilderData, v -> config.doNotFetchWEBuilderData = v))
         .endSub()
-        .sub("Shopping List")
-            .add(toggle("Shopping List", "Show the shopping list on the HUD and in screens like the Trade Market or bank",
-                    () -> config.shoppingListMenuEnabled, v -> config.shoppingListMenuEnabled = v))
-            .add(toggle("Show quick toggle button", "Show the quick toggle button in menus",
-                    () -> config.shoppingListShowQuickToggleButton, v -> config.shoppingListShowQuickToggleButton = v))
-            .add(keybind("Toggle Shopping List", "Toggle the shopping list",
-                    () -> config.shoppingListToggleKey, v -> config.shoppingListToggleKey = v,
-                    DEFAULT_CONFIG.shoppingListToggleKey))
-            .add(toggle("WynnMarketSearch compatibility", "Temporarily suppresses WynnMarketSearch while the shopping list performs Trade Market row searches",
-                    () -> config.shoppingListWynnMarketSearchCompatibility, v -> config.shoppingListWynnMarketSearchCompatibility = v))
-        .sub("Tooltips")
-            .add(toggle("Item Weights", "Show weight scale for mythic items",
-                    () -> config.showWeight, v -> {
-                        config.showWeight = v;
-                        if(!v) config.showScales = true;
-                    }))
-            .add(visibleWhen(toggle("Stat Scales", "Show weights for each stat",
-                            () -> config.showScales, v -> config.showScales = v),
-                    () -> config.showWeight))
-            .add(visibleWhen(dropdown("Scale source", "Select the preferred mythic scale provider",
-                            WynnExtrasConfig.MythicScaleSource.class,
-                            () -> config.mythicScaleSource,
-                            WeightDisplay::setConfiguredScaleSource),
-                    () -> config.showWeight))
-            .add(visibleWhen(toggle("Lock scale source", "Disable switching the scale provider and hide the lines in the tooltip.",
-                            () -> config.lockMythicScaleSource, v -> {
-                                config.lockMythicScaleSource = v;
-                                WeightDisplay.clearCycleInput();
-                            }),
-                    () -> config.showWeight)).
-        endSub()
-        .sub("Mount Helper")
-            .add(toggle("Show Mount Helper", "Renders the needed materials to max out a mount's stats in the feeder",
-                    () -> config.showMountHelper, v -> config.showMountHelper = v))
-            .add(visibleWhen(dropdown("Default material level", "Material level selected when opening the mount feeder",
-                            WynnExtrasConfig.MountMaterialLevel.class,
-                            () -> config.mountHelperDefaultMaterialLevel,
-                            v -> config.mountHelperDefaultMaterialLevel = v),
-                    () -> config.showMountHelper))
+        .sub("Leaderboard Viewer")
+            .add(button("Leaderboard Viewer", "Browse leaderboards with /lv or open the current guild season with /we season", (Void) -> LV.open(), "Open"))
         .endSub()
-        .sub("Notifications")
-            .add(stringListDual("Notifier Words", "Trigger word and display text",
-                    () -> config.notifierWords, v -> config.notifierWords = v, "Words"))
-            .add(sliderF("Duration (ms)", "How long notification shows",
-                    500, 10000, 100, () -> (float) config.textDurationInMs, v -> config.textDurationInMs = v.intValue()))
-            .add(dropdown("Entrance effect", "How the notification enters",
-                    WynnExtrasConfig.NotifierAnimation.class, () -> config.notifierAnimation, v -> config.notifierAnimation = v))
-            .add(visibleWhen(dropdown("Entrance direction", "Direction of the entrance animation",
-                            WynnExtrasConfig.NotifierAnimationDirection.class,
-                            () -> config.notifierEntranceDirection, v -> config.notifierEntranceDirection = v),
-                    () -> config.notifierAnimation != null && config.notifierAnimation.isDirectional()))
-            .add(sliderF("Entrance duration (ms)", "How long the entrance animation takes",
-                    0, 5000, 50, () -> (float) config.notifierFadeInMs, v -> config.notifierFadeInMs = v.intValue()))
-            .add(dropdown("Exit effect", "How the notification exits",
-                    WynnExtrasConfig.NotifierExitAnimation.class, () -> config.notifierExitAnimation, v -> config.notifierExitAnimation = v))
-            .add(visibleWhen(dropdown("Exit direction", "Direction of the exit animation",
-                            WynnExtrasConfig.NotifierAnimationDirection.class,
-                            () -> config.notifierExitDirection, v -> config.notifierExitDirection = v),
-                    () -> config.notifierExitAnimation != null && config.notifierExitAnimation.isDirectional()))
-            .add(sliderF("Exit duration (ms)", "How long the exit animation takes",
-                    0, 5000, 50, () -> (float) config.notifierFadeOutMs, v -> config.notifierFadeOutMs = v.intValue()))
-            .add(dropdown("Text Color", "Notification color",
-                    WynnExtrasConfig.TextColor.class, () -> config.textColor, v -> config.textColor = v))
-            .add(dropdown("Sound", "Notification sound",
-                    WynnExtrasConfig.NotificationSound.class, () -> config.notificationSound, v -> config.notificationSound = v))
-            .add(slider("Volume", "Sound volume",
-                    0, 200, () -> (int)(config.soundVolume), v -> config.soundVolume = v))
-            .add(slider("Pitch", "Sound pitch",
-                    0, 200, () -> (int)(config.soundPitch), v -> config.soundPitch = v))
-            .add(button("Sound Test", "Click the button to test the sound",
-                    v -> MinecraftUtils.playSoundAmbient(SoundEvent.of(Identifier.of(config.notificationSound.getSoundId())), config.soundVolume / 100, config.soundPitch / 100), "Test")).endSub()
-        .sub("Direct Messages")
-            .add(toggle("Play Sound On Message", "Play a sound when another player sends you a direct message",
-                    () -> config.privateMessageSound, v -> config.privateMessageSound = v))
-            .add(visibleWhen(dropdown("Sound", "Sound for incoming direct messages",
-                            WynnExtrasConfig.NotificationSound.class, () -> config.privateMessageSoundType, v -> config.privateMessageSoundType = v),
-                    () -> config.privateMessageSound))
-            .add(visibleWhen(slider("Volume", "Sound volume",
-                            0, 200, () -> (int)(config.privateMessageSoundVolume), v -> config.privateMessageSoundVolume = v),
-                    () -> config.privateMessageSound))
-            .add(visibleWhen(slider("Pitch", "Sound pitch",
-                            0, 200, () -> (int)(config.privateMessageSoundPitch), v -> config.privateMessageSoundPitch = v),
-                    () -> config.privateMessageSound))
-            .add(visibleWhen(button("Sound Test", "Click the button to test the sound",
-                            v -> MinecraftUtils.playSoundAmbient(SoundEvent.of(Identifier.of(config.privateMessageSoundType.getSoundId())), config.privateMessageSoundVolume / 100, config.privateMessageSoundPitch / 100), "Test"),
-                    () -> config.privateMessageSound))
+        .sub("World Switch")
+            .add(text("World Switch", "Switch to a players world with /we switch <player> or /we sw <player>"))
+            .add(dropdown("Switch data source", "How /we sw <player> finds the player's world", WynnExtrasConfig.WorldSwitchSource.class, () -> config.worldSwitchSource, v -> config.worldSwitchSource = v))
         .endSub()
-        .sub("Waypoints")
-            .add(slider("Max range", "Waypoints and their text are hidden beyond this distance",
-                    1, 1000, () -> config.waypointMaxRange, v -> config.waypointMaxRange = v))
-        .endSub();
+        .sub("Guild Attack Overlay")
+            .add(toggle("Guild Attack Overlay", "Replace the guild attack menu with a screen where you see everything relevant at once", () -> config.guildAttackOverlayEnabled, v -> config.guildAttackOverlayEnabled = v))
+            .add(keybind("Attack Territory", "Attack the selected territory while the guild attack overlay is open", () -> config.guildAttackKey, v -> config.guildAttackKey = v, DEFAULT_CONFIG.guildAttackKey))
+        .endSub()
+        .sub("Bank Overlay")
+            .add(toggle("Allow dropping items", "Allow dropping held items outside of the bank area", () -> config.bankOverlayAllowItemDropping, v -> config.bankOverlayAllowItemDropping = v))
+            .add(toggle("Allow drop key", "Allow using the drop key on hovered items", () -> config.bankOverlayAllowDropKey, v -> config.bankOverlayAllowDropKey = v))
+        .endSub()
+        .sub("Consumable Timers")
+                .add(toggle("Enable Consumable Timers", "Show HUD timers for potions, food and scrolls",
+                        () -> config.consumableTimersToggle, v -> config.consumableTimersToggle = v))
+                .add(visibleWhen(toggle("Show potions", "Show timers for potions",
+                                () -> config.consumableShowPotions, v -> config.consumableShowPotions = v),
+                        () -> config.consumableTimersToggle))
+                .add(visibleWhen(toggle("Show food", "Show timers for food",
+                                () -> config.consumableShowFood, v -> config.consumableShowFood = v),
+                        () -> config.consumableTimersToggle))
+                .add(visibleWhen(toggle("Show scrolls", "Show timers for scrolls",
+                                () -> config.consumableShowScrolls, v -> config.consumableShowScrolls = v),
+                        () -> config.consumableTimersToggle))
+                .add(visibleWhen(toggle("Show effect name", "Show effect names next to the timer, e.g. Agility: 4:59",
+                                () -> config.consumableShowEffectName, v -> config.consumableShowEffectName = v),
+                        () -> config.consumableTimersToggle))
+                .add(visibleWhen(toggle("Hide effects without a timer", "Hide effects whose duration is unknown",
+                                () -> config.consumableHideNoTimer, v -> config.consumableHideNoTimer = v),
+                        () -> config.consumableTimersToggle))
+                .add(visibleWhen(toggle("Hide while a menu is open", "Hide the timers in inventories and other screens",
+                                () -> config.consumableHideInMenus, v -> config.consumableHideInMenus = v),
+                        () -> config.consumableTimersToggle))
+                .add(visibleWhen(dropdown("Sort by", "Order of the timers",
+                                WynnExtrasConfig.ConsumableSort.class,
+                                () -> config.consumableSortMode, v -> config.consumableSortMode = v),
+                        () -> config.consumableTimersToggle))
+                .add(visibleWhen(toggle("Colour by time left", "Green, then yellow, then red as the effect runs out",
+                                () -> config.consumableColorByTime, v -> config.consumableColorByTime = v),
+                        () -> config.consumableTimersToggle))
+                .add(visibleWhen(slider("Yellow below (seconds)", "Turn yellow when this many seconds are left", 5, 300,
+                                () -> config.consumableYellowSeconds, v -> config.consumableYellowSeconds = v),
+                        () -> config.consumableTimersToggle && config.consumableColorByTime))
+                .add(visibleWhen(slider("Red below (seconds)", "Turn red when this many seconds are left", 1, 120,
+                                () -> config.consumableRedSeconds, v -> config.consumableRedSeconds = v),
+                        () -> config.consumableTimersToggle && config.consumableColorByTime))
+                .add(visibleWhen(toggle("Warn: chat message", "Send a chat message when an effect is about to end",
+                                () -> config.consumableWarnChat, v -> config.consumableWarnChat = v),
+                        () -> config.consumableTimersToggle))
+                .add(visibleWhen(toggle("Warn: sound", "Play a sound when an effect is about to end",
+                                () -> config.consumableWarnSound, v -> config.consumableWarnSound = v),
+                        () -> config.consumableTimersToggle))
+                .add(visibleWhen(toggle("Warn: on-screen popup", "Show a short message on screen when an effect is about to end",
+                                () -> config.consumableWarnPopup, v -> config.consumableWarnPopup = v),
+                        () -> config.consumableTimersToggle))
+                .add(visibleWhen(slider("Warn at (seconds left)", "How many seconds before the end to warn", 5, 120,
+                                () -> config.consumableWarnSeconds, v -> config.consumableWarnSeconds = v),
+                        () -> config.consumableTimersToggle))
+        .endSub()
+        .sub("Durability HUD")
+                .add(toggle("Enable Durability HUD", "Show the durability of the item you are holding",
+                        () -> config.durabilityHudToggle, v -> config.durabilityHudToggle = v))
+                .add(visibleWhen(dropdown("Display format", "Raw (350/350), percent (100%) or both",
+                                WynnExtrasConfig.DurabilityFormat.class,
+                                () -> config.durabilityFormat, v -> config.durabilityFormat = v),
+                        () -> config.durabilityHudToggle))
+                .add(visibleWhen(durabilityItems("Durability layout", "Drag items between columns, reorder them, or move them to Hidden"),
+                        () -> config.durabilityHudToggle))
+                .add(visibleWhen(toggle("Low durability warning", "Turn red and warn when durability is low",
+                                () -> config.durabilityWarnToggle, v -> config.durabilityWarnToggle = v),
+                        () -> config.durabilityHudToggle))
+                .add(visibleWhen(toggle("Warn: chat message", "Send a chat message when durability is low",
+                                () -> config.durabilityWarnChat, v -> config.durabilityWarnChat = v),
+                        () -> config.durabilityHudToggle && config.durabilityWarnToggle))
+                .add(visibleWhen(toggle("Warn: on-screen popup", "Show a short message on screen when durability is low",
+                                () -> config.durabilityWarnPopup, v -> config.durabilityWarnPopup = v),
+                        () -> config.durabilityHudToggle && config.durabilityWarnToggle))
+                .add(visibleWhen(toggle("Warn: anvil sound", "Play an anvil sound when durability is low",
+                                () -> config.durabilityWarnSound, v -> config.durabilityWarnSound = v),
+                        () -> config.durabilityHudToggle && config.durabilityWarnToggle))
+                .add(visibleWhen(slider("Warn at (%)", "Warn when durability is at or below this percentage", 1, 100,
+                                () -> config.durabilityWarnPercent, v -> config.durabilityWarnPercent = v),
+                        () -> config.durabilityHudToggle && config.durabilityWarnToggle))
+                .add(visibleWhen(toggle("Broken alert", "Big BROKEN message, anvil sound and chat message when durability hits 0",
+                                () -> config.durabilityBrokenToggle, v -> config.durabilityBrokenToggle = v),
+                        () -> config.durabilityHudToggle))
+                .add(visibleWhen(toggle("Persistent BROKEN banner", "Keep the BROKEN message on screen the whole time the held item is at 0 durability, until you repair it",
+                                () -> config.durabilityBrokenPersistent, v -> config.durabilityBrokenPersistent = v),
+                        () -> config.durabilityHudToggle && config.durabilityBrokenToggle))
+        .endSub()
+        .sub("Shaman Totem Timer")
+            .add(toggle("Totem Timer", "Show totem countdown timer on HUD",
+                    () -> config.totemTimerEnabled, v -> config.totemTimerEnabled = v))
+            .add(visibleWhen(totemTimerEffects("Displayed Effects", "Choose which totem values are shown and in which order"),
+                    () -> config.totemTimerEnabled))
+        .endSub()
+        .add(toggle("Hide Scoreboard", "Hide the sidebar scoreboard while keeping features that read it working", () -> config.hideScoreboard, v -> config.hideScoreboard = v));
     }
 
     // ==================== BUILDER HELPERS ====================

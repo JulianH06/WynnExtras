@@ -178,7 +178,7 @@ public final class BuildPlannerFeature {
         openWhenWorkspaceReady(() -> MinecraftClient.getInstance().setScreen(WorkspaceTabs.open(parent)));
     }
 
-    private static void open(Screen parent, ToolWorkspaceManager.Type type) {
+    public static void open(Screen parent, ToolWorkspaceManager.Type type) {
         loadPlannerData(true);
         openWhenWorkspaceReady(() -> MinecraftClient.getInstance().setScreen(WorkspaceTabs.open(parent, type)));
     }
