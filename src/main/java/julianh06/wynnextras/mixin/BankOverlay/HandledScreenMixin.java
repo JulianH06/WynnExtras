@@ -902,6 +902,13 @@ public abstract class HandledScreenMixin {
         int scanCode = input.scancode();
         int modifiers = input.modifiers();
 
+        if (guildAttackOverlay != null && WynnExtrasConfig.INSTANCE.guildAttackOverlayEnabled
+                && GuildAttackOverlay.isGuildAttackScreen((HandledScreen<?>) (Object) this)
+                && guildAttackOverlay.keyPressed(keyCode, scanCode, modifiers)) {
+            cir.setReturnValue(true);
+            return;
+        }
+
         if (identifierCaseOpeningOverlay != null && identifierCaseOpeningOverlay.isReplacingMenu()) {
             identifierCaseOpeningOverlay.keyPressed(keyCode, scanCode, modifiers);
             cir.setReturnValue(true);

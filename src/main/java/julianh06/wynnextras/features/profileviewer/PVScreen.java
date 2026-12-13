@@ -270,15 +270,8 @@ public class PVScreen extends WEScreen {
             addRootWidget(currentTabWidget);
         }
         currentTabWidget.setBounds(xStart, yStart, 1800, 750);
-        if(!rootWidgets.contains(currentTabWidget)) {
-            for (int i = 0; i < lastViewedPlayers.size(); i++) {
-                PlayerWidget widget = new PlayerWidget(i);
-                lastViewedPlayersWidget.add(widget);
-                //addRootWidget(widget);
-            }
-        }
         for(PlayerWidget playerWidget : lastViewedPlayersWidget) {
-            playerWidget.draw(super.drawContext, xStart + currentTabWidget.getWidth(), yStart + 100 * playerWidget.index + 30);
+            playerWidget.setBounds(xStart + currentTabWidget.getWidth(), yStart + 100 * playerWidget.index + 30, 100, 80);
         }
         //WynnExtras.LOGGER.info(rootWidgets);
 //        for(int i = 0; i < lastViewedPlayers.size(); i++) {
@@ -332,6 +325,7 @@ public class PVScreen extends WEScreen {
                         }
                     }
                     rootWidgets.removeAll(toRemove);
+                    lastViewedPlayersWidget.clear();
 
                     for (int i = 0; i < lastViewedPlayers.size(); i++) {
                         PlayerWidget widget = new PlayerWidget(i);

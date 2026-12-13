@@ -42,6 +42,7 @@ public class ItemComponentsDebugOverlay {
     private static final int LINE_HEIGHT = 10;
     private static final int SCROLLBAR_WIDTH = 5;
     private static final int RESIZE_GRIP = 12;
+    private static final int COPY_BUTTON_WIDTH = 32;
     private static final int MAX_RAW_LINE_CHARS = 220;
     private static final int MAX_LINES = 15_000;
     private static final int MAX_DETAIL_LINES = 4_000;
@@ -200,6 +201,12 @@ public class ItemComponentsDebugOverlay {
             if (lineY > contentY + contentH) break;
             if (lineY + LINE_HEIGHT >= contentY) {
                 drawSelection(context, tr, line, lineIndex, lineY, contentX);
+                if (line.copyButton) {
+                    int copyX = contentX + contentW - COPY_BUTTON_WIDTH;
+                    boolean copyHovered = isInBounds(mouseX, mouseY, copyX, lineY, COPY_BUTTON_WIDTH, LINE_HEIGHT);
+                    context.fill(copyX, lineY, copyX + COPY_BUTTON_WIDTH, lineY + LINE_HEIGHT, copyHovered ? 0xFF526B85 : 0xFF344354);
+                    SubpixTextRenderer.drawTextWithShadow(context, tr, "Copy", copyX + 4, lineY + 1, 0xFFFFFFFF);
+                }
                 int color = line.componentHeader ? 0xFF8FC5FF : line.text.startsWith("  ") ? 0xFFB8C7D9 : 0xFFE7EDF5;
                 SubpixTextRenderer.drawTextWithShadow(context, tr, line.text, contentX, lineY, color);
             }
@@ -243,7 +250,11 @@ public class ItemComponentsDebugOverlay {
                 ComponentEntry entry = wrappedLines.get(lineIndex).entry;
                 if (entry != null) {
                     clearSelection();
-                    toggleComponent(entry);
+                    if (wrappedLines.get(lineIndex).copyButton && mouseX >= x + PADDING + contentW - COPY_BUTTON_WIDTH) {
+                        copyComponent(entry);
+                    } else {
+                        toggleComponent(entry);
+                    }
                 } else {
                     selectionStart = selectionPosition(mouseX, mouseY);
                     selectionEnd = selectionStart;
@@ -304,6 +315,10 @@ public class ItemComponentsDebugOverlay {
     }
 
     public static boolean handleKeyPressed(int keyCode, int modifiers) {
+        if (visible && keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            close();
+            return true;
+        }
         if (!visible || keyCode != GLFW.GLFW_KEY_C || (modifiers & GLFW.GLFW_MOD_CONTROL) == 0 || !hasSelection()) return false;
         MinecraftClient.getInstance().keyboard.setClipboard(getSelectedText());
         return true;
@@ -398,25 +413,35 @@ public class ItemComponentsDebugOverlay {
 
     private static void toggleComponent(ComponentEntry entry) {
         entry.expanded = !entry.expanded;
-        if (!entry.expanded || entry.loading || entry.detailLines != null) {
-            wrapWidth = -1;
-            return;
-        }
+        if (entry.expanded) loadComponent(entry);
+        wrapWidth = -1;
+        clearSelection();
+    }
 
+    private static void copyComponent(ComponentEntry entry) {
+        if (entry.serialized != null) {
+            MinecraftClient.getInstance().keyboard.setClipboard(entry.serialized);
+        } else if (entry.detailLines == null) {
+            entry.copyWhenReady = true;
+            loadComponent(entry);
+        }
+    }
+
+    private static void loadComponent(ComponentEntry entry) {
+        if (entry.loading || entry.detailLines != null) return;
         entry.loading = true;
         long requestId = ++nextRequestId;
         entry.requestId = requestId;
         long requestSession = sessionId;
         CompletableFuture.supplyAsync(() -> serializeComponent(entry.type, entry.value), DETAIL_SERIALIZER)
-                .handle((lines, throwable) -> {
+                .handle((result, throwable) -> {
                     if (throwable != null) {
-                        lines = List.of("  <failed to serialize: " + throwable.getClass().getSimpleName() + ">");
+                        result = new SerializedComponent(null, List.of("  <failed to serialize: " + throwable.getClass().getSimpleName() + ">"));
                     }
-                    COMPLETED_RESULTS.add(new ComponentResult(requestSession, entry, requestId, lines));
+                    COMPLETED_RESULTS.add(new ComponentResult(requestSession, entry, requestId, result));
                     return null;
                 });
         wrapWidth = -1;
-        clearSelection();
     }
 
     private static void applyCompletedResults() {
@@ -425,26 +450,36 @@ public class ItemComponentsDebugOverlay {
         while ((result = COMPLETED_RESULTS.poll()) != null) {
             if (result.sessionId != sessionId || !components.contains(result.entry) || result.entry.requestId != result.requestId) continue;
             result.entry.loading = false;
-            result.entry.detailLines = result.lines;
+            result.entry.detailLines = result.serialized.lines;
+            result.entry.serialized = result.serialized.json;
+            if (result.entry.copyWhenReady && result.serialized.json != null) {
+                MinecraftClient.getInstance().keyboard.setClipboard(result.serialized.json);
+            }
+            result.entry.copyWhenReady = false;
             changed = true;
         }
-        if (changed) wrapWidth = -1;
-        if (changed) clearSelection();
+        if (changed) {
+            wrapWidth = -1;
+            clearSelection();
+        }
     }
 
-    private static List<String> serializeComponent(ComponentType<?> type, Object value) {
+    private static SerializedComponent serializeComponent(ComponentType<?> type, Object value) {
         try {
-            if (value == null) return List.of("  null");
-            if (value instanceof Identifier identifier) {
-                return formatJson(new JsonPrimitive(identifier.toString()));
+            JsonElement json;
+            if (value == null) {
+                json = com.google.gson.JsonNull.INSTANCE;
+            } else if (value instanceof Identifier identifier) {
+                json = new JsonPrimitive(identifier.toString());
+            } else {
+                DataResult<JsonElement> result = encodeComponent(type, value);
+                json = result.result().orElse(null);
+                if (json == null) return new SerializedComponent(null, List.of("  <serialization failed: " + result.error().map(Object::toString).orElse("unknown codec error") + ">"));
             }
-
-            DataResult<JsonElement> result = encodeComponent(type, value);
-            JsonElement json = result.result().orElse(null);
-            if (json == null) return List.of("  <the component codec could not serialize this value>");
-            return formatJson(json);
+            String formatted = PRETTY_GSON.toJson(json);
+            return new SerializedComponent(formatted, formatJson(formatted));
         } catch (Exception exception) {
-            return List.of("  <failed to serialize: " + exception.getClass().getSimpleName() + ">");
+            return new SerializedComponent(null, List.of("  <failed to serialize: " + exception.getClass().getSimpleName() + ": " + exception.getMessage() + ">"));
         }
     }
 
@@ -458,8 +493,7 @@ public class ItemComponentsDebugOverlay {
         return stack.get((ComponentType) type);
     }
 
-    private static List<String> formatJson(JsonElement json) {
-        String formatted = PRETTY_GSON.toJson(json);
+    private static List<String> formatJson(String formatted) {
         boolean truncated = formatted.length() > MAX_DETAIL_CHARS;
         if (truncated) formatted = formatted.substring(0, MAX_DETAIL_CHARS);
 
@@ -504,21 +538,23 @@ public class ItemComponentsDebugOverlay {
         for (ComponentEntry entry : components) {
             String marker = entry.expanded ? "▼ " : "▶ ";
             String suffix = entry.loading ? " (loading...)" : "";
-            addWrappedLines(marker + entry.typeName + ": " + entry.valueType + suffix, entry, true, tr, maxTextWidth);
+            addWrappedLines(marker + entry.typeName + ": " + entry.valueType + suffix, entry, true, tr, maxTextWidth - COPY_BUTTON_WIDTH - 2);
             if (entry.expanded && entry.detailLines != null) {
                 for (String detailLine : entry.detailLines) addWrappedLines(detailLine, null, false, tr, maxTextWidth);
             }
             if (wrappedLines.size() >= MAX_LINES) {
-                wrappedLines.add(new RenderedLine("... additional expanded data is not shown", null, false));
+                wrappedLines.add(new RenderedLine("... additional expanded data is not shown", null, false, false));
                 return;
             }
         }
     }
 
     private static void addWrappedLines(String line, ComponentEntry entry, boolean componentHeader, TextRenderer tr, int maxWidth) {
+        boolean first = true;
         for (String part : wrapLine(tr, line, maxWidth)) {
             if (wrappedLines.size() >= MAX_LINES) return;
-            wrappedLines.add(new RenderedLine(part, entry, componentHeader));
+            wrappedLines.add(new RenderedLine(part, entry, componentHeader, componentHeader && first));
+            first = false;
         }
     }
 
@@ -647,6 +683,8 @@ public class ItemComponentsDebugOverlay {
         private boolean loading;
         private long requestId;
         private List<String> detailLines;
+        private String serialized;
+        private boolean copyWhenReady;
 
         private ComponentEntry(ComponentType<?> type, String typeName, String valueType, Object value) {
             this.type = type;
@@ -670,25 +708,29 @@ public class ItemComponentsDebugOverlay {
         private final String text;
         private final ComponentEntry entry;
         private final boolean componentHeader;
+        private final boolean copyButton;
 
-        private RenderedLine(String text, ComponentEntry entry, boolean componentHeader) {
+        private RenderedLine(String text, ComponentEntry entry, boolean componentHeader, boolean copyButton) {
             this.text = text;
             this.entry = entry;
             this.componentHeader = componentHeader;
+            this.copyButton = copyButton;
         }
     }
+
+    private record SerializedComponent(String json, List<String> lines) {}
 
     private static class ComponentResult {
         private final long sessionId;
         private final ComponentEntry entry;
         private final long requestId;
-        private final List<String> lines;
+        private final SerializedComponent serialized;
 
-        private ComponentResult(long sessionId, ComponentEntry entry, long requestId, List<String> lines) {
+        private ComponentResult(long sessionId, ComponentEntry entry, long requestId, SerializedComponent serialized) {
             this.sessionId = sessionId;
             this.entry = entry;
             this.requestId = requestId;
-            this.lines = lines;
+            this.serialized = serialized;
         }
     }
 }

@@ -26,7 +26,7 @@ public class TerritoryMenuKey {
 
             // Territory / Eco menu key
             if (c.territoryMenuKeyEnabled) {
-                boolean tdown = GLFW.glfwGetKey(window, c.territoryMenuKey) == GLFW.GLFW_PRESS;
+                boolean tdown = c.territoryMenuKey != GLFW.GLFW_KEY_UNKNOWN && GLFW.glfwGetKey(window, c.territoryMenuKey) == GLFW.GLFW_PRESS;
                 if (tdown && !territoryKeyWasDown && client.currentScreen == null) {
                     if (client.getNetworkHandler() != null) {
                         client.getNetworkHandler().sendChatCommand("gu manage");
@@ -40,7 +40,7 @@ public class TerritoryMenuKey {
 
             // Guild bank key
             if (c.guildBankKeyEnabled) {
-                boolean bdown = GLFW.glfwGetKey(window, c.guildBankKey) == GLFW.GLFW_PRESS;
+                boolean bdown = c.guildBankKey != GLFW.GLFW_KEY_UNKNOWN && GLFW.glfwGetKey(window, c.guildBankKey) == GLFW.GLFW_PRESS;
                 if (bdown && !bankKeyWasDown && client.currentScreen == null) {
                     if (client.getNetworkHandler() != null) {
                         client.getNetworkHandler().sendChatCommand("gu manage");

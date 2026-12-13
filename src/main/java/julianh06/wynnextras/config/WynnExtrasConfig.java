@@ -579,6 +579,7 @@ public class WynnExtrasConfig {
     public int warDpsX = 5;
     public int warDpsY = 50;
     public boolean guildAttackOverlayEnabled = false;
+    public int guildAttackKey = GLFW.GLFW_KEY_UNKNOWN;
     public boolean attackTimerMenuEnabled = false;
     public boolean attackTimerAutoBroadcast = false;
     public int attackTimerX = 5;
@@ -593,9 +594,9 @@ public class WynnExtrasConfig {
     public boolean warBeaconEnabled = false;
     public HashMap<String, Integer> hudColorOverrides = new HashMap<>();
     public boolean territoryMenuKeyEnabled = false;
-    public int territoryMenuKey = org.lwjgl.glfw.GLFW.GLFW_KEY_I;
+    public int territoryMenuKey = GLFW.GLFW_KEY_UNKNOWN;
     public boolean guildBankKeyEnabled = false;
-    public int guildBankKey = org.lwjgl.glfw.GLFW.GLFW_KEY_Y;
+    public int guildBankKey = GLFW.GLFW_KEY_UNKNOWN;
     public int waypointMaxRange = 1000;
     public int waypointEditFreeMoveToggleKey = GLFW.GLFW_KEY_I;
     public int waypointEditAddKey = GLFW.GLFW_KEY_ENTER;
