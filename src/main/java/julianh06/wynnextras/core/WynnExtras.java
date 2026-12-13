@@ -238,7 +238,7 @@ public class WynnExtras implements ClientModInitializer {
         julianh06.wynnextras.features.qol.AttackTimer.register();
         julianh06.wynnextras.features.qol.WarBeacon.register();
         julianh06.wynnextras.features.qol.TerritoryMenuKey.register();
-        julianh06.wynnextras.features.guildmap.GuildMap.register();
+        // julianh06.wynnextras.features.guildmap.GuildMap.register();
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(
                 julianh06.wynnextras.utils.containernav.ContainerNavigationRuntime::tick);
         julianh06.wynnextras.features.chat.mediapreview.ChatMediaPreview.register();

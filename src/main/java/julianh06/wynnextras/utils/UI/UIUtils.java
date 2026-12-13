@@ -1,5 +1,6 @@
 package julianh06.wynnextras.utils.UI;
 
+import julianh06.wynnextras.utils.render.SubpixImageRenderer;
 import julianh06.wynnextras.utils.text.StyledText;
 import julianh06.wynnextras.utils.colors.CustomColor;
 import julianh06.wynnextras.utils.render.FontRenderer;
@@ -205,8 +206,9 @@ public final class UIUtils {
             RenderPipeline pipeline, Identifier texture, int x, int y, float u, float v,
             int width, int height, int regionWidth, int regionHeight, int textureWidth, int textureHeight
     ) {
-        drawContext.drawTexture(pipeline, texture, Math.round(sx(x)), Math.round(sy(y)), u, v,
-                sw(width), sh(height), regionWidth, regionHeight, textureWidth, textureHeight);
+        SubpixImageRenderer.drawTexture(drawContext, pipeline, texture, sx(x), sy(y), u, v,
+                (float) (width / scaleFactor), (float) (height / scaleFactor),
+                regionWidth, regionHeight, textureWidth, textureHeight);
     }
 
     public void drawItem(ItemStack stack, int x, int y) {

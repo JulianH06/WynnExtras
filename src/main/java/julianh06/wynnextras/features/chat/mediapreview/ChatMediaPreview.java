@@ -1,5 +1,6 @@
 package julianh06.wynnextras.features.chat.mediapreview;
 
+import julianh06.wynnextras.utils.render.SubpixImageRenderer;
 import julianh06.wynnextras.utils.render.SubpixTextRenderer;
 
 import com.mojang.blaze3d.pipeline.RenderPipeline;
@@ -1101,7 +1102,7 @@ public final class ChatMediaPreview {
             y += senderHeight;
         }
         context.fill(imageX - 3, y - 3, imageX + drawWidth + 3, y + drawHeight + 3, 0xE0101010);
-        context.drawTexture(PREVIEW_PIPELINE, frame.texture, imageX, y, 0, 0, drawWidth, drawHeight, frame.width, frame.height, frame.width, frame.height);
+        SubpixImageRenderer.drawTexture(context, PREVIEW_PIPELINE, frame.texture, imageX, y, 0, 0, drawWidth, drawHeight, frame.width, frame.height, frame.width, frame.height);
     }
 
     private static int getPreviewX(WynnExtrasConfig.ChatMediaPreviewPosition position, int screenWidth, int drawWidth) {

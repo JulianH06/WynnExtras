@@ -56,8 +56,8 @@ public final class RenderUtils {
     public static void drawTexturedRect(DrawContext context, RenderPipeline pipeline, Identifier texture,
                                         CustomColor color, float x, float y, float width, float height, float u, float v,
                                         float uWidth, float vHeight, int textureWidth, int textureHeight) {
-        context.drawTexture(pipeline, texture, Math.round(x), Math.round(y), u, v, Math.round(width),
-                Math.round(height), Math.round(uWidth), Math.round(vHeight), textureWidth, textureHeight, color.asInt());
+        SubpixImageRenderer.drawTexture(context, pipeline, texture, x, y, u, v, width, height,
+                uWidth, vHeight, textureWidth, textureHeight, color.asInt());
     }
 
     public static void drawTexturedRect(DrawContext context, Object texture, CustomColor color,

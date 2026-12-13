@@ -1,5 +1,6 @@
 package julianh06.wynnextras.features.misc;
 
+import julianh06.wynnextras.utils.render.SubpixImageRenderer;
 import julianh06.wynnextras.utils.render.SubpixTextRenderer;
 
 import julianh06.wynnextras.config.WynnExtrasConfig;
@@ -1184,7 +1185,7 @@ public class HudEditScreen extends Screen {
         }
 
         Identifier texture = durabilityPlaceholderTexture(itemId);
-        context.drawTexture(RenderPipelines.GUI_TEXTURED, texture,
+        SubpixImageRenderer.drawTexture(context, RenderPipelines.GUI_TEXTURED, texture,
                 x, y, 0, 0, 16, 16, 16, 16, 16, 16, 0xFF666666);
     }
 
