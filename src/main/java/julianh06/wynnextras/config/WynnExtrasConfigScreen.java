@@ -951,6 +951,10 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
                                 () -> config.territoryMenuKey, v -> config.territoryMenuKey = v,
                                 DEFAULT_CONFIG.territoryMenuKey),
                         () -> config.territoryMenuKeyEnabled))
+            .sub("Guild Map")
+                .add(keybind("Toggle Guild Map", "Open or close the guild map",
+                        () -> config.guildMapKey, v -> config.guildMapKey = v,
+                        DEFAULT_CONFIG.guildMapKey))
             .sub("Shopping List")
                 .add(keybind("Toggle Shopping List", "Toggle the shopping list",
                         () -> config.shoppingListToggleKey, v -> config.shoppingListToggleKey = v,
