@@ -247,7 +247,8 @@ public class GuildMapScreen extends WEScreen {
                 new IconSwitch.Item(GuildMapIcons.byResource(), "Colour by resource produced"),
                 new IconSwitch.Item(GuildMapIcons.byThroughput(), "Colour by throughput (coming soon)", false),
                 new IconSwitch.Item(GuildMapIcons.byDefence(), "Colour by defence level"),
-                new IconSwitch.Item(GuildMapIcons.byProduction(), "Colour by production upgrades")),
+                new IconSwitch.Item(GuildMapIcons.byProduction(), "Colour by production upgrades"),
+                new IconSwitch.Item(GuildMapIcons.byTreasury(), "Colour by treasury, with its bonus (* is estimated)")),
                 MapScene.colorModeIndex(), index -> {
                     cfg().colorMode = MapScene.COLOR_MODES[index];
                     settingsChanged();

@@ -27,6 +27,7 @@ public final class GuildMapIcons {
     public static ItemStack byThroughput() { return new ItemStack(Items.REPEATER); }
     public static ItemStack byDefence() { return new ItemStack(Items.SHIELD); }
     public static ItemStack byProduction() { return new ItemStack(Items.EMERALD); }
+    public static ItemStack byTreasury() { return new ItemStack(Items.GOLD_INGOT); }
 
     // Territory popup
     public static ItemStack back() { return new ItemStack(Items.ARROW); }

@@ -51,6 +51,8 @@ public final class TerritoryState {
     private static volatile long lastColorFetch;
     private static volatile String status = "Waiting for data";
     private static volatile Map<String, Map<String, Long>> baseGeneration = Map.of();
+    // Stored amount and limit per territory and resource type, for every guild
+    private static volatile Map<String, Map<String, long[]>> storage = Map.of();
 
     private TerritoryState() {}
 
@@ -62,6 +64,17 @@ public final class TerritoryState {
         }
 
         return bases.getOrDefault(type, -1L);
+    }
+
+    /** {stored, limit} of a territory's resource type from the API, or null when unknown */
+    public static long[] storage(String territory, String type) {
+        Map<String, long[]> byType = storage.get(territory);
+
+        if (byType == null) {
+            return null;
+        }
+
+        return byType.get(type);
     }
 
     public static void initialize() {
@@ -187,6 +200,7 @@ public final class TerritoryState {
         Map<String, Snapshot> snapshots = new HashMap<>();
         Map<String, Bounds> areas = new HashMap<>();
         Map<String, Map<String, Long>> bases = new HashMap<>();
+        Map<String, Map<String, long[]>> stores = new HashMap<>();
         Instant observed = Instant.now();
         JsonObject json = JsonParser.parseString(body).getAsJsonObject();
         for (Map.Entry<String, JsonElement> entry : json.entrySet()) {
@@ -210,11 +224,13 @@ public final class TerritoryState {
                         Math.max(firstX, secondX), Math.max(firstZ, secondZ)));
                 snapshots.put(entry.getKey(), parseSnapshot(data, observed));
                 bases.put(entry.getKey(), parseBases(data));
+                stores.put(entry.getKey(), parseStorage(data));
             } catch (RuntimeException ignored) {}
         }
 
         if (!bases.isEmpty()) {
             baseGeneration = bases;
+            storage = stores;
         }
         if (!areas.isEmpty()) {
             TerritoryStore.INSTANCE.replaceSource(TerritoryStore.API, snapshots, areas);
@@ -243,6 +259,29 @@ public final class TerritoryState {
         }
 
         return bases;
+    }
+
+    private static Map<String, long[]> parseStorage(JsonObject t) {
+        Map<String, long[]> stores = new HashMap<>();
+
+        if (!(t.get("resources") instanceof JsonArray res)) {
+            return stores;
+        }
+
+        for (JsonElement element : res) {
+            if (!(element instanceof JsonObject r) || string(r, "type") == null) {
+                continue;
+            }
+
+            long stored = number(r, "stored");
+            long limit = number(r, "limit");
+
+            if (stored >= 0 && limit > 0) {
+                stores.put(normalizeResource(string(r, "type")), new long[]{stored, limit});
+            }
+        }
+
+        return stores;
     }
 
     private static String normalizeResource(String type) {

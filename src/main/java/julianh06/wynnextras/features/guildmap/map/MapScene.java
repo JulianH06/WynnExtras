@@ -17,6 +17,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.util.Identifier;
 
+import java.text.DecimalFormat;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
@@ -25,7 +26,7 @@ import java.util.*;
 public final class MapScene {
     private MapScene() {}
 
-    public static final String[] COLOR_MODES = {"Guild", "Resource", "Throughput", "Defence", "Production"};
+    public static final String[] COLOR_MODES = {"Guild", "Resource", "Throughput", "Defence", "Production", "Treasury"};
     public static final int LINE_HEIGHT = 10;
     private static final int LABEL_INSET = 4;
     private static final int PRODUCTION_LINE = 11;
@@ -234,6 +235,7 @@ public final class MapScene {
                              boolean tagMode, List<Marker> markers, Highlight highlight) {
         GuildMapConfig c = cfg();
         boolean show = c.showTerritories;
+        TerritoryEcon.update(territories);
 
         List<MapView.Feature> tileLayer = new ArrayList<>();
 
@@ -351,7 +353,14 @@ public final class MapScene {
             for (TerritoryView t : territories) {
                 GuildProfile.TerritoryDetail detail = GuildProfile.detail(t.name());
 
-                if (detail != null && detail.hasAlerts()) {
+                // Other guilds' alerts are not readable, so a full storage stands in for Over Production
+                boolean alert = detail != null && detail.hasAlerts();
+
+                if (detail == null && "Production".equals(c.colorMode) && TerritoryEcon.overflowing(t)) {
+                    alert = true;
+                }
+
+                if (alert) {
                     alerts.add(new MapView.Warning(t.name(), t.area().x2(), t.area().z1(), 24, 0xFFFF4D4D, alertIcon,
                             WynnPackIcons.ALERT_TEXTURE_HEIGHT, t.area().width(), t.area().height()));
                 }
@@ -369,6 +378,30 @@ public final class MapScene {
         }
 
         map.setLayer("production", production);
+
+        List<MapView.Feature> treasuryLayer = new ArrayList<>();
+
+        if (show && "Treasury".equals(c.colorMode)) {
+            for (TerritoryView t : territories) {
+                TerritoryEcon.Treasury estimate = TerritoryEcon.treasury(t.name());
+
+                if (estimate == null) {
+                    continue;
+                }
+
+                float offset = 0;
+
+                // The headquarters icon sits on the centre, so the text moves below it
+                if (t.headquarters()) {
+                    offset = PRODUCTION_LINE + 2;
+                }
+
+                treasuryLayer.add(new MapView.ItemText("tr:" + t.name(), t.area().centerX(), t.area().centerZ(), offset,
+                        null, 1, treasuryText(estimate), 0xFFFFFFFF, t.area().width(), t.area().height()));
+            }
+        }
+
+        map.setLayer("treasury", treasuryLayer);
 
         buildLabels(map, territories, zoom, tagMode);
         buildTimers(map, territories, zoom);
@@ -391,13 +424,16 @@ public final class MapScene {
      */
     private static void addProduction(List<MapView.Feature> out, TerritoryView t, double zoom) {
         GuildProfile.TerritoryDetail detail = GuildProfile.detail(t.name());
+        Production resource;
+        Production emerald;
 
-        if (detail == null) {
-            return;
+        if (detail != null) {
+            resource = resourceProduction(t.name(), detail);
+            emerald = emeraldProduction(t.name(), detail);
+        } else {
+            resource = estimated(TerritoryEcon.resourceUpgrades(t.name()));
+            emerald = estimated(TerritoryEcon.emeraldUpgrades(t.name()));
         }
-
-        Production resource = resourceProduction(t.name(), detail);
-        Production emerald = emeraldProduction(t.name(), detail);
         List<MapView.ItemText> lines = new ArrayList<>();
         double x = t.area().centerX(), z = t.area().centerZ();
 
@@ -408,7 +444,7 @@ public final class MapScene {
                 color = STUCK_TEXT;
             }
 
-            lines.add(new MapView.ItemText("pr:" + t.name(), x, z, 0, resourceItem(t, detail), PRODUCTION_ITEM_SCALE,
+            lines.add(new MapView.ItemText("pr:" + t.name(), x, z, 0, resourceItem(t), PRODUCTION_ITEM_SCALE,
                     resource.text(), color, 0, 0));
         }
 
@@ -435,6 +471,43 @@ public final class MapScene {
             out.add(new MapView.ItemText(line.id(), x, z, top + i * PRODUCTION_LINE, line.item(), line.itemScale(),
                     line.text(), line.color(), t.area().width(), t.area().height()));
         }
+    }
+
+    /** Upgrades inferred for another guild's territory, starred when the inference is not certain */
+    private static Production estimated(TerritoryEcon.Upgrades upgrades) {
+        if (upgrades == null) {
+            return null;
+        }
+
+        String text = upgrades.efficient() + "" + upgrades.rate();
+
+        if (!upgrades.certain()) {
+            text = "*" + text;
+        }
+
+        return new Production(text, false);
+    }
+
+    /** "10%", or "*8.5%" when the bonus is only estimated */
+    public static String treasuryText(TerritoryEcon.Treasury estimate) {
+        String text = new DecimalFormat("0.##").format(estimate.bonus()) + "%";
+
+        if (!estimate.certain()) {
+            text = "*" + text;
+        }
+
+        return text;
+    }
+
+    // Treasury bonuses in practice top out around this, so it is the red end of the scale
+    private static final double TREASURY_RED = 20;
+
+    /** Treasury fill by bonus: green at 0%, yellow halfway, red from 20% up */
+    private static String treasuryColor(double bonus) {
+        double t = Math.clamp(bonus / TREASURY_RED, 0, 1);
+        int rgb = java.awt.Color.HSBtoRGB((float) ((1 - t) / 3), 0.75f, 0.95f) & 0xFFFFFF;
+
+        return String.format("#%06X", rgb);
     }
 
     /** "43" for Efficient Resources 4 and Resource Rate 3, null when neither is bought */
@@ -526,17 +599,24 @@ public final class MapScene {
 
     private static String productionColor(TerritoryView t) {
         GuildProfile.TerritoryDetail detail = GuildProfile.detail(t.name());
+        Production resource;
+        Production emerald;
 
-        if (detail == null) {
-            return PRODUCTION_NONE;
+        if (detail != null) {
+            if (detail.hasAlerts()) {
+                return PRODUCTION_ALERT;
+            }
+
+            resource = resourceProduction(t.name(), detail);
+            emerald = emeraldProduction(t.name(), detail);
+        } else {
+            if (TerritoryEcon.overflowing(t)) {
+                return PRODUCTION_ALERT;
+            }
+
+            resource = estimated(TerritoryEcon.resourceUpgrades(t.name()));
+            emerald = estimated(TerritoryEcon.emeraldUpgrades(t.name()));
         }
-
-        if (detail.hasAlerts()) {
-            return PRODUCTION_ALERT;
-        }
-
-        Production resource = resourceProduction(t.name(), detail);
-        Production emerald = emeraldProduction(t.name(), detail);
 
         if (resource != null && resource.stuck() || emerald != null && emerald.stuck()) {
             return PRODUCTION_STUCK;
@@ -557,11 +637,12 @@ public final class MapScene {
         return PRODUCTION_NONE;
     }
 
-    private static ItemStack resourceItem(TerritoryView t, GuildProfile.TerritoryDetail detail) {
-        List<ResourceInfo> resources = detail.resources();
+    private static ItemStack resourceItem(TerritoryView t) {
+        List<ResourceInfo> resources = t.resources();
+        GuildProfile.TerritoryDetail detail = GuildProfile.detail(t.name());
 
-        if (resources.isEmpty()) {
-            resources = t.resources();
+        if (detail != null && !detail.resources().isEmpty()) {
+            resources = detail.resources();
         }
 
         String best = "CROPS";
@@ -778,6 +859,16 @@ public final class MapScene {
 
             case "Production": {
                 return List.of(productionColor(t));
+            }
+
+            case "Treasury": {
+                TerritoryEcon.Treasury estimate = TerritoryEcon.treasury(t.name());
+
+                if (estimate == null) {
+                    return List.of(PRODUCTION_NONE);
+                }
+
+                return List.of(treasuryColor(estimate.bonus()));
             }
 
             default: {

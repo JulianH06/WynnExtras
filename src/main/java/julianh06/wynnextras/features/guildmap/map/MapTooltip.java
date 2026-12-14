@@ -171,8 +171,16 @@ public final class MapTooltip {
         }
 
         lines.add(BLANK);
+        String treasury = orDash(t.treasury());
+        TerritoryEcon.Treasury estimate = TerritoryEcon.treasury(t.name());
+
+        // The guild menu's exact bonus is listed further down for own territories; others get the estimate here
+        if (detail == null && estimate != null) {
+            treasury = treasury + " (" + MapScene.treasuryText(estimate) + ")";
+        }
+
         lines.add(new Line(new Segment("✦ Treasury: ", GRAY),
-                new Segment(orDash(t.treasury()), levelColor(t.treasury(), true))));
+                new Segment(treasury, levelColor(t.treasury(), true))));
         lines.add(new Line(new Segment("Territory Defences: ", GRAY),
                 new Segment(orDash(t.defences()), levelColor(t.defences(), false))));
 

@@ -3,7 +3,7 @@ package julianh06.wynnextras.features.guildmap.map;
 import net.minecraft.client.texture.NativeImage;
 
 /**
- * Port of SlateEco's EdgeFilter
+ * Port of SlateEco's EdgeFilter, with the dark silhouette made transparent in proportion to how dark it is
  */
 final class EdgeFilter {
     private EdgeFilter() {}
@@ -59,7 +59,21 @@ final class EdgeFilter {
                 int r = (int) (base + (160 - base) * edge);
                 int g = (int) (base + 1 + (186 - base - 1) * edge);
                 int b = (int) (base + 4 + (226 - base - 4) * edge);
-                image.setColorArgb(x, y, 0xFF000000 | (r & 0xFF) << 16 | (g & 0xFF) << 8 | (b & 0xFF));
+                // Darker is more transparent: alpha follows brightness, and the colour is scaled back up so that over
+                // black the result looks the same as the opaque version
+                int brightest = Math.max(r, Math.max(g, b));
+                int alpha = Math.clamp(brightest * 255 / 226, 0, 255);
+
+                if (alpha == 0) {
+                    image.setColorArgb(x, y, 0);
+
+                    continue;
+                }
+
+                r = Math.min(255, r * 255 / alpha);
+                g = Math.min(255, g * 255 / alpha);
+                b = Math.min(255, b * 255 / alpha);
+                image.setColorArgb(x, y, alpha << 24 | (r & 0xFF) << 16 | (g & 0xFF) << 8 | (b & 0xFF));
             }
         }
     }

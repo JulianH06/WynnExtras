@@ -736,27 +736,38 @@ public class MapView extends Widget {
     }
 
     private void drawItemText(ItemText it) {
-        float itemSize = 16 * it.itemScale;
+        // Without an item only the text is drawn, centred the same way
+        float itemSize = 0;
+        float gap = 0;
+
+        if (it.item != null) {
+            itemSize = 16 * it.itemScale;
+            gap = 2;
+        }
+
         int textWidth = MinecraftClient.getInstance().textRenderer.getWidth(it.text);
-        float total = itemSize + 2 + textWidth;
+        float total = itemSize + gap + textWidth;
         float left = toScreenX(it.x) - total / 2, mid = toScreenY(it.z) + it.offsetY;
+        float lineHeight = Math.max(itemSize, 9);
 
         // Culled like labels: the line and its distance from the centre must fit inside the territory
-        if (it.fitWidth * zoom < total + 6 || it.fitHeight * zoom < (Math.abs(it.offsetY) + itemSize) * 2 + 4) {
+        if (it.fitWidth * zoom < total + 6 || it.fitHeight * zoom < (Math.abs(it.offsetY) + lineHeight) * 2 + 4) {
             return;
         }
 
-        if (offscreen(left, mid - itemSize / 2, left + total, mid + itemSize / 2)) {
+        if (offscreen(left, mid - lineHeight / 2, left + total, mid + lineHeight / 2)) {
             return;
         }
 
-        ctx.getMatrices().pushMatrix();
-        ctx.getMatrices().translate(left, mid - itemSize / 2);
-        ctx.getMatrices().scale(it.itemScale, it.itemScale);
-        ctx.drawItem(it.item, 0, 0);
-        ctx.getMatrices().popMatrix();
+        if (it.item != null) {
+            ctx.getMatrices().pushMatrix();
+            ctx.getMatrices().translate(left, mid - itemSize / 2);
+            ctx.getMatrices().scale(it.itemScale, it.itemScale);
+            ctx.drawItem(it.item, 0, 0);
+            ctx.getMatrices().popMatrix();
+        }
 
-        ui.drawText(it.text, left + itemSize + 2, mid, color(it.color), HorizontalAlignment.LEFT, VerticalAlignment.MIDDLE,
+        ui.drawText(it.text, left + itemSize + gap, mid, color(it.color), HorizontalAlignment.LEFT, VerticalAlignment.MIDDLE,
                 TextShadow.NORMAL, ui.getScaleFactorF());
     }
 

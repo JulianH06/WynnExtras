@@ -54,7 +54,7 @@ public final class MapTiles {
     private static final Logger LOGGER = LoggerFactory.getLogger("WynnExtras/GuildMap");
     private static final String INDEX_URL = "https://cdn.wynntils.com/static/Reference/maps.json";
     private static final String TILE_BASE = "https://cdn.wynntils.com/static/";
-    private static final String EDGE_CACHE_TAG = "edge2";
+    private static final String EDGE_CACHE_TAG = "edge3";
 
     private final ExecutorService workers = Executors.newFixedThreadPool(2, r -> {
         Thread t = new Thread(r, "WynnExtras guild map tiles");
