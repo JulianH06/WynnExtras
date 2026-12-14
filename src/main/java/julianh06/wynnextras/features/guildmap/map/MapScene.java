@@ -2,13 +2,16 @@ package julianh06.wynnextras.features.guildmap.map;
 
 import julianh06.wynnextras.config.GuildMapConfig;
 import julianh06.wynnextras.config.WynnExtrasConfig;
+import julianh06.wynnextras.features.buildplanner.gui.UiTheme;
 import julianh06.wynnextras.features.guildmap.data.GuildProfile;
+import julianh06.wynnextras.features.guildmap.data.GuildUsage;
 import julianh06.wynnextras.features.guildmap.data.GuildWarTimers;
 import julianh06.wynnextras.features.guildmap.data.TerritoryData.Bounds;
 import julianh06.wynnextras.features.guildmap.data.TerritoryData.ResourceInfo;
 import julianh06.wynnextras.features.guildmap.data.TerritoryData.TerritoryView;
 import julianh06.wynnextras.features.guildmap.widget.GuildMapIcons;
 import julianh06.wynnextras.features.guildmap.widget.MapView;
+import julianh06.wynnextras.features.guildmap.widget.UsagePanel;
 import julianh06.wynnextras.features.guildmap.widget.WynnPackIcons;
 import julianh06.wynnextras.wynncraft.state.TerritoryState;
 import net.minecraft.client.MinecraftClient;
@@ -26,7 +29,14 @@ import java.util.*;
 public final class MapScene {
     private MapScene() {}
 
-    public static final String[] COLOR_MODES = {"Guild", "Resource", "Throughput", "Defence", "Production", "Treasury"};
+    public static final String[] COLOR_MODES = {"Guild", "Resource", "Throughput", "Defence", "Production", "Treasury", "Usage"};
+    private static final int USAGE_LIGHT = 0xFFFFC2DE;
+    private static final int USAGE_DARK = 0xFFB0105A;
+    // Upkeep of the Usage mode's resource per territory, from the last build
+    private static Map<String, Long> usage = Map.of();
+    private static long usageMax;
+    // Resource the Usage mode shows; kept for the session only, so the last pick comes back
+    private static String usageResource = "EMERALDS";
     public static final int LINE_HEIGHT = 10;
     private static final int LABEL_INSET = 4;
     private static final int PRODUCTION_LINE = 11;
@@ -236,6 +246,7 @@ public final class MapScene {
         GuildMapConfig c = cfg();
         boolean show = c.showTerritories;
         TerritoryEcon.update(territories);
+        updateUsage(c);
 
         List<MapView.Feature> tileLayer = new ArrayList<>();
 
@@ -402,6 +413,30 @@ public final class MapScene {
         }
 
         map.setLayer("treasury", treasuryLayer);
+
+        List<MapView.Feature> usageLayer = new ArrayList<>();
+
+        if (show && "Usage".equals(c.colorMode)) {
+            for (TerritoryView t : territories) {
+                long used = usage.getOrDefault(t.name(), 0L);
+
+                if (used <= 0) {
+                    continue;
+                }
+
+                float offset = 0;
+
+                // The headquarters icon sits on the centre, so the text moves below it
+                if (t.headquarters()) {
+                    offset = PRODUCTION_LINE + 2;
+                }
+
+                usageLayer.add(new MapView.ItemText("us:" + t.name(), t.area().centerX(), t.area().centerZ(), offset,
+                        null, 1, UsagePanel.compact(used), 0xFFFFFFFF, t.area().width(), t.area().height()));
+            }
+        }
+
+        map.setLayer("usage", usageLayer);
 
         buildLabels(map, territories, zoom, tagMode);
         buildTimers(map, territories, zoom);
@@ -595,6 +630,47 @@ public final class MapScene {
         }
 
         return false;
+    }
+
+    public static String usageResource() {
+        return usageResource;
+    }
+
+    public static void usageResource(String type) {
+        usageResource = type;
+    }
+
+    private static void updateUsage(GuildMapConfig c) {
+        if (!"Usage".equals(c.colorMode)) {
+            usage = Map.of();
+            usageMax = 0;
+
+            return;
+        }
+
+        usage = GuildUsage.perTerritory(usageResource);
+        usageMax = 0;
+
+        for (long used : usage.values()) {
+            usageMax = Math.max(usageMax, used);
+        }
+    }
+
+    /**
+     * Usage mode: grey without upkeep in the chosen resource, otherwise pink that deepens with the amount. The scale is
+     * logarithmic against the biggest user, so 200 still reads apart from nothing and 10k from 2k
+     */
+    private static String usageColor(TerritoryView t) {
+        long used = usage.getOrDefault(t.name(), 0L);
+
+        if (used <= 0 || usageMax <= 0) {
+            return PRODUCTION_NONE;
+        }
+
+        float share = (float) (Math.log1p(used) / Math.log1p(usageMax));
+        int rgb = UiTheme.lerpColor(USAGE_LIGHT, USAGE_DARK, share) & 0xFFFFFF;
+
+        return String.format("#%06X", rgb);
     }
 
     private static String productionColor(TerritoryView t) {
@@ -859,6 +935,10 @@ public final class MapScene {
 
             case "Production": {
                 return List.of(productionColor(t));
+            }
+
+            case "Usage": {
+                return List.of(usageColor(t));
             }
 
             case "Treasury": {

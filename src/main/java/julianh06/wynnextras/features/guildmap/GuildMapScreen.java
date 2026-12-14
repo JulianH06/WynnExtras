@@ -16,6 +16,7 @@ import julianh06.wynnextras.features.guildmap.map.MapTooltip;
 import julianh06.wynnextras.features.guildmap.widget.GuildMapIcons;
 import julianh06.wynnextras.features.guildmap.widget.IconSwitch;
 import julianh06.wynnextras.features.guildmap.widget.MapTooltipBox;
+import julianh06.wynnextras.features.guildmap.widget.ChoiceMenu;
 import julianh06.wynnextras.features.guildmap.widget.UsagePanel;
 import julianh06.wynnextras.features.guildmap.widget.LayoutBox;
 import julianh06.wynnextras.features.guildmap.widget.MapView;
@@ -35,6 +36,7 @@ import org.lwjgl.glfw.GLFW;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 
@@ -55,6 +57,7 @@ public class GuildMapScreen extends WEScreen {
     private static final List<MapScene.Marker> MARKERS = new ArrayList<>();
     private static int usageX = 40, usageY = 60, usageWidth = -1, usageHeight = -1;
     private static boolean usageShown;
+    private static final long USAGE_MENU_GRACE_NANOS = 250_000_000L;
 
     private final MapView map = new MapView();
     private final MapScene.Highlight highlight = new MapScene.Highlight();
@@ -64,6 +67,8 @@ public class GuildMapScreen extends WEScreen {
     private String tickText = "";
     private ThemedButton filterButton;
     private UsagePanel usagePanel;
+    private ChoiceMenu usageMenu;
+    private long usageMenuHoverAt;
     private int builtGuild = -1;
     private IconSwitch labelSwitch, modeSwitch;
 
@@ -136,6 +141,7 @@ public class GuildMapScreen extends WEScreen {
         buildRail();
         buildTickTimer();
         buildUsagePanel();
+        buildUsageMenu();
 
         GuildProfile.onMapOpened(client);
         TerritoryState.initialize();
@@ -253,11 +259,17 @@ public class GuildMapScreen extends WEScreen {
                 new IconSwitch.Item(GuildMapIcons.byThroughput(), "Colour by throughput (coming soon)", false),
                 new IconSwitch.Item(GuildMapIcons.byDefence(), "Colour by defence level"),
                 new IconSwitch.Item(GuildMapIcons.byProduction(), "Colour by production upgrades"),
-                new IconSwitch.Item(GuildMapIcons.byTreasury(), "Colour by treasury, with its bonus (* is estimated)")),
+                new IconSwitch.Item(GuildMapIcons.byTreasury(), "Colour by treasury, with its bonus (* is estimated)"),
+                new IconSwitch.Item(GuildMapIcons.byUsage(), "Colour by upkeep of a resource")),
                 MapScene.colorModeIndex(), index -> {
                     cfg().colorMode = MapScene.COLOR_MODES[index];
                     settingsChanged();
                 });
+        modeSwitch.onCellClick(index -> {
+            if (index == usageIndex()) {
+                openUsageMenu();
+            }
+        });
 
         rail = LayoutBox.row().gap(8).margin(2, 6).align(LayoutBox.Align.CENTER)
                 .panel(UiTheme.withAlpha(UiTheme.PANEL, 0x8C), UiTheme.withAlpha(UiTheme.BORDER, 0xB0));
@@ -273,8 +285,18 @@ public class GuildMapScreen extends WEScreen {
         rail.add(railButton(GuildMapIcons.analysis(), "Analysis (coming soon)", false, null));
         rail.add(railButton(GuildMapIcons.settings(), "Guild map settings (coming soon)", false, null));
         rail.add(reloadButton());
+        rail.add(railButton(GuildMapIcons.serverMenu(), "Drop to server menu: closes the map and opens /gu manage as Wynncraft shows it",
+                true, this::dropToServerMenu));
         addRoot(rail);
         layoutRail();
+    }
+
+    private void dropToServerMenu() {
+        MinecraftClient client = MinecraftClient.getInstance();
+        rememberView();
+        // No closing animation, the server menu takes over right away
+        client.setScreen(null);
+        GuildProfile.dropToServerMenu(client);
     }
 
     private ThemedButton reloadButton() {
@@ -310,6 +332,75 @@ public class GuildMapScreen extends WEScreen {
         return button;
     }
 
+    private void buildUsageMenu() {
+        List<ChoiceMenu.Choice> choices = List.of(
+                new ChoiceMenu.Choice("EMERALDS", new ItemStack(Items.EMERALD), "Emerald"),
+                new ChoiceMenu.Choice("ORE", new ItemStack(Items.IRON_INGOT), "Ore"),
+                new ChoiceMenu.Choice("WOOD", new ItemStack(Items.OAK_LOG), "Wood"),
+                new ChoiceMenu.Choice("FISH", new ItemStack(Items.COD), "Fish"),
+                new ChoiceMenu.Choice("CROPS", new ItemStack(Items.WHEAT), "Crop"));
+        usageMenu = new ChoiceMenu(choices, this::showUsage);
+        addRoot(usageMenu);
+    }
+
+    private static int usageIndex() {
+        return Arrays.asList(MapScene.COLOR_MODES).indexOf("Usage");
+    }
+
+    /** Unfolds the resource list from the Usage entry, away from the screen edge the rail sits on */
+    private void openUsageMenu() {
+        int cellLeft = modeSwitch.cellX(usageIndex());
+        int left = cellLeft + (modeSwitch.cellWidth() - usageMenu.getWidth()) / 2;
+        left = Math.clamp(left, 4, Math.max(4, screenWidth - usageMenu.getWidth() - 4));
+        boolean upwards = cfg().railAtBottom;
+        int anchor = modeSwitch.getY() + modeSwitch.getHeight() + 1;
+
+        if (upwards) {
+            anchor = modeSwitch.getY() - 1;
+        }
+
+        usageMenu.open(left, anchor, upwards, MapScene.usageResource());
+        usageMenuHoverAt = System.nanoTime();
+    }
+
+    /** Hovering the Usage entry unfolds the list; it folds back shortly after the mouse leaves both */
+    private void updateUsageMenu(int mouseX, int mouseY) {
+        if (usageMenu == null || modeSwitch == null) {
+            return;
+        }
+
+        long now = System.nanoTime();
+        boolean overEntry = modeSwitch.hoveredIndex() == usageIndex();
+
+        if (overEntry && !usageMenu.isOpen()) {
+            openUsageMenu();
+        }
+
+        if (!usageMenu.isOpen()) {
+            return;
+        }
+
+        // The menu, the entry and the gap between them all count as inside
+        int top = Math.min(usageMenu.getY(), modeSwitch.getY());
+        int bottom = Math.max(usageMenu.getY() + usageMenu.getHeight(), modeSwitch.getY() + modeSwitch.getHeight());
+        boolean inside = overEntry || mouseX >= usageMenu.getX() && mouseX < usageMenu.getX() + usageMenu.getWidth()
+                && mouseY >= top && mouseY < bottom;
+
+        if (inside) {
+            usageMenuHoverAt = now;
+        } else if (now - usageMenuHoverAt > USAGE_MENU_GRACE_NANOS) {
+            usageMenu.close();
+        }
+    }
+
+    /** Switches the map to the Usage view of one resource */
+    private void showUsage(String type) {
+        MapScene.usageResource(type);
+        cfg().colorMode = "Usage";
+        modeSwitch.select(MapScene.colorModeIndex(), false);
+        settingsChanged();
+    }
+
     private void buildUsagePanel() {
         usagePanel = new UsagePanel(usageX, usageY, GuildMapScreen::cfg);
 
@@ -318,6 +409,7 @@ public class GuildMapScreen extends WEScreen {
         }
 
         usagePanel.onClose(() -> usageShown = false);
+        usagePanel.onPick(this::showUsage);
         usagePanel.setVisible(usageShown);
         addRoot(usagePanel);
         usagePanel.clampTo(screenWidth, screenHeight);
@@ -330,6 +422,10 @@ public class GuildMapScreen extends WEScreen {
     }
 
     private boolean overUsage(double mx, double my) {
+        if (usageMenu != null && usageMenu.isVisible() && usageMenu.contains((int) mx, (int) my)) {
+            return true;
+        }
+
         return usagePanel != null && usagePanel.isVisible() && usagePanel.contains((int) mx, (int) my);
     }
 
@@ -452,7 +548,12 @@ public class GuildMapScreen extends WEScreen {
         refreshScene();
         updateTickTimer();
 
+        updateUsageMenu(mouseX, mouseY);
+
         if (usagePanel != null) {
+            // The window can shrink under it, so it is pulled back inside every frame
+            usagePanel.bounds(screenWidth, screenHeight);
+            usagePanel.clampTo(screenWidth, screenHeight);
             usagePanel.update();
             usageX = usagePanel.getX();
             usageY = usagePanel.getY();

@@ -194,9 +194,12 @@ public final class GuildProfile {
             return;
         }
 
-        // Gained, lost or changed territories show up while the map stays open
         if (mapOpen && cfg().readTerritoryDetails && now - lastTerritoriesStart > LIVE_REFRESH_NANOS) {
             refreshWanted = true;
+        }
+
+        if (client.currentScreen instanceof HandledScreen<?>) {
+            return;
         }
 
         if ((detailsPending || refreshWanted) && hiddenMenuOpen(client)) {
@@ -362,6 +365,39 @@ public final class GuildProfile {
 
         detailsPending = true;
         refreshWanted = cfg().readTerritoryDetails;
+    }
+
+    /**
+     * Gives up the hidden guild menu and opens /gu manage as a normal, visible menu, for falling back to the server's
+     * own screens. Background reads wait while that or any other menu is open
+     */
+    public static void dropToServerMenu(MinecraftClient client) {
+        if (!MinecraftUtils.isOnWynncraft() || client.player == null) {
+            return;
+        }
+
+        WynnExtras.LOGGER.info("[GuildMap] Dropping to the server's guild menu");
+
+        if (stage == Stage.TERRITORIES) {
+            finishTerritories(!building.isEmpty());
+        }
+
+        stage = Stage.IDLE;
+        retry = null;
+        detailsPending = false;
+        refreshWanted = false;
+        holdHidden(false);
+        ContainerNavigationRuntime.suppression(false);
+        ContainerNavigationRuntime.forceClose();
+
+        // Queued after forceClose's own task, so the old menu is gone before the new one is asked for
+        client.execute(() -> {
+            closeForeignMenu(client);
+
+            if (client.getNetworkHandler() != null) {
+                client.getNetworkHandler().sendChatCommand("gu manage");
+            }
+        });
     }
 
     /** Closes a container left open without a screen that ContainerNavigation does not manage */
