@@ -451,7 +451,8 @@ public final class ContainerNavigationRuntime {
         }
     }
 
-    private static ContainerSnapshot snapshot(String title, ScreenHandler handler, MinecraftClient client) {
+    /** A copy of every slot in {@code handler}, also usable for menus the player opened themselves */
+    public static ContainerSnapshot snapshot(String title, ScreenHandler handler, MinecraftClient client) {
         List<ItemSnapshot> items = new java.util.ArrayList<>(handler.slots.size());
 
         for (Slot slot : handler.slots) {

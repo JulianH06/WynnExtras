@@ -14,7 +14,9 @@ import julianh06.wynnextras.utils.containernav.ContainerNavigation.ContainerSnap
 import julianh06.wynnextras.utils.containernav.ContainerNavigation.ItemSnapshot;
 import julianh06.wynnextras.utils.containernav.ContainerNavigationRuntime;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.network.packet.c2s.play.CloseHandledScreenC2SPacket;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
+import net.minecraft.screen.ScreenHandler;
 import net.neoforged.bus.api.SubscribeEvent;
 
 import java.time.Instant;
@@ -26,9 +28,6 @@ import java.util.regex.Pattern;
 
 /**
  * Port of SlateEco's GuildProfile and GuildTerritories. The player's guild comes from the Character Info menu
- * (compass), then {@code /gu manage} gives the owned territories, and its Territories pages give each territory's
- * upgrades, alerts and treasury bonus. One territory's settings screen gives the resource tick countdown.
- * Every menu is opened hidden through {@link ContainerNavigation}.
  */
 @WEModule
 public final class GuildProfile {
@@ -44,6 +43,9 @@ public final class GuildProfile {
     private static final int COMPASS_SLOT = 36 + 7;
     private static final int GUILD_INFO_SLOT = 26;
     private static final int MAX_PAGES = 30;
+    private static final long WATCH_NANOS = 1_000_000_000L;
+    // How often the Territories menu is read again while the guild map stays open
+    private static final long LIVE_REFRESH_NANOS = 10_000_000_000L;
     private static final String[] RESOURCE_ORDER = {"EMERALDS", "ORE", "WOOD", "FISH", "CROPS"};
 
     private static final Pattern MANAGE_TITLE = Pattern.compile("^(?<guild>.+?)\\s*:\\s*Manage$");
@@ -69,6 +71,11 @@ public final class GuildProfile {
     private static Set<String> territories = new HashSet<>();
     private static Map<String, TerritoryDetail> details = new HashMap<>();
     private static Map<String, TerritoryDetail> building = new HashMap<>();
+    // The player's own open Territories menu, watched for changes
+    private static int watchedSync = -1, watchedRevision = -1;
+    private static long watchedAt;
+    private static boolean mapOpen;
+    private static long lastTerritoriesStart = Long.MIN_VALUE / 2;
 
     private static Stage stage = Stage.IDLE;
     private static boolean detailsPending, refreshWanted;
@@ -80,12 +87,10 @@ public final class GuildProfile {
     private static double tickPeriod;
     private static long tickNextAt;
 
-    /** Public so WynnExtras' module loader can create the chat listener */
     public GuildProfile() { ; }
 
     // Queries
 
-    /** The guild name, "" when the player has no guild, null while still unknown */
     public static String name() {
         synchronized (GATE) {
             return name;
@@ -108,12 +113,10 @@ public final class GuildProfile {
         return current != null && !current.isEmpty();
     }
 
-    /** Changes whenever the guild or its territory details are (re)learned */
     public static int version() {
         return VERSION.get();
     }
 
-    /** Territories owned by the player's guild, by API owner or from the guild menu */
     public static boolean owns(TerritoryView t) {
         if (t == null) {
             return false;
@@ -131,11 +134,10 @@ public final class GuildProfile {
 
     public static TerritoryDetail detail(String territory) {
         synchronized (GATE) {
-            return details.get(territory);
+            return details.get(key(territory));
         }
     }
 
-    /** Seconds until the next resource tick, or -1 while unknown. Counts down locally and wraps every period */
     public static double resourceTickRemaining() {
         if (tickPeriod <= 0) {
             return -1;
@@ -156,9 +158,9 @@ public final class GuildProfile {
 
     // Lifecycle
 
-    /** Per tick upkeep: timeouts, delayed re-reads and chaining the queries one after another */
     public static void tick(MinecraftClient client) {
         adoptWynntilsGuild();
+        watchOpenTerritories(client);
         long now = System.nanoTime();
 
         if (retry != null && now >= retryAt) {
@@ -185,6 +187,11 @@ public final class GuildProfile {
             return;
         }
 
+        // Gained, lost or changed territories show up while the map stays open
+        if (mapOpen && cfg().readTerritoryDetails && now - lastTerritoriesStart > LIVE_REFRESH_NANOS) {
+            refreshWanted = true;
+        }
+
         if ((detailsPending || refreshWanted) && hiddenMenuOpen(client)) {
             ContainerNavigationRuntime.forceClose();
 
@@ -199,11 +206,107 @@ public final class GuildProfile {
         }
     }
 
-    /** Learns the guild if it is still unknown and queues a fresh territory read; call when the map opens */
+    private static void watchOpenTerritories(MinecraftClient client) {
+        if (stage != Stage.IDLE || client.player == null || !(client.currentScreen instanceof HandledScreen<?> screen)) {
+            watchedSync = -1;
+
+            return;
+        }
+
+        ScreenHandler handler = screen.getScreenHandler();
+        long now = System.nanoTime();
+        boolean changed = handler.syncId != watchedSync || handler.getRevision() != watchedRevision;
+
+        if (!changed && now - watchedAt < WATCH_NANOS) {
+            return;
+        }
+
+        watchedSync = handler.syncId;
+        watchedRevision = handler.getRevision();
+        watchedAt = now;
+        ContainerSnapshot snapshot = ContainerNavigationRuntime.snapshot(screen.getTitle().getString(), handler, client);
+
+        if (!isTerritoriesMenu(snapshot)) {
+            return;
+        }
+
+        Map<String, TerritoryDetail> seen = new HashMap<>();
+        Instant readAt = Instant.now();
+
+        for (ItemSnapshot item : snapshot.containerItems()) {
+            TerritoryDetail detail = parseTerritoryItem(clean(item.name()), cleanLore(item), readAt, 0, item.slot());
+
+            if (detail != null) {
+                seen.put(key(detail.name()), detail);
+            }
+        }
+
+        mergeDetails(seen);
+    }
+
+    private static void mergeDetails(Map<String, TerritoryDetail> seen) {
+        if (seen.isEmpty()) {
+            return;
+        }
+
+        boolean changed = false;
+
+        synchronized (GATE) {
+            Map<String, TerritoryDetail> merged = new HashMap<>(details);
+
+            for (Map.Entry<String, TerritoryDetail> e : seen.entrySet()) {
+                TerritoryDetail fresh = e.getValue();
+                TerritoryDetail old = merged.get(e.getKey());
+                int page = 0;
+
+                if (old != null) {
+                    page = old.page();
+                }
+
+                if (old == null || !sameContent(old, fresh)) {
+                    changed = true;
+                }
+
+                merged.put(e.getKey(), new TerritoryDetail(fresh.name(), fresh.headquarters(), fresh.hasAlerts(),
+                        fresh.treasuryBonus(), fresh.alerts(), fresh.upgrades(), fresh.readAt(), page, fresh.slot(),
+                        fresh.resources()));
+            }
+
+            details = merged;
+        }
+
+        if (changed) {
+            WynnExtras.LOGGER.info("[GuildMap] Territories menu changed: {} territories updated live", seen.size());
+            VERSION.incrementAndGet();
+        }
+    }
+
+    private static boolean sameDetails(Map<String, TerritoryDetail> a, Map<String, TerritoryDetail> b) {
+        if (!a.keySet().equals(b.keySet())) {
+            return false;
+        }
+
+        for (Map.Entry<String, TerritoryDetail> e : a.entrySet()) {
+            if (!sameContent(e.getValue(), b.get(e.getKey()))) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static boolean sameContent(TerritoryDetail a, TerritoryDetail b) {
+        return a.headquarters() == b.headquarters() && a.hasAlerts() == b.hasAlerts()
+                && Objects.equals(a.treasuryBonus(), b.treasuryBonus()) && a.alerts().equals(b.alerts())
+                && a.upgrades().equals(b.upgrades()) && a.resources().equals(b.resources());
+    }
+
     public static void onMapOpened(MinecraftClient client) {
         if (!MinecraftUtils.isOnWynncraft()) {
             return;
         }
+
+        mapOpen = true;
 
         if (cfg().readTerritoryDetails) {
             refreshWanted = true;
@@ -225,8 +328,52 @@ public final class GuildProfile {
         startIdentity();
     }
 
-    /** Drops pending menu steps and closes a hidden menu left open; call when the map closes */
+    /** Drop opened container and rerun /gu manage */
+    public static void reload(MinecraftClient client) {
+        if (!MinecraftUtils.isOnWynncraft()) {
+            return;
+        }
+
+        WynnExtras.LOGGER.info("[GuildMap] Reload requested: closing menus and reading /gu manage again");
+
+        if (stage == Stage.TERRITORIES) {
+            finishTerritories(false);
+        }
+
+        stage = Stage.IDLE;
+        retry = null;
+        holdHidden(false);
+        ContainerNavigationRuntime.forceClose();
+        closeForeignMenu(client);
+
+        if (name() == null) {
+            lastAttempt = System.nanoTime();
+            startIdentity();
+
+            return;
+        }
+
+        detailsPending = true;
+        refreshWanted = cfg().readTerritoryDetails;
+    }
+
+    /** Closes a container left open without a screen that ContainerNavigation does not manage */
+    private static void closeForeignMenu(MinecraftClient client) {
+        if (client.player == null || client.player.currentScreenHandler == client.player.playerScreenHandler) {
+            return;
+        }
+
+        if (client.getNetworkHandler() != null) {
+            client.getNetworkHandler().sendPacket(new CloseHandledScreenC2SPacket(client.player.currentScreenHandler.syncId));
+        }
+
+        client.player.currentScreenHandler.onClosed(client.player);
+        client.player.currentScreenHandler = client.player.playerScreenHandler;
+    }
+
     public static void onMapClosed() {
+        mapOpen = false;
+
         if (stage == Stage.TERRITORIES) {
             finishTerritories(!building.isEmpty());
         }
@@ -246,7 +393,6 @@ public final class GuildProfile {
         onMessage(clean(event.message.getString()));
     }
 
-    /** Keeps the guild current from Wynncraft's join and leave messages */
     public static void onMessage(String text) {
         if (text == null || text.isEmpty()) {
             return;
@@ -281,12 +427,8 @@ public final class GuildProfile {
         }
     }
 
-    // Identity: Wynntils, or the Character Info menu
+    // Identity
 
-    /**
-     * Wynntils already reads the guild from the Character Info menu on join, and a second compass click at the
-     * same time collides with its query, so its result is used whenever it has one
-     */
     private static void adoptWynntilsGuild() {
         if (name() != null || stage != Stage.IDLE || !WynntilsCompat.isLoaded()) {
             return;
@@ -341,7 +483,6 @@ public final class GuildProfile {
         ItemSnapshot guildItem = snapshot.item(GUILD_INFO_SLOT).filter(ItemSnapshot::containerSlot).orElse(null);
         List<ItemSnapshot> ordered = new ArrayList<>();
 
-        // Prefer the guild item, but tolerate layout changes by scanning every item's lore
         if (guildItem != null) {
             ordered.add(guildItem);
         }
@@ -383,7 +524,6 @@ public final class GuildProfile {
         WynnExtras.LOGGER.info("[GuildMap] No guild found in '{}' ({} items)", snapshot.containerName(), items.size());
 
         if (guildItem != null) {
-            // The guild slot exists but names no guild: the player is not in one
             synchronized (GATE) {
                 name = "";
                 tag = null;
@@ -429,7 +569,6 @@ public final class GuildProfile {
             }
 
             for (String raw : cleanLore(item)) {
-                // Entries look like "- Central Islands (HQ)"; the footer line is a hint, not a territory
                 if (!raw.startsWith("-") && !raw.startsWith("–")) {
                     continue;
                 }
@@ -463,10 +602,9 @@ public final class GuildProfile {
         WynnExtras.LOGGER.info("[GuildMap] Guild menu: {} ({} territories, HQ {})", title.group("guild"), owned.size(), hq);
     }
 
-    // Territories: /gu manage > Territories, page by page, then one territory for the resource tick
-
     private static void startTerritories() {
         WynnExtras.LOGGER.info("[GuildMap] Reading guild territories (/gu manage > Territories)");
+        lastTerritoriesStart = System.nanoTime();
         start(Stage.TERRITORIES);
         holdHidden(true);
         building = new HashMap<>();
@@ -521,7 +659,7 @@ public final class GuildProfile {
             TerritoryDetail detail = parseTerritoryItem(itemName, cleanLore(item), Instant.now(), pageCount - 1, item.slot());
 
             if (detail != null) {
-                building.put(detail.name(), detail);
+                building.put(key(detail.name()), detail);
             }
         }
 
@@ -541,6 +679,13 @@ public final class GuildProfile {
 
     /** The resource tick countdown only appears in a territory's settings screen, so one territory on the page is opened */
     private static void beginTickRead(int lastPage) {
+        // The countdown wraps locally once known, so repeat reads skip opening a territory for it
+        if (tickPeriod > 0) {
+            endTerritories();
+
+            return;
+        }
+
         TerritoryDetail probe = null;
         List<TerritoryDetail> read;
 
@@ -609,12 +754,28 @@ public final class GuildProfile {
             return;
         }
 
+        boolean changed;
+
         synchronized (GATE) {
+            changed = !sameDetails(details, building);
             details = building;
         }
 
-        WynnExtras.LOGGER.info("[GuildMap] Read {} guild territories", building.size());
         building = new HashMap<>();
+
+        if (!changed) {
+            WynnExtras.LOGGER.info("[GuildMap] Guild territories unchanged ({})", details.size());
+
+            return;
+        }
+
+        List<String> names = new ArrayList<>();
+
+        for (TerritoryDetail d : details.values()) {
+            names.add("'" + d.name() + "'");
+        }
+
+        WynnExtras.LOGGER.info("[GuildMap] Read {} guild territories: {}", details.size(), String.join(", ", names));
         VERSION.incrementAndGet();
     }
 
@@ -669,11 +830,10 @@ public final class GuildProfile {
             return null;
         }
 
-        // Alerted territories carry a [!] badge glyph in front of the name, which is dropped up to the first letter
         String trimmed = itemName.trim();
         int nameStart = 0;
 
-        while (nameStart < trimmed.length() && !Character.isLetterOrDigit(trimmed.charAt(nameStart))) {
+        while (nameStart < trimmed.length() && !asciiLetterOrDigit(trimmed.charAt(nameStart))) {
             nameStart++;
         }
 
@@ -799,6 +959,29 @@ public final class GuildProfile {
                 alertMarker || !alerts.isEmpty(), bonus, alerts, upgrades, readAt, page, slot, resources);
     }
 
+    /** Lookup key for a territory name: menu and map names can differ in case, spacing and stray glyphs */
+    static String key(String territory) {
+        if (territory == null) {
+            return "";
+        }
+
+        StringBuilder sb = new StringBuilder(territory.length());
+
+        for (int i = 0; i < territory.length(); i++) {
+            char c = territory.charAt(i);
+
+            if (asciiLetterOrDigit(c)) {
+                sb.append(Character.toLowerCase(c));
+            }
+        }
+
+        return sb.toString();
+    }
+
+    private static boolean asciiLetterOrDigit(char c) {
+        return c < 128 && Character.isLetterOrDigit(c);
+    }
+
     /** Strips formatting codes and the private use icon glyphs Wynncraft embeds in menu text */
     static String clean(String text) {
         if (text == null) {
@@ -843,11 +1026,10 @@ public final class GuildProfile {
         return lines;
     }
 
-    /** The menu draws icon glyphs in front of names, which come through as stray non ASCII characters */
     private static String stripGlyphs(String text) {
         int start = 0;
 
-        while (start < text.length() && !Character.isLetterOrDigit(text.charAt(start))) {
+        while (start < text.length() && !asciiLetterOrDigit(text.charAt(start))) {
             start++;
         }
 
@@ -886,7 +1068,6 @@ public final class GuildProfile {
         retryAt = System.nanoTime() + RECHECK_NANOS;
     }
 
-    /** Keeps every server menu hidden while the territories are read, late open packets included */
     private static void holdHidden(boolean on) {
         ContainerNavigationRuntime.holdAll(on && cfg().hideGuildContainer);
     }

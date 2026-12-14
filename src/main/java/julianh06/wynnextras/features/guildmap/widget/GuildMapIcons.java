@@ -2,7 +2,6 @@ package julianh06.wynnextras.features.guildmap.widget;
 
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
-import net.minecraft.util.Identifier;
 
 /**
  * SlateEco's icons are ported as vanilla {@link ItemStack}s
@@ -16,12 +15,13 @@ public final class GuildMapIcons {
     public static ItemStack usage() { return new ItemStack(Items.CLOCK); }
     public static ItemStack analysis() { return new ItemStack(Items.SPYGLASS); }
     public static ItemStack settings() { return new ItemStack(Items.COMPARATOR); }
+    public static ItemStack reload() { return new ItemStack(Items.RECOVERY_COMPASS); }
 
     // Label switch
     public static ItemStack guildTags() { return new ItemStack(Items.WHITE_BANNER); }
     public static ItemStack territoryNames() { return new ItemStack(Items.FILLED_MAP); }
 
-    // Colour-mode switch
+    // Colour mode switch
     public static ItemStack byGuild() { return new ItemStack(Items.RED_BANNER); }
     public static ItemStack byResource() { return new ItemStack(Items.OAK_LOG); }
     public static ItemStack byThroughput() { return new ItemStack(Items.REPEATER); }
@@ -44,8 +44,73 @@ public final class GuildMapIcons {
         return new MapView.Label(id, x, z, "HQ", color, 1f, true, 0);
     }
 
-    // Icons are supplied by SlateEco which arrtibutes Economy Studio for the textures
-    public static Identifier upgrade(String name) {
-        return Identifier.of("wynnextras", "textures/gui/guildmap/upgrades/" + name + ".png");
+    public static ItemStack upgrade(String name) {
+        switch (name) {
+            case "attack":
+                return new ItemStack(Items.LEATHER);
+
+            case "aura":
+                return new ItemStack(Items.HEART_OF_THE_SEA);
+
+            case "damage":
+                return new ItemStack(Items.IRON_SWORD);
+
+            case "defence":
+                return new ItemStack(Items.SHIELD);
+
+            case "efficient_emeralds":
+                return new ItemStack(Items.EMERALD);
+
+            case "efficient_resources":
+                return new ItemStack(Items.GOLDEN_PICKAXE);
+
+            case "emerald_rate":
+                return new ItemStack(Items.EXPERIENCE_BOTTLE);
+
+            case "emerald_seeking":
+                return new ItemStack(Items.EMERALD_ORE);
+
+            case "emerald_storage":
+                return new ItemStack(Items.EMERALD_BLOCK);
+
+            case "gathering_xp":
+                return new ItemStack(Items.CARROT);
+
+            case "health":
+                return new ItemStack(Items.ROTTEN_FLESH);
+
+            case "minions":
+                return new ItemStack(Items.SKELETON_SKULL);
+
+            case "mob_damage":
+                return new ItemStack(Items.STONE_SWORD);
+
+            case "mob_xp":
+                return new ItemStack(Items.SUNFLOWER);
+
+            case "multi":
+                return new ItemStack(Items.ARROW);
+
+            case "pvp_damage":
+                return new ItemStack(Items.GOLDEN_SWORD);
+
+            case "resource_rate":
+                return new ItemStack(Items.MUSHROOM_STEW);
+
+            case "resource_storage":
+                return new ItemStack(Items.BREAD);
+
+            case "tome_seeking":
+                return new ItemStack(Items.BOOK);
+
+            case "volley":
+                return new ItemStack(Items.FIRE_CHARGE);
+
+            case "xp_seeking":
+                return new ItemStack(Items.GLOWSTONE_DUST);
+
+            default:
+                return new ItemStack(Items.PAPER);
+        }
     }
 }

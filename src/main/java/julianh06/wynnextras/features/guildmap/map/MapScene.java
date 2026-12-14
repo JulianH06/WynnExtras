@@ -9,16 +9,19 @@ import julianh06.wynnextras.features.guildmap.data.TerritoryData.ResourceInfo;
 import julianh06.wynnextras.features.guildmap.data.TerritoryData.TerritoryView;
 import julianh06.wynnextras.features.guildmap.widget.GuildMapIcons;
 import julianh06.wynnextras.features.guildmap.widget.MapView;
+import julianh06.wynnextras.features.guildmap.widget.WynnPackIcons;
+import julianh06.wynnextras.wynncraft.state.TerritoryState;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
+import net.minecraft.util.Identifier;
 
 import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
 
-/** Port of SlateEco's MapScene: turns territories into MapView layers */
+/** Port of SlateEco's MapScene */
 public final class MapScene {
     private MapScene() {}
 
@@ -26,10 +29,21 @@ public final class MapScene {
     public static final int LINE_HEIGHT = 10;
     private static final int LABEL_INSET = 4;
     private static final int PRODUCTION_LINE = 11;
-    private static final int PRODUCTION_MIN_WIDTH = 30;
     private static final float PRODUCTION_ITEM_SCALE = 0.6f;
     private static final String PRODUCTION_EMERALD = "#55FF55", PRODUCTION_RESOURCE = "#5555FF",
-            PRODUCTION_BOTH = "#55FFFF", PRODUCTION_NONE = "#808080";
+            PRODUCTION_BOTH = "#55FFFF", PRODUCTION_NONE = "#808080", PRODUCTION_ALERT = "#FFFF55",
+            PRODUCTION_STUCK = "#FF5555";
+    private static final int STUCK_TEXT = 0xFFFF5555;
+
+    private static final double[] EFFICIENT_RESOURCES = {1, 1.5, 2, 2.5, 3, 3.5, 4};
+    private static final double[] EFFICIENT_EMERALDS = {1, 1.35, 2, 4};
+    private static final double[] RATE_SECONDS = {4, 3, 2, 1};
+
+    private static final double[] RESOURCE_BASES = {900, 3600, 7200};
+    private static final double[] EMERALD_BASES = {1800, 9000, 18000};
+    private static final double BASE_TOLERANCE = 0.012;
+
+    private record Production(String text, boolean stuck) {}
 
     public record Marker(int x, int z, String name) {}
 
@@ -43,7 +57,6 @@ public final class MapScene {
         return WynnExtrasConfig.INSTANCE.guildMap;
     }
 
-    /** True when guild tags (instead of names) are shown; {@code flip} is the Ctrl override */
     public static boolean tagMode(boolean flip) {
         return cfg().labelTags ^ flip;
     }
@@ -52,7 +65,6 @@ public final class MapScene {
         return MinecraftClient.getInstance().textRenderer;
     }
 
-    /** Greedy word wrap; over-long words are broken, overflow is cut with an ellipsis */
     static List<String> wrap(String text, int maxWidth, int maxLines) {
         TextRenderer font = font();
         List<String> lines = new ArrayList<>();
@@ -327,15 +339,21 @@ public final class MapScene {
 
         map.setLayer("headquarters", hq);
 
-        // A red warning sign on the top right corner of every territory with an active alert
         List<MapView.Feature> alerts = new ArrayList<>();
 
         if (show && c.showAlerts) {
+            Identifier alertIcon = null;
+
+            if (WynnPackIcons.available(WynnPackIcons.ALERT)) {
+                alertIcon = WynnPackIcons.ALERT;
+            }
+
             for (TerritoryView t : territories) {
                 GuildProfile.TerritoryDetail detail = GuildProfile.detail(t.name());
 
                 if (detail != null && detail.hasAlerts()) {
-                    alerts.add(new MapView.Warning(t.name(), t.area().x2(), t.area().z1(), 12, 0xFFFF4D4D));
+                    alerts.add(new MapView.Warning(t.name(), t.area().x2(), t.area().z1(), 24, 0xFFFF4D4D, alertIcon,
+                            WynnPackIcons.ALERT_TEXTURE_HEIGHT, t.area().width(), t.area().height()));
                 }
             }
         }
@@ -378,25 +396,31 @@ public final class MapScene {
             return;
         }
 
-        double w = t.area().width() * zoom, h = t.area().height() * zoom;
-
-        if (w < PRODUCTION_MIN_WIDTH || h < PRODUCTION_LINE * 2 + 4) {
-            return;
-        }
-
-        String resource = resourceUpgrades(detail);
-        String emerald = emeraldUpgrades(detail);
+        Production resource = resourceProduction(t.name(), detail);
+        Production emerald = emeraldProduction(t.name(), detail);
         List<MapView.ItemText> lines = new ArrayList<>();
         double x = t.area().centerX(), z = t.area().centerZ();
 
         if (resource != null) {
+            int color = 0xFFFFFFFF;
+
+            if (resource.stuck()) {
+                color = STUCK_TEXT;
+            }
+
             lines.add(new MapView.ItemText("pr:" + t.name(), x, z, 0, resourceItem(t, detail), PRODUCTION_ITEM_SCALE,
-                    resource, 0xFFFFFFFF));
+                    resource.text(), color, 0, 0));
         }
 
         if (emerald != null) {
+            int color = 0xFF55FF55;
+
+            if (emerald.stuck()) {
+                color = STUCK_TEXT;
+            }
+
             lines.add(new MapView.ItemText("pe:" + t.name(), x, z, 0, new ItemStack(Items.EMERALD), PRODUCTION_ITEM_SCALE,
-                    emerald, 0xFF55FF55));
+                    emerald.text(), color, 0, 0));
         }
 
         float top = -(lines.size() - 1) * PRODUCTION_LINE / 2f;
@@ -409,32 +433,97 @@ public final class MapScene {
         for (int i = 0; i < lines.size(); i++) {
             MapView.ItemText line = lines.get(i);
             out.add(new MapView.ItemText(line.id(), x, z, top + i * PRODUCTION_LINE, line.item(), line.itemScale(),
-                    line.text(), line.color()));
+                    line.text(), line.color(), t.area().width(), t.area().height()));
         }
     }
 
     /** "43" for Efficient Resources 4 and Resource Rate 3, null when neither is bought */
-    private static String resourceUpgrades(GuildProfile.TerritoryDetail detail) {
-        return levels(detail, "Efficient Resources", "Resource Rate");
-    }
+    private static Production resourceProduction(String territory, GuildProfile.TerritoryDetail detail) {
+        int efficient = detail.upgrades().getOrDefault("Efficient Resources", 0);
+        int rate = detail.upgrades().getOrDefault("Resource Rate", 0);
 
-    /** "33" for Efficient Emeralds 3 and Emerald Rate 3, null when neither is bought */
-    private static String emeraldUpgrades(GuildProfile.TerritoryDetail detail) {
-        return levels(detail, "Efficient Emeralds", "Emerald Rate");
-    }
-
-    private static String levels(GuildProfile.TerritoryDetail detail, String efficient, String rate) {
-        int a = detail.upgrades().getOrDefault(efficient, 0);
-        int b = detail.upgrades().getOrDefault(rate, 0);
-
-        if (a <= 0 && b <= 0) {
+        if (efficient <= 0 && rate <= 0) {
             return null;
         }
 
-        return a + "" + b;
+        long generation = 0;
+        String type = null;
+
+        for (ResourceInfo r : detail.resources()) {
+            if (!"EMERALDS".equals(r.type()) && r.generation() > generation) {
+                generation = r.generation();
+                type = r.type();
+            }
+        }
+
+        double multiplier = level(EFFICIENT_RESOURCES, efficient) * 4 / level(RATE_SECONDS, rate);
+        long base = -1;
+
+        if (type != null) {
+            base = TerritoryState.baseGeneration(territory, type);
+        }
+
+        return new Production(efficient + "" + rate, stuck(generation, base, detail, multiplier, RESOURCE_BASES));
     }
 
-    /** Production fill: green for emerald upgrades, blue for resource upgrades, aqua for both, grey for none */
+    private static Production emeraldProduction(String territory, GuildProfile.TerritoryDetail detail) {
+        int efficient = detail.upgrades().getOrDefault("Efficient Emeralds", 0);
+        int rate = detail.upgrades().getOrDefault("Emerald Rate", 0);
+
+        if (efficient <= 0 && rate <= 0) {
+            return null;
+        }
+
+        long generation = 0;
+
+        for (ResourceInfo r : detail.resources()) {
+            if ("EMERALDS".equals(r.type())) {
+                generation = r.generation();
+            }
+        }
+
+        double multiplier = level(EFFICIENT_EMERALDS, efficient) * 4 / level(RATE_SECONDS, rate);
+        long base = TerritoryState.baseGeneration(territory, "EMERALDS");
+
+        return new Production(efficient + "" + rate, stuck(generation, base, detail, multiplier, EMERALD_BASES));
+    }
+
+    private static double level(double[] values, int level) {
+        return values[Math.clamp(level, 0, values.length - 1)];
+    }
+
+
+    private static boolean stuck(long generation, long base, GuildProfile.TerritoryDetail detail, double multiplier,
+                                 double[] bases) {
+        if (generation <= 0 || multiplier <= 1) {
+            return false;
+        }
+
+        double treasury = 1;
+
+        if (detail.treasuryBonus() != null) {
+            treasury = 1 + detail.treasuryBonus() / 100;
+        }
+
+        double raw = generation / treasury;
+
+        if (base > 0) {
+            return raw < base * (1 + multiplier) / 2;
+        }
+
+        return isBase(raw, bases) && !isBase(raw / multiplier, bases);
+    }
+
+    private static boolean isBase(double value, double[] bases) {
+        for (double base : bases) {
+            if (Math.abs(value - base) <= base * BASE_TOLERANCE) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static String productionColor(TerritoryView t) {
         GuildProfile.TerritoryDetail detail = GuildProfile.detail(t.name());
 
@@ -442,25 +531,32 @@ public final class MapScene {
             return PRODUCTION_NONE;
         }
 
-        boolean resource = resourceUpgrades(detail) != null;
-        boolean emerald = emeraldUpgrades(detail) != null;
+        if (detail.hasAlerts()) {
+            return PRODUCTION_ALERT;
+        }
 
-        if (resource && emerald) {
+        Production resource = resourceProduction(t.name(), detail);
+        Production emerald = emeraldProduction(t.name(), detail);
+
+        if (resource != null && resource.stuck() || emerald != null && emerald.stuck()) {
+            return PRODUCTION_STUCK;
+        }
+
+        if (resource != null && emerald != null) {
             return PRODUCTION_BOTH;
         }
 
-        if (resource) {
+        if (resource != null) {
             return PRODUCTION_RESOURCE;
         }
 
-        if (emerald) {
+        if (emerald != null) {
             return PRODUCTION_EMERALD;
         }
 
         return PRODUCTION_NONE;
     }
 
-    /** The item for the territory's main non-emerald resource, bread when it produces none */
     private static ItemStack resourceItem(TerritoryView t, GuildProfile.TerritoryDetail detail) {
         List<ResourceInfo> resources = detail.resources();
 
@@ -493,7 +589,6 @@ public final class MapScene {
         }
     }
 
-    /** Just the layers that change with time, as SlateEco's BuildDynamic */
     public static void buildDynamic(MapView map, List<TerritoryView> territories, double zoom, boolean tagMode, boolean outlines) {
         if (outlines) {
             buildOutlines(map, territories);
@@ -503,7 +598,6 @@ public final class MapScene {
         buildTimers(map, territories, zoom);
     }
 
-    /** Solid outlines for ordinary territories, dotted ones while a capture cooldown is running */
     private static void buildOutlines(MapView map, List<TerritoryView> territories) {
         Instant now = Instant.now();
         List<MapView.Feature> outline = new ArrayList<>(), cooldown = new ArrayList<>();
@@ -552,7 +646,6 @@ public final class MapScene {
         map.setLayer("labels", labels);
     }
 
-    /** Attack countdowns and capture cooldowns at the bottom left of each territory, when they fit */
     private static void buildTimers(MapView map, List<TerritoryView> territories, double zoom) {
         List<MapView.Feature> timers = new ArrayList<>();
 
@@ -594,7 +687,6 @@ public final class MapScene {
         map.setLayer("timers", timers);
     }
 
-    /** mm:ss, the format Wynntils uses for attack timers */
     public static String clock(Duration d) {
         return String.format("%02d:%02d", d.toMinutes(), d.toSecondsPart());
     }

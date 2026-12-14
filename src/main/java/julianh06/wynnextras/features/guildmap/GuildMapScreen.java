@@ -19,6 +19,7 @@ import julianh06.wynnextras.features.guildmap.widget.MapTooltipBox;
 import julianh06.wynnextras.features.guildmap.widget.LayoutBox;
 import julianh06.wynnextras.features.guildmap.widget.MapView;
 import julianh06.wynnextras.features.guildmap.widget.TextLabel;
+import julianh06.wynnextras.features.guildmap.widget.WynnPackIcons;
 import julianh06.wynnextras.utils.UI.WEScreen;
 import julianh06.wynnextras.wynncraft.state.TerritoryState;
 import net.minecraft.client.MinecraftClient;
@@ -265,8 +266,21 @@ public class GuildMapScreen extends WEScreen {
         rail.add(railButton(GuildMapIcons.usage(), "Usage and production (coming soon)", false, null));
         rail.add(railButton(GuildMapIcons.analysis(), "Analysis (coming soon)", false, null));
         rail.add(railButton(GuildMapIcons.settings(), "Guild map settings (coming soon)", false, null));
+        rail.add(reloadButton());
         addRoot(rail);
         layoutRail();
+    }
+
+    private ThemedButton reloadButton() {
+        ThemedButton button = railButton(GuildMapIcons.reload(), "Reload guild data: closes open menus and reads /gu manage again",
+                true, () -> GuildProfile.reload(MinecraftClient.getInstance()));
+
+        if (WynnPackIcons.available(WynnPackIcons.REFRESH)) {
+            button.setItemIcon(null);
+            button.setIcon(WynnPackIcons.REFRESH, 0, 0, 16, 16);
+        }
+
+        return button;
     }
 
     private static ThemedButton railButton(ItemStack icon, String tooltip, boolean enabled, Runnable action) {

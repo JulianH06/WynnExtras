@@ -50,8 +50,19 @@ public final class TerritoryState {
     private static volatile long lastSuccess;
     private static volatile long lastColorFetch;
     private static volatile String status = "Waiting for data";
+    private static volatile Map<String, Map<String, Long>> baseGeneration = Map.of();
 
     private TerritoryState() {}
+
+    public static long baseGeneration(String territory, String type) {
+        Map<String, Long> bases = baseGeneration.get(territory);
+
+        if (bases == null) {
+            return -1;
+        }
+
+        return bases.getOrDefault(type, -1L);
+    }
 
     public static void initialize() {
         fetchIfNeeded();
@@ -175,6 +186,7 @@ public final class TerritoryState {
         Map<String, TerritoryBounds> parsed = new HashMap<>();
         Map<String, Snapshot> snapshots = new HashMap<>();
         Map<String, Bounds> areas = new HashMap<>();
+        Map<String, Map<String, Long>> bases = new HashMap<>();
         Instant observed = Instant.now();
         JsonObject json = JsonParser.parseString(body).getAsJsonObject();
         for (Map.Entry<String, JsonElement> entry : json.entrySet()) {
@@ -197,13 +209,53 @@ public final class TerritoryState {
                         Math.min(firstX, secondX), Math.min(firstZ, secondZ),
                         Math.max(firstX, secondX), Math.max(firstZ, secondZ)));
                 snapshots.put(entry.getKey(), parseSnapshot(data, observed));
+                bases.put(entry.getKey(), parseBases(data));
             } catch (RuntimeException ignored) {}
+        }
+
+        if (!bases.isEmpty()) {
+            baseGeneration = bases;
         }
         if (!areas.isEmpty()) {
             TerritoryStore.INSTANCE.replaceSource(TerritoryStore.API, snapshots, areas);
         }
 
         return parsed;
+    }
+
+    private static Map<String, Long> parseBases(JsonObject t) {
+        Map<String, Long> bases = new HashMap<>();
+
+        if (!(t.get("resources") instanceof JsonArray res)) {
+            return bases;
+        }
+
+        for (JsonElement element : res) {
+            if (!(element instanceof JsonObject r) || string(r, "type") == null) {
+                continue;
+            }
+
+            long base = number(r, "baseGeneration");
+
+            if (base >= 0) {
+                bases.put(normalizeResource(string(r, "type")), base);
+            }
+        }
+
+        return bases;
+    }
+
+    private static String normalizeResource(String type) {
+        switch (type) {
+            case "CROP":
+                return "CROPS";
+
+            case "EMERALD":
+                return "EMERALDS";
+
+            default:
+                return type;
+        }
     }
 
     private static Snapshot parseSnapshot(JsonObject t, Instant observed) {

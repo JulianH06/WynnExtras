@@ -61,14 +61,15 @@ public class MapView extends Widget {
     /** A filled circle on a world position, radius in screen pixels */
     public record Dot(String id, double x, double z, float radius, int color) implements Feature {}
 
-    /** A warning sign whose top right corner sits on a world position, size in screen pixels */
-    public record Warning(String id, double x, double z, float size, int color) implements Feature {}
+    public record Warning(String id, double x, double z, float size, int color, Identifier icon, int iconTextureHeight,
+                          double fitWidth, double fitHeight) implements Feature {}
 
     /**
      * A small item followed by text, the pair centred on a world position and moved down {@code offsetY} screen pixels;
      * {@code itemScale} shrinks the 16 px item
      */
-    public record ItemText(String id, double x, double z, float offsetY, ItemStack item, float itemScale, String text, int color)
+    public record ItemText(String id, double x, double z, float offsetY, ItemStack item, float itemScale, String text, int color,
+                           double fitWidth, double fitHeight)
             implements Feature {}
 
     private record Layer(List<Feature> features, boolean visible) {}
@@ -707,9 +708,21 @@ public class MapView extends Widget {
             }
 
             case Warning w -> {
+                if (w.fitWidth * zoom < w.size * 2 || w.fitHeight * zoom < w.size * 2) {
+                    return;
+                }
+
                 float right = toScreenX(w.x) - 2, top = toScreenY(w.z) + 2, left = right - w.size, bottom = top + w.size * 0.9f;
 
                 if (offscreen(left, top, right, bottom)) {
+                    return;
+                }
+
+                if (w.icon != null) {
+                    int alpha = Math.round(255 * opacity);
+                    SubpixImageRenderer.drawTexture(ctx, RenderPipelines.GUI_TEXTURED, w.icon, left, top, 0, 0,
+                            w.size, w.size, 16, 16, 16, w.iconTextureHeight, alpha << 24 | 0xFFFFFF);
+
                     return;
                 }
 
@@ -727,6 +740,11 @@ public class MapView extends Widget {
         int textWidth = MinecraftClient.getInstance().textRenderer.getWidth(it.text);
         float total = itemSize + 2 + textWidth;
         float left = toScreenX(it.x) - total / 2, mid = toScreenY(it.z) + it.offsetY;
+
+        // Culled like labels: the line and its distance from the centre must fit inside the territory
+        if (it.fitWidth * zoom < total + 6 || it.fitHeight * zoom < (Math.abs(it.offsetY) + itemSize) * 2 + 4) {
+            return;
+        }
 
         if (offscreen(left, mid - itemSize / 2, left + total, mid + itemSize / 2)) {
             return;
