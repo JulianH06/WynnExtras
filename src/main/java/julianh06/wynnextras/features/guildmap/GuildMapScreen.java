@@ -8,12 +8,14 @@ import julianh06.wynnextras.features.guildmap.data.GuildWarTimers;
 import julianh06.wynnextras.features.guildmap.data.TerritoryAdvancements;
 import julianh06.wynnextras.features.guildmap.data.TerritoryData.Bounds;
 import julianh06.wynnextras.features.guildmap.data.TerritoryData.TerritoryView;
+import julianh06.wynnextras.features.guildmap.data.GuildProfile;
 import julianh06.wynnextras.features.guildmap.data.TerritoryStore;
 import julianh06.wynnextras.features.guildmap.map.MapScene;
 import julianh06.wynnextras.features.guildmap.map.MapTiles;
 import julianh06.wynnextras.features.guildmap.map.MapTooltip;
 import julianh06.wynnextras.features.guildmap.widget.GuildMapIcons;
 import julianh06.wynnextras.features.guildmap.widget.IconSwitch;
+import julianh06.wynnextras.features.guildmap.widget.MapTooltipBox;
 import julianh06.wynnextras.features.guildmap.widget.LayoutBox;
 import julianh06.wynnextras.features.guildmap.widget.MapView;
 import julianh06.wynnextras.features.guildmap.widget.TextLabel;
@@ -24,6 +26,7 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.input.KeyInput;
 import net.minecraft.client.sound.PositionedSoundInstance;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
 import org.lwjgl.glfw.GLFW;
@@ -53,6 +56,10 @@ public class GuildMapScreen extends WEScreen {
     private final MapScene.Highlight highlight = new MapScene.Highlight();
     private LayoutBox rail;
     private LayoutBox tickBox;
+    private TextLabel tickLabel;
+    private String tickText = "";
+    private ThemedButton filterButton;
+    private int builtGuild = -1;
     private IconSwitch labelSwitch, modeSwitch;
 
     private boolean closing, viewPlaced;
@@ -124,6 +131,7 @@ public class GuildMapScreen extends WEScreen {
         buildRail();
         buildTickTimer();
 
+        GuildProfile.onMapOpened(client);
         TerritoryState.initialize();
         TerritoryState.refresh(10_000);
         MapTiles.INSTANCE.begin();
@@ -196,6 +204,7 @@ public class GuildMapScreen extends WEScreen {
     @Override
     public void removed() {
         rememberView();
+        GuildProfile.onMapClosed();
         super.removed();
     }
 
@@ -237,7 +246,7 @@ public class GuildMapScreen extends WEScreen {
                 new IconSwitch.Item(GuildMapIcons.byResource(), "Colour by resource produced"),
                 new IconSwitch.Item(GuildMapIcons.byThroughput(), "Colour by throughput (coming soon)", false),
                 new IconSwitch.Item(GuildMapIcons.byDefence(), "Colour by defence level"),
-                new IconSwitch.Item(GuildMapIcons.byProduction(), "Colour by production (coming soon)", false)),
+                new IconSwitch.Item(GuildMapIcons.byProduction(), "Colour by production upgrades")),
                 MapScene.colorModeIndex(), index -> {
                     cfg().colorMode = MapScene.COLOR_MODES[index];
                     settingsChanged();
@@ -246,10 +255,12 @@ public class GuildMapScreen extends WEScreen {
         rail = LayoutBox.row().gap(8).margin(2, 6).align(LayoutBox.Align.CENTER)
                 .panel(UiTheme.withAlpha(UiTheme.PANEL, 0x8C), UiTheme.withAlpha(UiTheme.BORDER, 0xB0));
         rail.add(labelSwitch).add(modeSwitch).space(0, 1);
-        rail.add(railButton(GuildMapIcons.filter(), "Show all territories or only my guild's", true, () -> {
+        filterButton = railButton(GuildMapIcons.filter(), "Show all territories or only my guild's", true, () -> {
             cfg().onlyMyGuild = !cfg().onlyMyGuild;
             settingsChanged();
-        }));
+        });
+        filterButton.setSelectedBorderHighlight().setSelected(cfg().onlyMyGuild);
+        rail.add(filterButton);
         rail.add(railButton(GuildMapIcons.loadouts(), "Loadouts (coming soon)", false, null));
         rail.add(railButton(GuildMapIcons.usage(), "Usage and production (coming soon)", false, null));
         rail.add(railButton(GuildMapIcons.analysis(), "Analysis (coming soon)", false, null));
@@ -266,17 +277,24 @@ public class GuildMapScreen extends WEScreen {
         }
 
         ThemedButton button = new ThemedButton(0, 0, 30, 26, Text.empty(), onPress);
-        button.setItemIcon(icon).setHoverText(Text.literal(tooltip));
+        ItemStack shown = icon;
+
+        // Disabled buttons show a barrier in place of their icon
+        if (!enabled) {
+            shown = new ItemStack(Items.BARRIER);
+        }
+
+        button.setItemIcon(shown).setHoverText(Text.literal(tooltip));
         button.setEnabled(enabled);
 
         return button;
     }
 
     private void buildTickTimer() {
-        // Placeholder for the resource tick timer, which arrives with the guild profile port
         tickBox = LayoutBox.row().margin(3, 8).align(LayoutBox.Align.CENTER)
                 .panel(UiTheme.withAlpha(UiTheme.PANEL, 0x8C), UiTheme.withAlpha(UiTheme.BORDER, 0xB0));
-        tickBox.add(new TextLabel("Tick --").tooltip(List.of(Text.literal("Seconds until the next resource tick"))),
+        tickLabel = new TextLabel("Tick --").tooltip(List.of(Text.literal("Seconds until the next resource tick")));
+        tickBox.add(tickLabel,
                 TIMER_WIDTH - 16, 1);
         addRoot(tickBox);
         layoutRail();
@@ -389,6 +407,21 @@ public class GuildMapScreen extends WEScreen {
         updateHover(mouseX, mouseY, dt);
         refreshTimers();
         refreshScene();
+        updateTickTimer();
+    }
+
+    private void updateTickTimer() {
+        double remaining = GuildProfile.resourceTickRemaining();
+        String text = "Tick --";
+
+        if (remaining >= 0) {
+            text = "Tick " + (int) Math.ceil(remaining) + "s";
+        }
+
+        if (!text.equals(tickText)) {
+            tickText = text;
+            tickLabel.text(text);
+        }
     }
 
     @Override
@@ -397,10 +430,16 @@ public class GuildMapScreen extends WEScreen {
 
         try {
             MapTooltip.render(ctx, ui, tipName, tipLines, screenWidth, tipAlpha * opacity());
-            List<Text> tooltip = ThemedButton.takePendingTooltip();
+            // Rail buttons are ThemedButtons, which keep their text tooltip in their own slot
+            MapTooltipBox tooltip = MapTooltipBox.take();
+            List<Text> buttonTooltip = ThemedButton.takePendingTooltip();
+
+            if (tooltip == null && buttonTooltip != null) {
+                tooltip = MapTooltipBox.of(buttonTooltip);
+            }
 
             if (tooltip != null) {
-                ctx.drawTooltip(textRenderer, tooltip, mouseX, mouseY);
+                tooltip.render(ctx, ui, mouseX, mouseY, screenWidth, screenHeight);
             }
         } finally {
             ui.updateContext(ctx, scaleFactor, xStart, yStart);
@@ -410,6 +449,11 @@ public class GuildMapScreen extends WEScreen {
     private void settingsChanged() {
         WynnExtrasConfig.save();
         builtSettings++;
+
+        if (filterButton != null) {
+            filterButton.setSelected(cfg().onlyMyGuild);
+        }
+
     }
 
     /** Holding Ctrl flips between territory names and guild tags until released */
@@ -467,7 +511,8 @@ public class GuildMapScreen extends WEScreen {
     private int lastSettings = -1;
 
     private void refreshScene() {
-        boolean storeChanged = TerritoryStore.INSTANCE.version() != builtStore || MapTiles.INSTANCE.version() != builtTiles;
+        boolean storeChanged = TerritoryStore.INSTANCE.version() != builtStore || MapTiles.INSTANCE.version() != builtTiles
+                || GuildProfile.version() != builtGuild;
         boolean settingsChanged = builtSettings != lastSettings;
         long now = System.nanoTime();
 
@@ -517,6 +562,7 @@ public class GuildMapScreen extends WEScreen {
         boolean tagMode = MapScene.tagMode(flipLabels);
         MapScene.build(map, MapTiles.INSTANCE.tiles(MapTiles.Style.of(cfg().style)), views, zoom, tagMode, MARKERS, highlight);
         builtStore = TerritoryStore.INSTANCE.version();
+        builtGuild = GuildProfile.version();
         builtTiles = MapTiles.INSTANCE.version();
         lastSettings = builtSettings;
         builtLabels = MapScene.labelSignature(views, zoom, tagMode);
@@ -530,27 +576,25 @@ public class GuildMapScreen extends WEScreen {
     /** All territories, or (filter on, guild known) only the player's guild's */
     private List<TerritoryView> resolveVisible() {
         List<TerritoryView> all = TerritoryStore.INSTANCE.resolve();
-        String own = ownGuild();
 
-        if (!cfg().onlyMyGuild || own == null) {
+        if (!cfg().onlyMyGuild || !GuildProfile.isKnown()) {
             return all;
         }
 
-        return all.stream().filter(t -> own.equalsIgnoreCase(t.guild()) || own.equalsIgnoreCase(t.prefix())).toList();
+        return all.stream().filter(GuildProfile::owns).toList();
     }
 
-    /**
-     * The player's guild name or tag. Null until the guild profile port lands, which makes the filter show
-     * everything and lets the hover highlight follow any territory
-     */
-    private static String ownGuild() {
-        return null;
-    }
-
+    /** Own territories, or any territory while the guild is still unknown so the hover highlight keeps working */
     private boolean ownedByPlayer(TerritoryView t) {
-        String own = ownGuild();
+        if (t == null) {
+            return false;
+        }
 
-        return t != null && (own == null || own.equalsIgnoreCase(t.guild()) || own.equalsIgnoreCase(t.prefix()));
+        if (!GuildProfile.isKnown()) {
+            return true;
+        }
+
+        return GuildProfile.owns(t);
     }
 
     // Hover
@@ -585,7 +629,7 @@ public class GuildMapScreen extends WEScreen {
     private void updateHover(int mouseX, int mouseY, float dt) {
         TerritoryView target = null;
 
-        if (!closing && !overRail(mouseY) && !map.isPanning()) {
+        if (!closing && !overRail(mouseY) && !map.isDragging()) {
             target = territoryAt(map.toWorldX(mouseX), map.toWorldZ(mouseY));
         }
 

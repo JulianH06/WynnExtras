@@ -1,6 +1,7 @@
 package julianh06.wynnextras.features.guildmap.map;
 
 import julianh06.wynnextras.features.buildplanner.gui.UiTheme;
+import julianh06.wynnextras.features.guildmap.data.GuildProfile;
 import julianh06.wynnextras.features.guildmap.data.GuildWarTimers;
 import julianh06.wynnextras.features.guildmap.data.TerritoryData.ResourceInfo;
 import julianh06.wynnextras.features.guildmap.data.TerritoryData.TerritoryView;
@@ -9,10 +10,12 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 
+import java.text.DecimalFormat;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -26,7 +29,8 @@ public final class MapTooltip {
 
     private static final int WHITE = 0xFFFFFFFF, MAGENTA = 0xFFFF55FF, GRAY = 0xFFAAAAAA, RED = 0xFFFF5555,
             GREEN = 0xFF55FF55, GOLD = 0xFFFFAA00, AQUA = 0xFF55FFFF, YELLOW = 0xFFFFFF55,
-            DARK_GREEN = 0xFF00AA00, DARK_RED = 0xFFAA0000;
+            DARK_GREEN = 0xFF00AA00, DARK_RED = 0xFFAA0000, DARK_GRAY = 0xFF777777;
+    private static final int MAX_LINES = 40;
 
     public record Segment(String text, int color) {}
 
@@ -94,11 +98,32 @@ public final class MapTooltip {
         }
 
         lines.add(new Line(new Segment(guild, MAGENTA), null));
+        lines.add(BLANK);
+
+        GuildProfile.TerritoryDetail detail = GuildProfile.detail(t.name());
+        List<ResourceInfo> known = t.resources();
+
+        if (detail != null && GuildProfile.owns(t) && !detail.resources().isEmpty()) {
+            known = detail.resources();
+        }
+
+        boolean storageKnown = false;
+        long sharedLimit = -1;
+
+        for (ResourceInfo r : known) {
+            if (r.stored() >= 0 && r.limit() >= 0) {
+                storageKnown = true;
+
+                if (!r.type().equals("EMERALDS")) {
+                    sharedLimit = Math.max(sharedLimit, r.limit());
+                }
+            }
+        }
 
         for (Resource kind : RESOURCES) {
-            ResourceInfo r = t.resources().stream().filter(x -> kind.type.equals(x.type())).findFirst().orElse(null);
+            ResourceInfo r = known.stream().filter(x -> kind.type.equals(x.type())).findFirst().orElse(null);
 
-            if (r == null) {
+            if (r == null && !storageKnown) {
                 continue;
             }
 
@@ -108,13 +133,41 @@ public final class MapTooltip {
                 prefix = kind.symbol + " ";
             }
 
-            if (r.generation() != 0) {
+            if (r != null && r.generation() != 0) {
                 lines.add(new Line(new Segment(prefix + "+" + r.generation() + " " + kind.name + " per Hour", kind.color), null));
             }
 
-            if (r.stored() >= 0 && r.limit() >= 0) {
-                lines.add(new Line(new Segment(prefix + r.stored() + "/" + r.limit() + " " + kind.name + " stored", kind.color), null));
+            long stored = -1, limit = -1;
+
+            if (r != null && r.stored() >= 0 && r.limit() >= 0) {
+                stored = r.stored();
+                limit = r.limit();
+            } else if (storageKnown) {
+                stored = 0;
+
+                if (!kind.type.equals("EMERALDS")) {
+                    limit = sharedLimit;
+                }
             }
+
+            if (stored < 0) {
+                continue;
+            }
+
+            String amount = String.valueOf(stored);
+
+            if (limit >= 0) {
+                amount = stored + "/" + limit;
+            }
+
+            // Grey out empty res
+            int color = kind.color;
+
+            if (stored == 0) {
+                color = DARK_GRAY;
+            }
+
+            lines.add(new Line(new Segment(prefix + amount + " " + kind.name + " stored", color), null));
         }
 
         lines.add(BLANK);
@@ -148,10 +201,102 @@ public final class MapTooltip {
             lines.add(new Line(new Segment("Cooldown: ", GRAY), new Segment(MapScene.clock(cooldown.get()), GOLD)));
         }
 
+        if (detail != null) {
+            addDetail(lines, detail);
+        }
+
+        if (lines.size() > MAX_LINES) {
+            return new ArrayList<>(lines.subList(0, MAX_LINES));
+        }
+
         return lines;
     }
 
-    /** Wynntils' short format ("1d 2h 3m 4s") and its green/yellow/red age colours */
+    /** Treasury bonus, alerts and upgrades from the guild's Territories menu */
+    private static void addDetail(List<Line> lines, GuildProfile.TerritoryDetail d) {
+        lines.add(BLANK);
+
+        if (d.treasuryBonus() != null) {
+            lines.add(new Line(new Segment("✦ Treasury Bonus: ", MAGENTA),
+                    new Segment(new DecimalFormat("0.##").format(d.treasuryBonus()) + "%", WHITE)));
+        }
+
+        if (d.hasAlerts()) {
+            lines.add(new Line(new Segment("Alerts:", RED), null));
+
+            if (d.alerts().isEmpty()) {
+                lines.add(new Line(new Segment("- ", RED), new Segment("Check the guild menu", GRAY)));
+            }
+
+            for (GuildProfile.TerritoryAlert alert : d.alerts()) {
+                lines.add(new Line(new Segment("- ", RED), new Segment(alert.title(), GRAY)));
+
+                for (String part : wrap(alert.description(), 32)) {
+                    lines.add(new Line(new Segment("  " + part, DARK_GRAY), null));
+                }
+            }
+        }
+
+        // Only upgrades that are actually bought
+        boolean header = false;
+
+        for (Map.Entry<String, Integer> upgrade : d.upgrades().entrySet()) {
+            if (upgrade.getValue() <= 0) {
+                continue;
+            }
+
+            if (!header) {
+                lines.add(new Line(new Segment("Upgrades:", MAGENTA), null));
+                header = true;
+            }
+
+            lines.add(new Line(new Segment("- ", MAGENTA),
+                    new Segment(upgrade.getKey() + " [Lv. " + upgrade.getValue() + "]", GRAY)));
+        }
+
+        lines.add(new Line(new Segment("Guild menu read " + ago(Duration.between(d.readAt(), Instant.now())), DARK_GRAY), null));
+    }
+
+    private static String ago(Duration age) {
+        if (age.compareTo(Duration.ofSeconds(45)) < 0) {
+            return "just now";
+        }
+
+        if (age.compareTo(Duration.ofHours(1)) < 0) {
+            return Math.max(1, age.toMinutes()) + "m ago";
+        }
+
+        return age.toHours() + "h ago";
+    }
+
+    private static List<String> wrap(String text, int width) {
+        List<String> result = new ArrayList<>();
+        StringBuilder line = new StringBuilder();
+
+        for (String word : text.split(" ")) {
+            if (word.isEmpty()) {
+                continue;
+            }
+
+            if (!line.isEmpty() && line.length() + 1 + word.length() > width) {
+                result.add(line.toString());
+                line.setLength(0);
+            }
+
+            if (!line.isEmpty()) {
+                line.append(' ');
+            }
+
+            line.append(word);
+        }
+
+        if (!line.isEmpty()) {
+            result.add(line.toString());
+        }
+
+        return result;
+    }
+
     private static Line held(Duration span) {
         if (span.isNegative()) {
             span = Duration.ZERO;
@@ -194,7 +339,6 @@ public final class MapTooltip {
         return new Line(new Segment("Time Held: ", GRAY), new Segment(text, color));
     }
 
-    /** Draws the box at the top right of the screen, faded by {@code alpha} */
     public static void render(DrawContext ctx, UIUtils ui, String name, List<Line> lines, int screenWidth, float alpha) {
         if (alpha <= 0.01f || lines.isEmpty()) {
             return;

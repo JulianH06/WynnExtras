@@ -10,6 +10,9 @@ public class GuildMapConfig {
     public boolean showLabels = true;
     public boolean showTimers = true;
     public boolean onlyMyGuild = false;
+    public boolean showAlerts = true;
+    public boolean readTerritoryDetails = true;
+    public boolean hideGuildContainer = true;
     public boolean labelTags = false;
     public String colorMode = "Guild";
     public String style = "Normal";

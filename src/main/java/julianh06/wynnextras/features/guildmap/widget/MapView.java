@@ -24,7 +24,7 @@ import java.util.function.Consumer;
 /** A port of SlateUI's NavigableViewport and MapView */
 public class MapView extends Widget {
 
-    public sealed interface Feature permits Tile, Area, Line, Label, Text, Marker, Dot {
+    public sealed interface Feature permits Tile, Area, Line, Label, Text, Marker, Dot, Warning, ItemText {
         String id();
     }
 
@@ -60,6 +60,16 @@ public class MapView extends Widget {
 
     /** A filled circle on a world position, radius in screen pixels */
     public record Dot(String id, double x, double z, float radius, int color) implements Feature {}
+
+    /** A warning sign whose top right corner sits on a world position, size in screen pixels */
+    public record Warning(String id, double x, double z, float size, int color) implements Feature {}
+
+    /**
+     * A small item followed by text, the pair centred on a world position and moved down {@code offsetY} screen pixels;
+     * {@code itemScale} shrinks the 16 px item
+     */
+    public record ItemText(String id, double x, double z, float offsetY, ItemStack item, float itemScale, String text, int color)
+            implements Feature {}
 
     private record Layer(List<Feature> features, boolean visible) {}
 
@@ -229,6 +239,11 @@ public class MapView extends Widget {
 
     public boolean isPanning() {
         return panning;
+    }
+
+    /** True once a held press has moved past the click slop, so a plain click is not a drag */
+    public boolean isDragging() {
+        return panning && !clickCandidate;
     }
 
     /** Jumps to a view at once */
@@ -539,7 +554,9 @@ public class MapView extends Widget {
                 ui.fill(x, y, x + width, y + height, fade(background));
             }
 
-            for (Layer layer : layers.values()) {
+            for (Map.Entry<String, Layer> entry : layers.entrySet()) {
+                Layer layer = entry.getValue();
+
                 if (!layer.visible) {
                     continue;
                 }
@@ -547,12 +564,18 @@ public class MapView extends Widget {
                 for (Feature feature : layer.features) {
                     draw(feature);
                 }
+
+                if (entry.getKey().equals("tiles")) {
+                    ctx.createNewRootLayer();
+                }
             }
 
             drawPointer();
         } finally {
             ui.disableScissor();
         }
+
+        ctx.createNewRootLayer();
     }
 
     private void draw(Feature feature) {
@@ -678,7 +701,45 @@ public class MapView extends Widget {
 
                 fillCircle(sx, sy, d.radius, fade(d.color));
             }
+
+            case ItemText it -> {
+                drawItemText(it);
+            }
+
+            case Warning w -> {
+                float right = toScreenX(w.x) - 2, top = toScreenY(w.z) + 2, left = right - w.size, bottom = top + w.size * 0.9f;
+
+                if (offscreen(left, top, right, bottom)) {
+                    return;
+                }
+
+                float mid = (left + right) / 2;
+                fillTriangle(new float[]{mid, top - 1.2f, right + 1.4f, bottom + 0.8f, left - 1.4f, bottom + 0.8f}, fade(0xFF1A1A1A));
+                fillTriangle(new float[]{mid, top, right, bottom, left, bottom}, fade(w.color));
+                ui.drawText("!", mid, top + w.size * 0.55f, color(0xFFFFFFFF), HorizontalAlignment.CENTER,
+                        VerticalAlignment.MIDDLE, TextShadow.NONE, ui.getScaleFactorF());
+            }
         }
+    }
+
+    private void drawItemText(ItemText it) {
+        float itemSize = 16 * it.itemScale;
+        int textWidth = MinecraftClient.getInstance().textRenderer.getWidth(it.text);
+        float total = itemSize + 2 + textWidth;
+        float left = toScreenX(it.x) - total / 2, mid = toScreenY(it.z) + it.offsetY;
+
+        if (offscreen(left, mid - itemSize / 2, left + total, mid + itemSize / 2)) {
+            return;
+        }
+
+        ctx.getMatrices().pushMatrix();
+        ctx.getMatrices().translate(left, mid - itemSize / 2);
+        ctx.getMatrices().scale(it.itemScale, it.itemScale);
+        ctx.drawItem(it.item, 0, 0);
+        ctx.getMatrices().popMatrix();
+
+        ui.drawText(it.text, left + itemSize + 2, mid, color(it.color), HorizontalAlignment.LEFT, VerticalAlignment.MIDDLE,
+                TextShadow.NORMAL, ui.getScaleFactorF());
     }
 
     private static TextShadow shadow(boolean shadow) {

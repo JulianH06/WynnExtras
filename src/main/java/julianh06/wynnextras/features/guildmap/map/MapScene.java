@@ -2,6 +2,7 @@ package julianh06.wynnextras.features.guildmap.map;
 
 import julianh06.wynnextras.config.GuildMapConfig;
 import julianh06.wynnextras.config.WynnExtrasConfig;
+import julianh06.wynnextras.features.guildmap.data.GuildProfile;
 import julianh06.wynnextras.features.guildmap.data.GuildWarTimers;
 import julianh06.wynnextras.features.guildmap.data.TerritoryData.Bounds;
 import julianh06.wynnextras.features.guildmap.data.TerritoryData.ResourceInfo;
@@ -10,6 +11,8 @@ import julianh06.wynnextras.features.guildmap.widget.GuildMapIcons;
 import julianh06.wynnextras.features.guildmap.widget.MapView;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -22,6 +25,11 @@ public final class MapScene {
     public static final String[] COLOR_MODES = {"Guild", "Resource", "Throughput", "Defence", "Production"};
     public static final int LINE_HEIGHT = 10;
     private static final int LABEL_INSET = 4;
+    private static final int PRODUCTION_LINE = 11;
+    private static final int PRODUCTION_MIN_WIDTH = 30;
+    private static final float PRODUCTION_ITEM_SCALE = 0.6f;
+    private static final String PRODUCTION_EMERALD = "#55FF55", PRODUCTION_RESOURCE = "#5555FF",
+            PRODUCTION_BOTH = "#55FFFF", PRODUCTION_NONE = "#808080";
 
     public record Marker(int x, int z, String name) {}
 
@@ -319,6 +327,31 @@ public final class MapScene {
 
         map.setLayer("headquarters", hq);
 
+        // A red warning sign on the top right corner of every territory with an active alert
+        List<MapView.Feature> alerts = new ArrayList<>();
+
+        if (show && c.showAlerts) {
+            for (TerritoryView t : territories) {
+                GuildProfile.TerritoryDetail detail = GuildProfile.detail(t.name());
+
+                if (detail != null && detail.hasAlerts()) {
+                    alerts.add(new MapView.Warning(t.name(), t.area().x2(), t.area().z1(), 12, 0xFFFF4D4D));
+                }
+            }
+        }
+
+        map.setLayer("alerts", alerts);
+
+        List<MapView.Feature> production = new ArrayList<>();
+
+        if (show && "Production".equals(c.colorMode)) {
+            for (TerritoryView t : territories) {
+                addProduction(production, t, zoom);
+            }
+        }
+
+        map.setLayer("production", production);
+
         buildLabels(map, territories, zoom, tagMode);
         buildTimers(map, territories, zoom);
 
@@ -332,6 +365,132 @@ public final class MapScene {
         }
 
         map.setLayer("markers", markerLayer);
+    }
+
+    /**
+     * Production mode: the resource upgrades as one line ("43" is Efficient Resources 4 and Resource Rate 3) and the
+     * emerald upgrades as a second line, read from the guild's Territories menu
+     */
+    private static void addProduction(List<MapView.Feature> out, TerritoryView t, double zoom) {
+        GuildProfile.TerritoryDetail detail = GuildProfile.detail(t.name());
+
+        if (detail == null) {
+            return;
+        }
+
+        double w = t.area().width() * zoom, h = t.area().height() * zoom;
+
+        if (w < PRODUCTION_MIN_WIDTH || h < PRODUCTION_LINE * 2 + 4) {
+            return;
+        }
+
+        String resource = resourceUpgrades(detail);
+        String emerald = emeraldUpgrades(detail);
+        List<MapView.ItemText> lines = new ArrayList<>();
+        double x = t.area().centerX(), z = t.area().centerZ();
+
+        if (resource != null) {
+            lines.add(new MapView.ItemText("pr:" + t.name(), x, z, 0, resourceItem(t, detail), PRODUCTION_ITEM_SCALE,
+                    resource, 0xFFFFFFFF));
+        }
+
+        if (emerald != null) {
+            lines.add(new MapView.ItemText("pe:" + t.name(), x, z, 0, new ItemStack(Items.EMERALD), PRODUCTION_ITEM_SCALE,
+                    emerald, 0xFF55FF55));
+        }
+
+        float top = -(lines.size() - 1) * PRODUCTION_LINE / 2f;
+
+        // The headquarters icon sits on the centre, so the lines move below it
+        if (t.headquarters()) {
+            top += PRODUCTION_LINE + 2;
+        }
+
+        for (int i = 0; i < lines.size(); i++) {
+            MapView.ItemText line = lines.get(i);
+            out.add(new MapView.ItemText(line.id(), x, z, top + i * PRODUCTION_LINE, line.item(), line.itemScale(),
+                    line.text(), line.color()));
+        }
+    }
+
+    /** "43" for Efficient Resources 4 and Resource Rate 3, null when neither is bought */
+    private static String resourceUpgrades(GuildProfile.TerritoryDetail detail) {
+        return levels(detail, "Efficient Resources", "Resource Rate");
+    }
+
+    /** "33" for Efficient Emeralds 3 and Emerald Rate 3, null when neither is bought */
+    private static String emeraldUpgrades(GuildProfile.TerritoryDetail detail) {
+        return levels(detail, "Efficient Emeralds", "Emerald Rate");
+    }
+
+    private static String levels(GuildProfile.TerritoryDetail detail, String efficient, String rate) {
+        int a = detail.upgrades().getOrDefault(efficient, 0);
+        int b = detail.upgrades().getOrDefault(rate, 0);
+
+        if (a <= 0 && b <= 0) {
+            return null;
+        }
+
+        return a + "" + b;
+    }
+
+    /** Production fill: green for emerald upgrades, blue for resource upgrades, aqua for both, grey for none */
+    private static String productionColor(TerritoryView t) {
+        GuildProfile.TerritoryDetail detail = GuildProfile.detail(t.name());
+
+        if (detail == null) {
+            return PRODUCTION_NONE;
+        }
+
+        boolean resource = resourceUpgrades(detail) != null;
+        boolean emerald = emeraldUpgrades(detail) != null;
+
+        if (resource && emerald) {
+            return PRODUCTION_BOTH;
+        }
+
+        if (resource) {
+            return PRODUCTION_RESOURCE;
+        }
+
+        if (emerald) {
+            return PRODUCTION_EMERALD;
+        }
+
+        return PRODUCTION_NONE;
+    }
+
+    /** The item for the territory's main non-emerald resource, bread when it produces none */
+    private static ItemStack resourceItem(TerritoryView t, GuildProfile.TerritoryDetail detail) {
+        List<ResourceInfo> resources = detail.resources();
+
+        if (resources.isEmpty()) {
+            resources = t.resources();
+        }
+
+        String best = "CROPS";
+        long most = 0;
+
+        for (ResourceInfo r : resources) {
+            if (!"EMERALDS".equals(r.type()) && r.generation() > most) {
+                best = r.type();
+                most = r.generation();
+            }
+        }
+
+        switch (best) {
+            case "ORE":
+                return new ItemStack(Items.IRON_INGOT);
+
+            case "WOOD":
+                return new ItemStack(Items.OAK_LOG);
+
+            case "FISH":
+                return new ItemStack(Items.COD);
+
+            default:
+                return new ItemStack(Items.BREAD);
+        }
     }
 
     /** Just the layers that change with time, as SlateEco's BuildDynamic */
@@ -525,8 +684,12 @@ public final class MapScene {
                 return List.of(defenceColor(t.defences()));
             }
 
+            case "Production": {
+                return List.of(productionColor(t));
+            }
+
             default: {
-                // Throughput and Production are not implemented yet and fall back to guild colours
+                // Throughput is not implemented yet and falls back to guild colours
                 if (t.color() == null) {
                     return List.of("#808080");
                 }

@@ -12,7 +12,7 @@ public class LayoutBox extends Widget {
     public enum Axis { HORIZONTAL, VERTICAL }
     public enum Align { START, CENTER, END, STRETCH }
 
-    private record Entry(Widget widget, int size, float flex) {}
+    private record Entry(Widget widget, int size, float flex, int cross) {}
 
     private final Axis axis;
     private final List<Entry> entries = new ArrayList<>();
@@ -83,15 +83,24 @@ public class LayoutBox extends Widget {
     }
 
     public LayoutBox add(Widget widget, int size, float flex) {
-        entries.add(new Entry(widget, size, flex));
+        int ownCross;
+
+        if (axis == Axis.HORIZONTAL) {
+            ownCross = widget.getHeight();
+        } else {
+            ownCross = widget.getWidth();
+        }
+
+        entries.add(new Entry(widget, size, flex, ownCross));
         addChild(widget);
         layout();
+        
         return this;
     }
 
     /** Empty space {@code flex > 0},ported fromSlateUI's {@code spacer}) */
     public LayoutBox space(int size, float flex) {
-        entries.add(new Entry(null, size, flex));
+        entries.add(new Entry(null, size, flex, 0));
         layout();
 
         return this;
@@ -199,8 +208,7 @@ public class LayoutBox extends Widget {
             int size = e.flex > 0 ? Math.round(free * e.flex / flexTotal) : e.size;
             
             if (e.widget != null) {
-                int own = horizontal ? e.widget.getHeight() : e.widget.getWidth();
-                int crossSize = align == Align.STRETCH ? cross : Math.min(own, cross);
+                int crossSize = align == Align.STRETCH ? cross : Math.min(e.cross, cross);
                 int crossPos = switch (align) {
                     case START, STRETCH -> 0;
                     case CENTER -> (cross - crossSize) / 2;
@@ -233,6 +241,12 @@ public class LayoutBox extends Widget {
     @Override
     protected boolean onClick(int button) {
         return blocksInput;
+    }
+
+    /** Plain screen coordinates, as the shared UI scale no longer matches this scale 1 widget when input arrives */
+    @Override
+    public boolean contains(int mouseX, int mouseY) {
+        return mouseX >= x && mouseY >= y && mouseX < x + width && mouseY < y + height;
     }
 
     @Override

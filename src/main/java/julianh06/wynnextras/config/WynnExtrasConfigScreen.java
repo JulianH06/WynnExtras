@@ -404,7 +404,11 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
                         () -> config.radiantHudEnabled, v -> config.radiantHudEnabled = v))
             .sub("Aura")
                 .add(toggle("Aura Ping", "Flash screen and show countdown when aura procs",
-                        () -> config.auraPingEnabled, v -> config.auraPingEnabled = v))
+                        () -> config.auraPingEnabled, v -> config.auraPingEnabled = v));
+
+        // ===== GUILD WAR =====
+        GuildMapConfig map = config.guildMap;
+        category("Guild War", 0xFFE0533D)
             .sub("Attack Timer")
                 .add(toggle("Attack Timer", "Show upcoming attack times from scoreboard",
                         () -> config.attackTimerMenuEnabled, v -> config.attackTimerMenuEnabled = v))
@@ -447,7 +451,74 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
                 .add(toggle("War DPS Info", "Show tower EHP, DPS, team DPS, and ETA during wars",
                         () -> config.warDpsEnabled, v -> config.warDpsEnabled = v))
                 .add(toggle("War Beacon (EXPERIMENTAL)", "Green beacon beam at the soonest war territory (Experimental, might not render correctly)",
-                        () -> config.warBeaconEnabled, v -> config.warBeaconEnabled = v));
+                        () -> config.warBeaconEnabled, v -> config.warBeaconEnabled = v))
+            .sub("Guild Map")
+                .add(toggle("Open animation", "Fade the guild map in and out",
+                        () -> map.openAnimation, v -> map.openAnimation = v))
+                .add(toggle("Dim background", "Darken the world behind the guild map",
+                        () -> map.dimBackground, v -> map.dimBackground = v))
+                .add(visibleWhen(sliderF("Dim amount", "How dark the world behind the map gets",
+                                0, 1, 0.05f, () -> map.dimAmount, v -> map.dimAmount = v),
+                        () -> map.dimBackground))
+                .add(toggle("Toolbar at bottom", "Show the guild map toolbar at the bottom instead of the top",
+                        () -> map.railAtBottom, v -> map.railAtBottom = v))
+                .add(dropdown("Map style", "Map imagery: normal or edge detection",
+                        List.of("Normal", "Edge detection"), () -> map.style, v -> map.style = v))
+                .add(sliderF("Map opacity", "Opacity of the map imagery",
+                        0, 1, 0.05f, () -> map.tileOpacity, v -> map.tileOpacity = v))
+                .add(toggle("Show map imagery", "Draw the map tiles under the territories",
+                        () -> map.showTiles, v -> map.showTiles = v))
+                .add(toggle("Show player", "Show your position and facing on the map",
+                        () -> map.showPlayer, v -> map.showPlayer = v))
+            .sub("Territories")
+                .add(toggle("Show territories", "Draw territory fills and outlines",
+                        () -> map.showTerritories, v -> map.showTerritories = v))
+                .add(toggle("Only my guild", "Only show territories owned by your guild",
+                        () -> map.onlyMyGuild, v -> map.onlyMyGuild = v))
+                .add(dropdown("Colour mode", "What the territory colours show",
+                        List.of("Guild", "Resource", "Defence"), () -> map.colorMode, v -> map.colorMode = v))
+                .add(sliderF("Territory opacity", "Opacity of the territory fills",
+                        0, 1, 0.05f, () -> map.territoryOpacity, v -> map.territoryOpacity = v))
+                .add(toggle("Show trading routes", "Draw the trading routes between territories",
+                        () -> map.showRoutes, v -> map.showRoutes = v))
+                .add(visibleWhen(sliderF("Trading route width", "Width of the trading route lines",
+                                0.5f, 6, 0.5f, () -> map.routeWidth, v -> map.routeWidth = v),
+                        () -> map.showRoutes))
+            .sub("Labels & Timers")
+                .add(toggle("Show labels", "Show territory names or guild tags on the map",
+                        () -> map.showLabels, v -> map.showLabels = v))
+                .add(toggle("Guild tags", "Label territories with guild tags instead of names (hold Ctrl to flip)",
+                        () -> map.labelTags, v -> map.labelTags = v))
+                .add(toggle("Show timers", "Show attack countdowns and capture cooldowns",
+                        () -> map.showTimers, v -> map.showTimers = v))
+                .add(toggle("Show alert warnings", "Mark your territories that have active alerts",
+                        () -> map.showAlerts, v -> map.showAlerts = v))
+            .sub("Guild Data")
+                .add(toggle("Read territory details", "Read upgrades, alerts and the resource tick from /gu manage when the map opens",
+                        () -> map.readTerritoryDetails, v -> map.readTerritoryDetails = v))
+                .add(toggle("Hide guild menus", "Keep the guild menus hidden while they are read",
+                        () -> map.hideGuildContainer, v -> map.hideGuildContainer = v))
+            .sub("Resource Colours")
+                .add(hexColor("Ore", "Fill colour for ore territories", () -> map.colorOre, v -> map.colorOre = v, "#ffb2b2"))
+                .add(hexColor("Wood", "Fill colour for wood territories", () -> map.colorWood, v -> map.colorWood = v, "#5ce65c"))
+                .add(hexColor("Fish", "Fill colour for fish territories", () -> map.colorFish, v -> map.colorFish = v, "#5ce6e6"))
+                .add(hexColor("Crops", "Fill colour for crop territories", () -> map.colorCrops, v -> map.colorCrops = v, "#e6e65c"))
+                .add(hexColor("No resource", "Fill colour for territories without a resource",
+                        () -> map.colorNoResource, v -> map.colorNoResource = v, "#ffffff"))
+            .sub("Defence Colours")
+                .add(hexColor("Very Low", "Fill colour for Very Low defences",
+                        () -> map.colorDefenceVeryLow, v -> map.colorDefenceVeryLow = v, "#006400"))
+                .add(hexColor("Low", "Fill colour for Low defences",
+                        () -> map.colorDefenceLow, v -> map.colorDefenceLow = v, "#32cd32"))
+                .add(hexColor("Medium", "Fill colour for Medium defences",
+                        () -> map.colorDefenceMedium, v -> map.colorDefenceMedium = v, "#ffd400"))
+                .add(hexColor("High", "Fill colour for High defences",
+                        () -> map.colorDefenceHigh, v -> map.colorDefenceHigh = v, "#ff8c00"))
+                .add(hexColor("Very High", "Fill colour for Very High defences",
+                        () -> map.colorDefenceVeryHigh, v -> map.colorDefenceVeryHigh = v, "#e02020"))
+                .add(hexColor("Unknown", "Fill colour when the defences are unknown",
+                        () -> map.colorDefenceUnknown, v -> map.colorDefenceUnknown = v, "#808080"))
+            .endSub();
 
         // ===== OVERLAYS =====
         Category invCategory = category("Overlays", 0xFFea1219);
@@ -1256,6 +1327,29 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
 
     private ConfigOption keybind(String name, String desc, Supplier<Integer> get, Consumer<Integer> set, int defaultKey) {
         return new KeybindOption(name, desc, get, set, defaultKey);
+    }
+
+    /** A colour option over a "#rrggbb" string field */
+    private ConfigOption hexColor(String name, String desc, Supplier<String> get, Consumer<String> set, String defaultHex) {
+        int fallback = parseHex(defaultHex);
+
+        return color(name, desc, () -> parseHex(get.get()), v -> {
+            if (v == null || v < 0) {
+                set.accept(defaultHex);
+
+                return;
+            }
+
+            set.accept(String.format("#%06x", v & 0xFFFFFF));
+        }, fallback, fallback);
+    }
+
+    private static int parseHex(String hex) {
+        try {
+            return Integer.parseInt(hex.replace("#", ""), 16) & 0xFFFFFF;
+        } catch (RuntimeException e) {
+            return 0xFFFFFF;
+        }
     }
 
     private ConfigOption toggle(String name, String desc, Supplier<Boolean> get, Consumer<Boolean> set) {
