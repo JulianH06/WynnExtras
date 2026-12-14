@@ -493,7 +493,7 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
             .sub("Labels & Timers")
                 .add(toggle("Show labels", "Show territory names or guild tags on the map",
                         () -> map.showLabels, v -> map.showLabels = v))
-                .add(toggle("Guild tags", "Label territories with guild tags instead of names (hold Ctrl to flip)",
+                .add(toggle("Guild tags", "Label territories with guild tags instead of names",
                         () -> map.labelTags, v -> map.labelTags = v))
                 .add(toggle("Show timers", "Show attack countdowns and capture cooldowns",
                         () -> map.showTimers, v -> map.showTimers = v))

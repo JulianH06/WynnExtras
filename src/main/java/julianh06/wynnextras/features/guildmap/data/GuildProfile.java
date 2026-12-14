@@ -154,6 +154,10 @@ public final class GuildProfile {
     }
 
     /** A guild menu read is running */
+    public static void refreshSoon() {
+        refreshWanted = true;
+    }
+
     public static boolean busy() {
         return stage != Stage.IDLE;
     }

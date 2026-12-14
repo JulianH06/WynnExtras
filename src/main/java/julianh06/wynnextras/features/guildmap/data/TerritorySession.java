@@ -65,7 +65,9 @@ public final class TerritorySession {
     private enum Place { CLOSED, TERRITORIES, TERRITORY, TOWER, BONUS, LOADOUTS, SELECT, LOADOUT_EDIT, LOADOUT_TOWER, LOADOUT_BONUS }
 
     private sealed interface Op permits Load, Level, Style, Borders, SetTax, ReadLoadouts, ApplyLoadout, LoadLoadout, EditLoadout,
-            LoadoutChat, DeleteLoadout {}
+            LoadoutChat, DeleteLoadout, SetHq {}
+
+    private record SetHq() implements Op {}
 
     private record LoadLoadout(String name) implements Op {}
 
@@ -280,6 +282,7 @@ public final class TerritorySession {
         boolean bonusDone;
         int updates;
         int updateSlot = -1;
+        int attempts;
 
         Entry(String territory, Op op) {
             this.territory = territory;
@@ -301,6 +304,8 @@ public final class TerritorySession {
         Taxes taxes = new Taxes(-1, -1);
         List<String> towerStats = List.of();
         Resources resources;
+        // From the "Set as HQ" item: true when it says the territory "is set"; null until read
+        Boolean hq;
     }
 
     private static final Pattern RESOURCE_PER_HOUR = Pattern.compile("^\\D*?(?<n>[+-]?\\d+) (?<t>Emeralds|Ore|Wood|Fish|Crops) per Hour");
@@ -744,6 +749,38 @@ public final class TerritorySession {
         }
 
         enqueue(new Entry(popupTerritory, new SetTax(ally, Math.clamp(value, TAX_MIN, TAX_MAX), all)));
+    }
+
+    /** Whether the open territory is the headquarters; null until its menu has been read */
+    public static Boolean hq() {
+        if (popupTerritory == null) {
+            return null;
+        }
+
+        return knownFor(popupTerritory).hq;
+    }
+
+    public static boolean hqQueued() {
+        if (popupTerritory == null) {
+            return false;
+        }
+
+        for (Entry e : queue) {
+            if (e.territory.equals(popupTerritory) && e.op instanceof SetHq) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Clicks "Set as HQ" twice, waiting for the server after each click */
+    public static void setHq() {
+        if (popupTerritory == null || hqQueued() || !Boolean.FALSE.equals(hq())) {
+            return;
+        }
+
+        enqueue(new Entry(popupTerritory, new SetHq()));
     }
 
     public static void retry() {
@@ -1221,7 +1258,16 @@ public final class TerritorySession {
             return;
         }
 
+        // A few tries, then the queue stops instead of going round /gu manage forever
         if (editorName == null || !namedIn(editorName, names)) {
+            head.attempts++;
+
+            if (head.attempts > 3) {
+                stall("could not reach the loadout " + names.get(0));
+
+                return;
+            }
+
             leaveLoadouts();
 
             return;
@@ -1248,11 +1294,14 @@ public final class TerritorySession {
         }
 
         for (ItemSnapshot item : menu.containerItems()) {
-            if (namedIn(GuildProfile.clean(item.name()), names) && parseLoadout(item) != null) {
+            String clicked = GuildProfile.clean(item.name());
+
+            if (namedIn(clicked, names) && parseLoadout(item) != null) {
+                // The editor's title shows the loadout's number, not its name, so the clicked name is kept
                 step(fromOpen().activate(ContainerNavigation.Activation.slot(item.slot()), ContainerNavigation.MouseButton.SECONDARY),
                         TerritorySession::inLoadoutEditor, snapshot -> {
                             place = Place.LOADOUT_EDIT;
-                            editorName = editorNameOf(snapshot);
+                            editorName = clicked;
                         });
 
                 return;
@@ -1594,7 +1643,11 @@ public final class TerritorySession {
     private static void placeFromMenu(ContainerSnapshot snapshot) {
         if (inLoadoutEditor(snapshot)) {
             place = Place.LOADOUT_EDIT;
-            editorName = editorNameOf(snapshot);
+
+            // A reopened editor is the one the queue was working on; its title only shows a number
+            if (editorName == null && queue.peek() != null && isEditorOp(queue.peek().op)) {
+                editorName = editorNames(queue.peek()).get(0);
+            }
         } else if (inLoadoutsMenu(snapshot)) {
             place = Place.LOADOUTS;
             editorName = null;
@@ -1623,12 +1676,6 @@ public final class TerritorySession {
 
     private static boolean inLoadoutEditor(ContainerSnapshot snapshot) {
         return GuildProfile.clean(snapshot.containerName()).startsWith("Territory Loadout:");
-    }
-
-    private static String editorNameOf(ContainerSnapshot snapshot) {
-        String title = GuildProfile.clean(snapshot.containerName());
-
-        return title.substring(title.indexOf(':') + 1).trim();
     }
 
     private static void parseEditor(ContainerSnapshot snapshot, LoadoutState st) {
@@ -1864,6 +1911,21 @@ public final class TerritorySession {
             case LoadoutChat c -> { ; }
 
             case DeleteLoadout d -> { ; }
+
+            case SetHq h -> {
+                if (Boolean.TRUE.equals(knownFor(territory).hq) || head.clicks >= 2) {
+                    queue.poll();
+                    changed();
+                    GuildProfile.refreshSoon();
+
+                    return;
+                }
+
+                step(fromOpen().activate(ContainerNavigation.Activation.itemName("Set as HQ")), s -> true, snapshot -> {
+                    head.clicks++;
+                    readTerritoryScreen(territory, snapshot);
+                });
+            }
 
             case Level l -> {
                 int before = knownLevel(territory, l.action());
@@ -2134,6 +2196,7 @@ public final class TerritorySession {
 
             e.updates = 0;
             e.updateSlot = -1;
+            e.attempts = 0;
         }
 
         generation++;
@@ -2269,6 +2332,19 @@ public final class TerritorySession {
 
             if (name.contains("Guild Tower")) {
                 k.towerStats = GuildProfile.cleanLore(item);
+            } else if (name.equalsIgnoreCase("Set as HQ")) {
+                boolean set = String.join(" ", GuildProfile.cleanLore(item)).toLowerCase(Locale.ROOT).contains("is set");
+
+                // There is one headquarters, so every other territory read before stops being it
+                if (set) {
+                    for (Known other : known.values()) {
+                        if (other != k && Boolean.TRUE.equals(other.hq)) {
+                            other.hq = false;
+                        }
+                    }
+                }
+
+                k.hq = set;
             } else if (name.equalsIgnoreCase("Resources")) {
                 k.resources = parseResources(GuildProfile.cleanLore(item));
             } else if (name.equalsIgnoreCase("Taxes")) {

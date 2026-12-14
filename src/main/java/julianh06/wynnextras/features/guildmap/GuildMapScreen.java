@@ -293,8 +293,8 @@ public class GuildMapScreen extends WEScreen {
         }
 
         labelSwitch = new IconSwitch(List.of(
-                new IconSwitch.Item(GuildMapIcons.guildTags(), "Show guild tags (hold Ctrl to flip)"),
-                new IconSwitch.Item(GuildMapIcons.territoryNames(), "Show territory names (hold Ctrl to flip)")),
+                new IconSwitch.Item(GuildMapIcons.guildTags(), "Show guild tags"),
+                new IconSwitch.Item(GuildMapIcons.territoryNames(), "Show territory names")),
                 labelIndex, index -> {
                     cfg().labelTags = index == 0;
                     settingsChanged();
@@ -641,6 +641,10 @@ public class GuildMapScreen extends WEScreen {
         selectionBar.update(screenWidth, screenHeight, inset);
 
         if (!highlight.selected.equals(picked) || highlight.picking != (picking != null)) {
+            if (highlight.picking != (picking != null)) {
+                views = resolveVisible();
+            }
+
             highlight.selected = Set.copyOf(picked);
             highlight.picking = picking != null;
             rebuild();
@@ -1063,7 +1067,8 @@ public class GuildMapScreen extends WEScreen {
     private List<TerritoryView> resolveVisible() {
         List<TerritoryView> all = TerritoryStore.INSTANCE.resolve();
 
-        if (!cfg().onlyMyGuild || !GuildProfile.isKnown()) {
+        // While picking territories for a loadout only the guild's own are shown
+        if (!cfg().onlyMyGuild && picking == null || !GuildProfile.isKnown()) {
             return all;
         }
 

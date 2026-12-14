@@ -39,6 +39,7 @@ public class QuickPopup extends MovableModal {
 
     private final TextLabel status = new TextLabel("");
     private final IconSwitch tabs;
+    private final ThemedButton hqButton;
     private static boolean routesOpen;
     private Predicate<String> owned = name -> false;
     private Consumer<String> openTerritory = name -> { ; };
@@ -83,7 +84,13 @@ public class QuickPopup extends MovableModal {
         pages = new Pages();
         status.secondary();
         body().add(status, STATUS_HEIGHT, 0);
-        body().add(tabs, TABS_HEIGHT, 0);
+        hqButton = new ThemedButton(0, 0, TABS_HEIGHT, TABS_HEIGHT, Text.empty(), TerritorySession::setHq);
+
+        if (loadoutMode) {
+            body().add(tabs, TABS_HEIGHT, 0);
+        } else {
+            body().add(new TabRow(), TABS_HEIGHT, 0);
+        }
         body().add(pages, 0, 1);
 
         if (loadoutMode) {
@@ -807,6 +814,49 @@ public class QuickPopup extends MovableModal {
         }
     }
 
+    private final class TabRow extends Widget {
+        TabRow() {
+            super(0, 0, WIDTH, TABS_HEIGHT);
+            addChild(tabs);
+            addChild(hqButton);
+        }
+
+        @Override
+        public boolean contains(int mouseX, int mouseY) {
+            return mouseX >= x && mouseY >= y && mouseX < x + width && mouseY < y + height;
+        }
+
+        @Override
+        protected void drawBackground(DrawContext ctx, int mouseX, int mouseY, float tickDelta) {
+            tabs.setBounds(x, y, width - TABS_HEIGHT - 3, height);
+            hqButton.setBounds(x + width - TABS_HEIGHT, y, TABS_HEIGHT, height);
+            Boolean hq = TerritorySession.hq();
+            boolean queued = TerritorySession.hqQueued();
+            hqButton.setSelected(queued);
+
+            if (Boolean.TRUE.equals(hq)) {
+                hqButton.setItemIcon(new ItemStack(Items.BARRIER));
+                hqButton.setHoverText(Text.literal("This territory is set as your guild's headquarters"));
+                hqButton.setEnabled(false);
+            } else if (hq == null) {
+                hqButton.setItemIcon(new ItemStack(Items.BEACON));
+                hqButton.setHoverText(Text.literal("Set as HQ (reading the territory...)"));
+                hqButton.setEnabled(false);
+            } else if (queued) {
+                hqButton.setItemIcon(new ItemStack(Items.BEACON));
+                hqButton.setHoverText(Text.literal("Setting as HQ..."));
+                hqButton.setEnabled(false);
+            } else {
+                hqButton.setItemIcon(new ItemStack(Items.BEACON));
+                hqButton.setHoverText(Text.literal("Set as HQ: makes this territory your guild's headquarters"));
+                hqButton.setEnabled(true);
+            }
+        }
+
+        @Override
+        protected void drawContent(DrawContext ctx, int mouseX, int mouseY, float tickDelta) { ; }
+    }
+
     private final class Footer extends Widget {
         private final ThemedButton save = new ThemedButton(0, 0, 84, 16, Text.literal("Save"), TerritorySession::saveLoadout);
         private final ThemedButton revert = new ThemedButton(0, 0, 84, 16, Text.literal("Revert"), TerritorySession::revertLoadout);
@@ -970,6 +1020,7 @@ public class QuickPopup extends MovableModal {
             super(0, 0, WIDTH, 16, 4, 4, 1f);
             setMaxLength(maxLength);
             setWrapText(wrap);
+            setDisabledTooltip("Waiting for the loadout to be read");
         }
 
         @Override
