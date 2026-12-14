@@ -1,33 +1,719 @@
 package julianh06.wynnextras.features.guildmap;
 
+import julianh06.wynnextras.config.GuildMapConfig;
 import julianh06.wynnextras.config.WynnExtrasConfig;
-import net.minecraft.client.gui.screen.Screen;
+import julianh06.wynnextras.features.buildplanner.gui.ThemedButton;
+import julianh06.wynnextras.features.buildplanner.gui.UiTheme;
+import julianh06.wynnextras.features.guildmap.data.GuildWarTimers;
+import julianh06.wynnextras.features.guildmap.data.TerritoryAdvancements;
+import julianh06.wynnextras.features.guildmap.data.TerritoryData.Bounds;
+import julianh06.wynnextras.features.guildmap.data.TerritoryData.TerritoryView;
+import julianh06.wynnextras.features.guildmap.data.TerritoryStore;
+import julianh06.wynnextras.features.guildmap.map.MapScene;
+import julianh06.wynnextras.features.guildmap.map.MapTiles;
+import julianh06.wynnextras.features.guildmap.map.MapTooltip;
+import julianh06.wynnextras.features.guildmap.widget.GuildMapIcons;
+import julianh06.wynnextras.features.guildmap.widget.IconSwitch;
+import julianh06.wynnextras.features.guildmap.widget.LayoutBox;
+import julianh06.wynnextras.features.guildmap.widget.MapView;
+import julianh06.wynnextras.features.guildmap.widget.TextLabel;
+import julianh06.wynnextras.utils.UI.WEScreen;
+import julianh06.wynnextras.wynncraft.state.TerritoryState;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.input.KeyInput;
+import net.minecraft.client.sound.PositionedSoundInstance;
+import net.minecraft.item.ItemStack;
+import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
 import org.lwjgl.glfw.GLFW;
 
-// TODO: Perhaps port SlateScreen and its component system here 
-public class GuildMapScreen extends Screen {
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * Port of SlateEco's MapController and map document: the territory map workspace. The world behind it stays
+ * visible (no vanilla blur or gradient), with an optional dim layer of our own
+ */
+public class GuildMapScreen extends WEScreen {
+    private static final double DEFAULT_ZOOM = 0.3;
+    private static final float FADE_SECONDS = 0.2f;
+    private static final int RAIL_HEIGHT = 36;
+    private static final int RAIL_MARGIN = 6;
+    private static final int RAIL_SLOT = RAIL_HEIGHT + RAIL_MARGIN * 2;
+    private static final int TIMER_WIDTH = 66, TIMER_HEIGHT = 20;
+
+    // The view and markers survive close/open so the map reopens where it was left
+    private static double viewX = Double.NaN, viewZ, viewZoom = DEFAULT_ZOOM;
+    private static final List<MapScene.Marker> MARKERS = new ArrayList<>();
+
+    private final MapView map = new MapView();
+    private final MapScene.Highlight highlight = new MapScene.Highlight();
+    private LayoutBox rail;
+    private LayoutBox tickBox;
+    private IconSwitch labelSwitch, modeSwitch;
+
+    private boolean closing, viewPlaced;
+    private long phaseSince = System.nanoTime();
+    private long lastFrame;
+    private List<TerritoryView> views = List.of();
+    private int builtStore = -1, builtTiles = -1, builtLabels;
+    private int builtSettings;
+    private double builtZoom = DEFAULT_ZOOM;
+    private long lastBuild, lastTimerBuild, lastRefresh, lastScan;
+    private int timerChatVersion = -1;
+    private String cooldownSig = "";
+    private boolean timersDrawn, flipLabels;
+
+    private String hoverName;
+    private List<MapTooltip.Line> tipLines = List.of();
+    private String tipName = "";
+    private float tipAlpha;
+    private long lastTipRefresh;
+
     public GuildMapScreen() {
         super(Text.of("Guild Map"));
+    }
+
+    private static GuildMapConfig cfg() {
+        return WynnExtrasConfig.INSTANCE.guildMap;
+    }
+
+    private static boolean animated() {
+        return cfg().openAnimation;
+    }
+
+    @Override
+    protected boolean shouldRenderBlur() {
+        return false;
+    }
+
+    @Override
+    protected boolean shouldRenderBackground() {
+        return false;
+    }
+
+    @Override
+    public boolean shouldPause() {
+        return false;
+    }
+
+    // Lifecycle
+
+    @Override
+    protected void init() {
+        super.init();
+        computeScaleAndOffsets();
+        rootWidgets.clear();
+        focusedWidget = null;
+
+        pickInitialView();
+        map.zoomRange(0.03, 6).animate(animated())
+                .onRightClick((id, wx, wz, sx, sy) -> onMapRightClick(wx, wz));
+        map.setBounds(0, 0, screenWidth, screenHeight);
+
+        if (!viewPlaced) {
+            map.setView(viewX, viewZ, viewZoom);
+            viewPlaced = true;
+        }
+
+        addRoot(map);
+
+        buildRail();
+        buildTickTimer();
+
+        TerritoryState.initialize();
+        TerritoryState.refresh(10_000);
+        MapTiles.INSTANCE.begin();
+        MapTiles.INSTANCE.want(MapTiles.Style.of(cfg().style));
+        views = resolveVisible();
+        rebuild();
+    }
+
+    private void addRoot(julianh06.wynnextras.utils.UI.Widget w) {
+        w.setUiScaleFactor(1.0);
+        addRootWidget(w);
+    }
+
+    private void pickInitialView() {
+        if (!Double.isNaN(viewX)) {
+            return;
+        }
+
+        viewX = 0;
+        viewZ = -2300;
+        viewZoom = DEFAULT_ZOOM;
+        var player = MinecraftClient.getInstance().player;
+
+        if (player == null) {
+            return;
+        }
+
+        double x = player.getX(), z = player.getZ();
+
+        if (x > -2600 && x < 2200 && z > -6200 && z < 2400) {
+            viewX = x;
+            viewZ = z;
+            viewZoom = 0.6;
+        }
+    }
+
+    private void rememberView() {
+        if (map.zoom() <= 0) {
+            return;
+        }
+
+        viewX = map.centerX();
+        viewZ = map.centerZ();
+        viewZoom = map.zoom();
+    }
+
+    /** Fades out, then closes (at once without animations) */
+    private void requestClose() {
+        if (closing) {
+            return;
+        }
+
+        rememberView();
+
+        if (!animated()) {
+            super.close();
+
+            return;
+        }
+
+        closing = true;
+        phaseSince = System.nanoTime();
+    }
+
+    @Override
+    public void close() {
+        requestClose();
+    }
+
+    @Override
+    public void removed() {
+        rememberView();
+        super.removed();
     }
 
     @Override
     public boolean keyPressed(KeyInput input) {
         int key = WynnExtrasConfig.INSTANCE.guildMapKey;
 
-        if (key != GLFW.GLFW_KEY_UNKNOWN && input.key() == key) {
-            GuildMap.suppressUntilReleased();
-            close();
-        
+        if (input.key() == GLFW.GLFW_KEY_ESCAPE || key != GLFW.GLFW_KEY_UNKNOWN && input.key() == key) {
+            if (input.key() == key) {
+                GuildMap.suppressUntilReleased();
+            }
+
+            requestClose();
+
             return true;
         }
-        
+
         return super.keyPressed(input);
     }
 
+    // Rail
+
+    private void buildRail() {
+        int labelIndex = 1;
+
+        if (cfg().labelTags) {
+            labelIndex = 0;
+        }
+
+        labelSwitch = new IconSwitch(List.of(
+                new IconSwitch.Item(GuildMapIcons.guildTags(), "Show guild tags (hold Ctrl to flip)"),
+                new IconSwitch.Item(GuildMapIcons.territoryNames(), "Show territory names (hold Ctrl to flip)")),
+                labelIndex, index -> {
+                    cfg().labelTags = index == 0;
+                    settingsChanged();
+                });
+        modeSwitch = new IconSwitch(List.of(
+                new IconSwitch.Item(GuildMapIcons.byGuild(), "Colour by guild"),
+                new IconSwitch.Item(GuildMapIcons.byResource(), "Colour by resource produced"),
+                new IconSwitch.Item(GuildMapIcons.byThroughput(), "Colour by throughput (coming soon)", false),
+                new IconSwitch.Item(GuildMapIcons.byDefence(), "Colour by defence level"),
+                new IconSwitch.Item(GuildMapIcons.byProduction(), "Colour by production (coming soon)", false)),
+                MapScene.colorModeIndex(), index -> {
+                    cfg().colorMode = MapScene.COLOR_MODES[index];
+                    settingsChanged();
+                });
+
+        rail = LayoutBox.row().gap(8).margin(2, 6).align(LayoutBox.Align.CENTER)
+                .panel(UiTheme.withAlpha(UiTheme.PANEL, 0x8C), UiTheme.withAlpha(UiTheme.BORDER, 0xB0));
+        rail.add(labelSwitch).add(modeSwitch).space(0, 1);
+        rail.add(railButton(GuildMapIcons.filter(), "Show all territories or only my guild's", true, () -> {
+            cfg().onlyMyGuild = !cfg().onlyMyGuild;
+            settingsChanged();
+        }));
+        rail.add(railButton(GuildMapIcons.loadouts(), "Loadouts (coming soon)", false, null));
+        rail.add(railButton(GuildMapIcons.usage(), "Usage and production (coming soon)", false, null));
+        rail.add(railButton(GuildMapIcons.analysis(), "Analysis (coming soon)", false, null));
+        rail.add(railButton(GuildMapIcons.settings(), "Guild map settings (coming soon)", false, null));
+        addRoot(rail);
+        layoutRail();
+    }
+
+    private static ThemedButton railButton(ItemStack icon, String tooltip, boolean enabled, Runnable action) {
+        Runnable onPress = action;
+
+        if (onPress == null) {
+            onPress = () -> { ; };
+        }
+
+        ThemedButton button = new ThemedButton(0, 0, 30, 26, Text.empty(), onPress);
+        button.setItemIcon(icon).setHoverText(Text.literal(tooltip));
+        button.setEnabled(enabled);
+
+        return button;
+    }
+
+    private void buildTickTimer() {
+        // Placeholder for the resource tick timer, which arrives with the guild profile port
+        tickBox = LayoutBox.row().margin(3, 8).align(LayoutBox.Align.CENTER)
+                .panel(UiTheme.withAlpha(UiTheme.PANEL, 0x8C), UiTheme.withAlpha(UiTheme.BORDER, 0xB0));
+        tickBox.add(new TextLabel("Tick --").tooltip(List.of(Text.literal("Seconds until the next resource tick"))),
+                TIMER_WIDTH - 16, 1);
+        addRoot(tickBox);
+        layoutRail();
+    }
+
+    private void layoutRail() {
+        boolean bottom = cfg().railAtBottom;
+
+        if (rail != null) {
+            int top = RAIL_MARGIN;
+
+            if (bottom) {
+                top = screenHeight - RAIL_SLOT + RAIL_MARGIN;
+            }
+
+            rail.setBounds(RAIL_MARGIN, top, screenWidth - RAIL_MARGIN * 2, RAIL_HEIGHT);
+            rail.layout();
+        }
+
+        if (tickBox != null) {
+            int top = screenHeight - TIMER_HEIGHT - 10;
+
+            if (bottom) {
+                top -= RAIL_SLOT;
+            }
+
+            tickBox.setBounds(screenWidth - TIMER_WIDTH - 10, top, TIMER_WIDTH, TIMER_HEIGHT);
+            tickBox.layout();
+        }
+    }
+
+    private boolean overRail(double my) {
+        if (cfg().railAtBottom) {
+            return my >= screenHeight - RAIL_SLOT;
+        }
+
+        return my <= RAIL_SLOT;
+    }
+
+    // Per-frame work
+
+    private float opacity() {
+        if (!animated()) {
+            if (closing) {
+                return 0;
+            }
+
+            return 1;
+        }
+
+        float t = Math.clamp((System.nanoTime() - phaseSince) / 1e9f / FADE_SECONDS, 0f, 1f);
+        float eased = 1 - (1 - t) * (1 - t);
+
+        if (closing) {
+            return 1 - eased;
+        }
+
+        return eased;
+    }
+
     @Override
-    public boolean shouldPause() {
-        return false;
+    protected void drawBackground(DrawContext ctx, int mouseX, int mouseY, float delta) {
+        float opacity = opacity();
+
+        if (closing && opacity <= 0) {
+            super.close();
+
+            return;
+        }
+
+        if (cfg().dimBackground) {
+            int alpha = Math.round(255 * cfg().dimAmount * opacity);
+            ctx.fill(0, 0, width, height, alpha << 24);
+        }
+    }
+
+    @Override
+    protected void drawContent(DrawContext ctx, int mouseX, int mouseY, float delta) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        long now = System.nanoTime();
+        float dt = 0;
+
+        if (lastFrame != 0) {
+            dt = Math.min(0.1f, (now - lastFrame) / 1e9f);
+        }
+
+        lastFrame = now;
+
+        if (map.getWidth() != screenWidth || map.getHeight() != screenHeight) {
+            map.setBounds(0, 0, screenWidth, screenHeight);
+            layoutRail();
+        }
+
+        float opacity = opacity();
+        map.opacity(opacity).animate(animated());
+
+        if (now - lastRefresh > 1_000_000_000L) {
+            lastRefresh = now;
+            TerritoryState.refresh(10_000);
+        }
+
+        if (now - lastScan > 2_000_000_000L && client.world != null) {
+            lastScan = now;
+            TerritoryAdvancements.scanIntoStore(client);
+        }
+
+        MapTiles.INSTANCE.register(client, 2);
+        updateLabelFlip(client);
+        updatePlayerPointer(client);
+        updateHover(mouseX, mouseY, dt);
+        refreshTimers();
+        refreshScene();
+    }
+
+    @Override
+    protected void drawForeground(DrawContext ctx, int mouseX, int mouseY, float delta) {
+        ui.updateContext(ctx, 1.0, 0, 0);
+
+        try {
+            MapTooltip.render(ctx, ui, tipName, tipLines, screenWidth, tipAlpha * opacity());
+            List<Text> tooltip = ThemedButton.takePendingTooltip();
+
+            if (tooltip != null) {
+                ctx.drawTooltip(textRenderer, tooltip, mouseX, mouseY);
+            }
+        } finally {
+            ui.updateContext(ctx, scaleFactor, xStart, yStart);
+        }
+    }
+
+    private void settingsChanged() {
+        WynnExtrasConfig.save();
+        builtSettings++;
+    }
+
+    /** Holding Ctrl flips between territory names and guild tags until released */
+    private void updateLabelFlip(MinecraftClient client) {
+        long handle = client.getWindow().getHandle();
+        boolean down = GLFW.glfwGetKey(handle, GLFW.GLFW_KEY_LEFT_CONTROL) == GLFW.GLFW_PRESS
+                || GLFW.glfwGetKey(handle, GLFW.GLFW_KEY_RIGHT_CONTROL) == GLFW.GLFW_PRESS;
+
+        if (down == flipLabels) {
+            return;
+        }
+
+        flipLabels = down;
+        rebuild();
+    }
+
+    private void updatePlayerPointer(MinecraftClient client) {
+        var player = client.player;
+
+        if (player != null && cfg().showPlayer) {
+            map.pointer(player.getX(), player.getZ(), player.getYaw(), true);
+        } else {
+            map.pointer(0, 0, 0, false);
+        }
+    }
+
+    /** Refreshes only the timer layers once a second, or when a chat message changes a timer */
+    private void refreshTimers() {
+        if (!cfg().showTimers || views.isEmpty()) {
+            return;
+        }
+
+        long now = System.nanoTime();
+        int chat = GuildWarTimers.version();
+
+        if (now - lastTimerBuild < 1_000_000_000L && chat == timerChatVersion) {
+            return;
+        }
+
+        lastTimerBuild = now;
+        timerChatVersion = chat;
+        String signature = MapScene.cooldownSignature(views);
+        boolean active = !signature.isEmpty() || !GuildWarTimers.activeAttacks(Instant.now()).isEmpty();
+        boolean outlinesChanged = !signature.equals(cooldownSig);
+
+        if (!active && !timersDrawn && !outlinesChanged) {
+            return;
+        }
+
+        MapScene.buildDynamic(map, views, Math.max(map.zoom(), 0.001), MapScene.tagMode(flipLabels), outlinesChanged);
+        cooldownSig = signature;
+        timersDrawn = active;
+    }
+
+    private int lastSettings = -1;
+
+    private void refreshScene() {
+        boolean storeChanged = TerritoryStore.INSTANCE.version() != builtStore || MapTiles.INSTANCE.version() != builtTiles;
+        boolean settingsChanged = builtSettings != lastSettings;
+        long now = System.nanoTime();
+
+        if (!storeChanged && !settingsChanged) {
+            refreshLabelsForZoom(now);
+
+            return;
+        }
+
+        if (settingsChanged) {
+            int labelIndex = 1;
+
+            if (cfg().labelTags) {
+                labelIndex = 0;
+            }
+
+            MapTiles.INSTANCE.want(MapTiles.Style.of(cfg().style));
+            labelSwitch.select(labelIndex, false);
+            modeSwitch.select(MapScene.colorModeIndex(), false);
+            layoutRail();
+        }
+
+        if (!settingsChanged && now - lastBuild < 250_000_000L) {
+            return;
+        }
+
+        views = resolveVisible();
+        rebuild();
+    }
+
+    private void refreshLabelsForZoom(long now) {
+        double zoom = map.zoom();
+
+        if (zoom <= 0 || Math.abs(zoom - builtZoom) / builtZoom < 0.02 || now - lastBuild < 200_000_000L) {
+            return;
+        }
+
+        if (MapScene.labelSignature(views, zoom, MapScene.tagMode(flipLabels)) == builtLabels) {
+            return;
+        }
+
+        rebuild();
+    }
+
+    private void rebuild() {
+        double zoom = Math.max(map.zoom(), 0.001);
+        boolean tagMode = MapScene.tagMode(flipLabels);
+        MapScene.build(map, MapTiles.INSTANCE.tiles(MapTiles.Style.of(cfg().style)), views, zoom, tagMode, MARKERS, highlight);
+        builtStore = TerritoryStore.INSTANCE.version();
+        builtTiles = MapTiles.INSTANCE.version();
+        lastSettings = builtSettings;
+        builtLabels = MapScene.labelSignature(views, zoom, tagMode);
+        builtZoom = zoom;
+        lastBuild = lastTimerBuild = System.nanoTime();
+        cooldownSig = MapScene.cooldownSignature(views);
+        timerChatVersion = GuildWarTimers.version();
+        timersDrawn = !cooldownSig.isEmpty() || !GuildWarTimers.activeAttacks(Instant.now()).isEmpty();
+    }
+
+    /** All territories, or (filter on, guild known) only the player's guild's */
+    private List<TerritoryView> resolveVisible() {
+        List<TerritoryView> all = TerritoryStore.INSTANCE.resolve();
+        String own = ownGuild();
+
+        if (!cfg().onlyMyGuild || own == null) {
+            return all;
+        }
+
+        return all.stream().filter(t -> own.equalsIgnoreCase(t.guild()) || own.equalsIgnoreCase(t.prefix())).toList();
+    }
+
+    /**
+     * The player's guild name or tag. Null until the guild profile port lands, which makes the filter show
+     * everything and lets the hover highlight follow any territory
+     */
+    private static String ownGuild() {
+        return null;
+    }
+
+    private boolean ownedByPlayer(TerritoryView t) {
+        String own = ownGuild();
+
+        return t != null && (own == null || own.equalsIgnoreCase(t.guild()) || own.equalsIgnoreCase(t.prefix()));
+    }
+
+    // Hover
+
+    private TerritoryView territoryAt(double worldX, double worldZ) {
+        if (!cfg().showTerritories) {
+            return null;
+        }
+
+        TerritoryView best = null;
+        long bestArea = Long.MAX_VALUE;
+
+        for (TerritoryView t : views) {
+            Bounds a = t.area();
+
+            if (!a.contains(worldX, worldZ)) {
+                continue;
+            }
+
+            // Overlapping territories: the smaller one is the more specific hit
+            long area = (long) a.width() * a.height();
+
+            if (area < bestArea) {
+                best = t;
+                bestArea = area;
+            }
+        }
+
+        return best;
+    }
+
+    private void updateHover(int mouseX, int mouseY, float dt) {
+        TerritoryView target = null;
+
+        if (!closing && !overRail(mouseY) && !map.isPanning()) {
+            target = territoryAt(map.toWorldX(mouseX), map.toWorldZ(mouseY));
+        }
+
+        String name = null;
+
+        if (target != null) {
+            name = target.name();
+        }
+
+        String lit = null;
+
+        if (ownedByPlayer(target)) {
+            lit = name;
+        }
+
+        animateHighlight(lit, dt);
+
+        long now = System.nanoTime();
+
+        if (!Objects.equals(name, hoverName)) {
+            hoverName = name;
+
+            if (target != null) {
+                showTip(target, now);
+            }
+        } else if (target != null && now - lastTipRefresh > 500_000_000L) {
+            // Live data: resources and time held change while the box stays open
+            showTip(target, now);
+        }
+
+        float step = 1;
+
+        if (animated()) {
+            step = dt / MapTooltip.FADE_SECONDS;
+        }
+
+        if (hoverName != null) {
+            tipAlpha = Math.min(1, tipAlpha + step);
+        } else {
+            tipAlpha = Math.max(0, tipAlpha - step);
+        }
+    }
+
+    private void showTip(TerritoryView t, long now) {
+        tipLines = MapTooltip.build(t);
+        tipName = t.name();
+        lastTipRefresh = now;
+    }
+
+    /** Fades the lit-up territory in, and out before moving to the next one */
+    private void animateHighlight(String want, float dt) {
+        double step = 1;
+
+        if (animated()) {
+            step = dt / 0.14;
+        }
+
+        String name = highlight.name;
+        double level = highlight.level;
+
+        if (name != null && name.equals(want)) {
+            level = Math.min(1, level + step);
+        } else if (name != null) {
+            level = Math.max(0, level - step);
+        }
+
+        if (level <= 0 || name == null) {
+            name = want;
+
+            if (want == null) {
+                level = 0;
+            } else {
+                level = Math.min(1, step);
+            }
+        }
+
+        if (Objects.equals(name, highlight.name) && Math.abs(level - highlight.level) < 0.001) {
+            return;
+        }
+
+        highlight.name = name;
+        highlight.level = level;
+        rebuild();
+    }
+
+    // Markers
+
+    /** Right click sets a marker (shift keeps the existing ones; clicking a marker removes it) */
+    private void onMapRightClick(double worldX, double worldZ) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        double reach = 8 / Math.max(map.zoom(), 0.001);
+        int existing = -1;
+
+        for (int i = 0; i < MARKERS.size(); i++) {
+            MapScene.Marker m = MARKERS.get(i);
+
+            if (Math.abs(m.x() - worldX) <= reach && Math.abs(m.z() - worldZ) <= reach) {
+                existing = i;
+
+                break;
+            }
+        }
+
+        if (existing >= 0) {
+            MARKERS.remove(existing);
+        } else {
+            if (!isShiftDown(client)) {
+                MARKERS.clear();
+            }
+
+            TerritoryView t = territoryAt(worldX, worldZ);
+            String name = null;
+
+            if (t != null) {
+                name = t.name();
+            }
+
+            MARKERS.add(new MapScene.Marker((int) Math.floor(worldX), (int) Math.floor(worldZ), name));
+        }
+
+        client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, 1.0f));
+        rebuild();
+    }
+
+    private static boolean isShiftDown(MinecraftClient client) {
+        long handle = client.getWindow().getHandle();
+
+        return GLFW.glfwGetKey(handle, GLFW.GLFW_KEY_LEFT_SHIFT) == GLFW.GLFW_PRESS
+                || GLFW.glfwGetKey(handle, GLFW.GLFW_KEY_RIGHT_SHIFT) == GLFW.GLFW_PRESS;
     }
 }

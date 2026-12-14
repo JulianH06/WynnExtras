@@ -2,7 +2,7 @@ package julianh06.wynnextras.features.guildmap.widget;
 
 import julianh06.wynnextras.features.buildplanner.gui.UiTheme;
 import julianh06.wynnextras.utils.UI.Widget;
-import julianh06.wynnextras.utils.colors.CustomColor;
+import julianh06.wynnextras.utils.render.SubpixShapeRenderer;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.text.Text;
@@ -14,7 +14,6 @@ import java.util.List;
 public class RingChart extends Widget {
     public record Slice(String label, double value, int color) {}
 
-    private static final int STEPS_PER_TURN = 96;
 
     private List<Slice> slices = List.of();
     private String centerText = "";
@@ -79,7 +78,7 @@ public class RingChart extends Widget {
         double mouseAngle = (Math.atan2(dy, dx) + Math.PI / 2 + Math.PI * 2) % (Math.PI * 2);
 
         if (total <= 0) {
-            arc(cx, cy, mid, thickness, 0, Math.PI * 2, UiTheme.BORDER);
+            arc(ctx, cx, cy, mid, thickness, 0, Math.PI * 2, UiTheme.BORDER);
         } else {
             double start = 0;
 
@@ -98,7 +97,7 @@ public class RingChart extends Widget {
                 }
 
                 int color = slices.get(i).color;
-                arc(cx, cy, mid, hover ? thickness + 2 : thickness, start, sweep, hover ? UiTheme.lerpColor(color, 0xFFFFFFFF, 0.2f) : color);
+                arc(ctx, cx, cy, mid, hover ? thickness + 2 : thickness, start, sweep, hover ? UiTheme.lerpColor(color, 0xFFFFFFFF, 0.2f) : color);
                 start += sweep;
             }
         }
@@ -109,15 +108,13 @@ public class RingChart extends Widget {
         }
     }
 
-    private void arc(float cx, float cy, float radius, float thickness, double start, double sweep, int argb) {
-        CustomColor color = new CustomColor(argb >> 16 & 0xFF, argb >> 8 & 0xFF, argb & 0xFF, argb >>> 24);
-        int steps = Math.max(2, (int) Math.ceil(sweep / (Math.PI * 2) * STEPS_PER_TURN));
-        double step = sweep / steps;
+    /** Angles start at the top and run clockwise */
+    private void arc(DrawContext ctx, float cx, float cy, float radius, float thickness, double start, double sweep, int argb) {
+        float scale = ui.getScaleFactorF();
+        float top = (float) (start - Math.PI / 2);
 
-        for (int i = 0; i < steps; i++) {
-            double a0 = start + i * step - 0.004, a1 = start + (i + 1) * step + 0.004;
-            ui.drawLine(cx + (float) (Math.sin(a0) * radius), cy - (float) (Math.cos(a0) * radius), cx + (float) (Math.sin(a1) * radius), cy - (float) (Math.cos(a1) * radius), thickness, color);
-        }
+        SubpixShapeRenderer.arc(ctx, ui.sx(cx), ui.sy(cy), radius / scale, thickness / scale,
+                top, top + (float) sweep, argb);
     }
 
     public static final class Builder {

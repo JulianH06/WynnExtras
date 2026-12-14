@@ -3,8 +3,12 @@ package julianh06.wynnextras.features.guildmap.widget;
 import julianh06.wynnextras.utils.UI.Widget;
 import julianh06.wynnextras.utils.colors.CustomColor;
 import julianh06.wynnextras.utils.render.HorizontalAlignment;
+import julianh06.wynnextras.utils.render.SubpixImageRenderer;
+import julianh06.wynnextras.utils.render.SubpixShapeRenderer;
 import julianh06.wynnextras.utils.render.TextShadow;
 import julianh06.wynnextras.utils.render.VerticalAlignment;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gl.RenderPipelines;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.Identifier;
@@ -14,12 +18,13 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Consumer;
 
 /** A port of SlateUI's NavigableViewport and MapView */
 public class MapView extends Widget {
 
-    public sealed interface Feature permits Tile, Area, Line, Label, Marker {
+    public sealed interface Feature permits Tile, Area, Line, Label, Text, Marker, Dot {
         String id();
     }
 
@@ -34,12 +39,15 @@ public class MapView extends Widget {
     public record Area(String id, double x1, double z1, double x2, double z2, int[] fills, int outline,
                        float outlineWidth, float dash, boolean hitTarget) implements Feature {}
 
-    /** A polyline through {@code points} (x0, z0, x1, z1, ...) */
+    /** A polyline through {@code points} (x0, z0, x1, z1, ...), width in screen pixels */
     public record Line(String id, double[] points, int color, float width, float dash) implements Feature {}
 
     /** Text centred on a world position, at a fixed screen size, hidden below {@code minZoom} */
     public record Label(String id, double x, double z, String text, int color, float scale, boolean shadow,
                         double minZoom) implements Feature {}
+
+    /** Text whose topleft corner sits on a world position, at a fixed screen size */
+    public record Text(String id, double x, double z, String text, int color, boolean shadow) implements Feature {}
 
     /**
      * An icon centred on a world position at a fixed screen size: a texture, or an item when texture is null
@@ -50,23 +58,37 @@ public class MapView extends Widget {
         }
     }
 
+    /** A filled circle on a world position, radius in screen pixels */
+    public record Dot(String id, double x, double z, float radius, int color) implements Feature {}
+
     private record Layer(List<Feature> features, boolean visible) {}
 
-    private static final long DOUBLE_CLICK_MS = 300;
-    private static final double DRAG_THRESHOLD = 3;
+    private static final long DOUBLE_CLICK_MS = 600;
+    private static final double CLICK_SLOP_SQUARED = 16;
+    private static final float SPRING = 14;
+    private static final float POINTER_FOLLOW = 14;
 
     private final Map<String, Layer> layers = new LinkedHashMap<>();
-    private double centerX, centerZ;
-    private double zoom = 0.3, minZoom = 0.03, maxZoom = 6;
+
+    // SlateUI's view model: pan is the screen offset of world origin from the viewport centre
+    private float panX, panY, zoom = 0.3f, minZoom = 0.03f, maxZoom = 6;
+    private float targetPanX, targetPanY, targetZoom = 0.3f, panVelocityX, panVelocityY, zoomVelocity;
+    private long lastFrame;
+    private boolean animate = true;
+    private float opacity = 1;
     private int background = 0x00000000;
 
-    private boolean pressed, panning;
+    private boolean panning, clickCandidate;
     private double pressX, pressY, lastX, lastY;
     private String lastClickId;
     private long lastClickAt;
     private String hoveredId;
     private double mouseWorldX, mouseWorldZ;
 
+    private float pointerX, pointerZ, pointerYaw, shownX, shownZ, shownYaw;
+    private boolean pointerVisible, pointerSeeded;
+
+    private DrawContext ctx;
     private Consumer<String> onHover, onSelect, onDoubleClick;
     private RightClick onRightClick;
     private Runnable onViewChanged;
@@ -83,9 +105,9 @@ public class MapView extends Widget {
 
     // Configs
     public MapView zoomRange(double min, double max) {
-        minZoom = min;
-        maxZoom = max;
-        setZoom(zoom);
+        minZoom = (float) Math.max(0.01, Math.min(min, max));
+        maxZoom = (float) Math.max(minZoom, max);
+        zoom = targetZoom = clamp(zoom, minZoom, maxZoom);
 
         return this;
     }
@@ -96,16 +118,30 @@ public class MapView extends Widget {
         return this;
     }
 
+    /** With animation off every move lands at once, like SlateUI's reduce motion */
+    public MapView animate(boolean animate) {
+        this.animate = animate;
+
+        return this;
+    }
+
+    /** Multiplies every colour's alpha, used for the open and close fade */
+    public MapView opacity(float opacity) {
+        this.opacity = Math.clamp(opacity, 0f, 1f);
+
+        return this;
+    }
+
     public MapView onHover(Consumer<String> listener) {
         onHover = listener;
-        
+
         return this;
     }
 
     public MapView onSelect(Consumer<String> listener) {
         onSelect = listener;
 
-        return this; 
+        return this;
     }
 
     public MapView onDoubleClick(Consumer<String> listener) {
@@ -116,7 +152,7 @@ public class MapView extends Widget {
 
     public MapView onRightClick(RightClick listener) {
         onRightClick = listener;
-        
+
         return this;
     }
 
@@ -124,6 +160,24 @@ public class MapView extends Widget {
         onViewChanged = listener;
 
         return this;
+    }
+
+    public void pointer(double x, double z, float yawDegrees, boolean visible) {
+        pointerX = (float) x;
+        pointerZ = (float) z;
+        pointerYaw = yawDegrees;
+        pointerVisible = visible;
+
+        if (visible && !pointerSeeded) {
+            shownX = pointerX;
+            shownZ = pointerZ;
+            shownYaw = pointerYaw;
+            pointerSeeded = true;
+        }
+
+        if (!visible) {
+            pointerSeeded = false;
+        }
     }
 
     /** Replaces a layer's features */
@@ -150,11 +204,11 @@ public class MapView extends Widget {
 
     // Viewport
     public double centerX() {
-        return centerX;
+        return -panX / zoom;
     }
 
     public double centerZ() {
-        return centerZ;
+        return -panY / zoom;
     }
 
     public double zoom() {
@@ -173,47 +227,79 @@ public class MapView extends Widget {
         return mouseWorldZ;
     }
 
+    public boolean isPanning() {
+        return panning;
+    }
+
+    /** Jumps to a view at once */
     public void setView(double centerX, double centerZ, double zoom) {
-        this.centerX = centerX;
-        this.centerZ = centerZ;
-        setZoom(zoom);
+        this.zoom = targetZoom = clamp((float) zoom, minZoom, maxZoom);
+        panX = targetPanX = (float) (-centerX * this.zoom);
+        panY = targetPanY = (float) (-centerZ * this.zoom);
+        panVelocityX = panVelocityY = zoomVelocity = 0;
+        viewChanged();
+    }
+
+    /** Eases to a view */
+    public void animateTo(double centerX, double centerZ, double zoom) {
+        targetZoom = clamp((float) zoom, minZoom, maxZoom);
+        targetPanX = (float) (-centerX * targetZoom);
+        targetPanY = (float) (-centerZ * targetZoom);
+
+        if (!animate) {
+            setView(centerX, centerZ, zoom);
+        }
     }
 
     public void setZoom(double zoom) {
-        this.zoom = Math.clamp(zoom, minZoom, maxZoom);
-        viewChanged();
+        setView(centerX(), centerZ(), zoom);
     }
 
     /** Centres and zooms so the world rectangle fills the viewport, with {@code padding} screen pixels spare */
     public void fit(double x1, double z1, double x2, double z2, int padding) {
         double w = Math.max(1, Math.abs(x2 - x1)), h = Math.max(1, Math.abs(z2 - z1));
         double zx = Math.max(1, width - padding * 2) / w, zz = Math.max(1, height - padding * 2) / h;
-        setView((x1 + x2) / 2, (z1 + z2) / 2, Math.min(zx, zz));
+        animateTo((x1 + x2) / 2, (z1 + z2) / 2, Math.min(zx, zz));
     }
 
-    /** Zooms by {@code factor} */
+    /** Zooms towards the cursor by {@code factor}, keeping the world point under it in place */
     public void zoomAt(double screenX, double screenY, double factor) {
-        double wx = toWorldX(screenX), wz = toWorldZ(screenY);
-        zoom = Math.clamp(zoom * factor, minZoom, maxZoom);
-        centerX = wx - (screenX - x - width / 2.0) / zoom;
-        centerZ = wz - (screenY - y - height / 2.0) / zoom;
-        viewChanged();
+        double worldX = toWorldX(screenX), worldZ = toWorldZ(screenY);
+        targetZoom = clamp((float) (targetZoom * factor), minZoom, maxZoom);
+        targetPanX = (float) (screenX - x - width / 2.0 - worldX * targetZoom);
+        targetPanY = (float) (screenY - y - height / 2.0 - worldZ * targetZoom);
+
+        if (!animate) {
+            snap();
+        }
     }
 
     public float toScreenX(double worldX) {
-        return (float) (x + width / 2.0 + (worldX - centerX) * zoom);
+        return (float) (x + width / 2.0 + panX + worldX * zoom);
     }
 
     public float toScreenY(double worldZ) {
-        return (float) (y + height / 2.0 + (worldZ - centerZ) * zoom);
+        return (float) (y + height / 2.0 + panY + worldZ * zoom);
     }
 
     public double toWorldX(double screenX) {
-        return centerX + (screenX - x - width / 2.0) / zoom;
+        return (screenX - x - width / 2.0 - panX) / zoom;
     }
 
     public double toWorldZ(double screenY) {
-        return centerZ + (screenY - y - height / 2.0) / zoom;
+        return (screenY - y - height / 2.0 - panY) / zoom;
+    }
+
+    private void snap() {
+        boolean changed = zoom != targetZoom || panX != targetPanX || panY != targetPanY;
+        zoom = targetZoom;
+        panX = targetPanX;
+        panY = targetPanY;
+        panVelocityX = panVelocityY = zoomVelocity = 0;
+
+        if (changed) {
+            viewChanged();
+        }
     }
 
     private void viewChanged() {
@@ -226,7 +312,7 @@ public class MapView extends Widget {
     public String hitTest(double screenX, double screenY) {
         double wx = toWorldX(screenX), wz = toWorldZ(screenY);
         List<Layer> ordered = new ArrayList<>(layers.values());
-        
+
         for (int l = ordered.size() - 1; l >= 0; l--) {
             Layer layer = ordered.get(l);
 
@@ -235,17 +321,73 @@ public class MapView extends Widget {
             }
 
             for (int i = layer.features.size() - 1; i >= 0; i--) {
-                if (layer.features.get(i) instanceof Area a &&
-                    a.hitTarget && wx >= Math.min(a.x1, a.x2) &&
-                    wx <= Math.max(a.x1, a.x2) && wz >= Math.min(a.z1, a.z2) &&
-                     wz <= Math.max(a.z1, a.z2)) {
-
+                if (layer.features.get(i) instanceof Area a && a.hitTarget
+                        && wx >= Math.min(a.x1, a.x2) && wx <= Math.max(a.x1, a.x2)
+                        && wz >= Math.min(a.z1, a.z2) && wz <= Math.max(a.z1, a.z2)) {
                     return a.id;
                 }
             }
         }
 
         return null;
+    }
+
+    // Animation, run once per frame
+    private void step() {
+        long now = System.nanoTime();
+        float dt;
+
+        if (lastFrame == 0) {
+            dt = 1f / 60f;
+        } else {
+            dt = Math.clamp((now - lastFrame) / 1_000_000_000f, 0f, 0.05f);
+        }
+
+        lastFrame = now;
+
+        if (!animate) {
+            snap();
+        } else if (!panning) {
+            float[] z = spring(zoom, zoomVelocity, targetZoom, dt);
+            float[] px = spring(panX, panVelocityX, targetPanX, dt);
+            float[] py = spring(panY, panVelocityY, targetPanY, dt);
+            zoom = z[0];
+            zoomVelocity = z[1];
+            panX = px[0];
+            panVelocityX = px[1];
+            panY = py[0];
+            panVelocityY = py[1];
+            boolean moving = Math.abs(zoom - targetZoom) > .0001f || Math.abs(panX - targetPanX) > .001f
+                    || Math.abs(panY - targetPanY) > .001f;
+
+            if (moving) {
+                viewChanged();
+            } else {
+                snap();
+            }
+        }
+
+        if (pointerVisible) {
+            float follow = 1;
+
+            if (animate) {
+                follow = 1 - (float) Math.exp(-POINTER_FOLLOW * dt);
+            }
+
+            shownX += (pointerX - shownX) * follow;
+            shownZ += (pointerZ - shownZ) * follow;
+            float turn = ((pointerYaw - shownYaw + 540) % 360) - 180;
+            shownYaw += turn * follow;
+        }
+    }
+
+    /** Critically damped spring step, ported from SlateUI */
+    private static float[] spring(float value, float velocity, float target, float dt) {
+        float offset = value - target, decay = (float) Math.exp(-SPRING * dt);
+        float nextOffset = (offset + (velocity + SPRING * offset) * dt) * decay;
+        float nextVelocity = (velocity - SPRING * (velocity + SPRING * offset) * dt) * decay;
+
+        return new float[]{target + nextOffset, nextVelocity};
     }
 
     // Input
@@ -258,25 +400,31 @@ public class MapView extends Widget {
         if (!visible || !enabled) {
             return false;
         }
-        
+
         if (super.mouseClicked(mx, my, button)) {
             return true;
         }
-        
+
         if (!inside(mx, my)) {
             return false;
         }
 
         if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
-            pressed = true;
-            panning = false;
+            panning = true;
+            clickCandidate = true;
             pressX = lastX = mx;
             pressY = lastY = my;
+            targetPanX = panX;
+            targetPanY = panY;
+            targetZoom = zoom;
+            panVelocityX = panVelocityY = zoomVelocity = 0;
+
             return true;
         }
 
         if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT && onRightClick != null) {
             onRightClick.accept(hitTest(mx, my), toWorldX(mx), toWorldZ(my), mx, my);
+
             return true;
         }
 
@@ -285,54 +433,58 @@ public class MapView extends Widget {
 
     @Override
     public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
-        if (!pressed || button != GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+        if (!panning || button != GLFW.GLFW_MOUSE_BUTTON_LEFT) {
             return super.mouseDragged(mx, my, button, dx, dy);
         }
-        
-        if (!panning && Math.hypot(mx - pressX, my - pressY) >= DRAG_THRESHOLD) {
-            panning = true;
-        }
-        
-        if (panning) {
-            centerX -= (mx - lastX) / zoom;
-            centerZ -= (my - lastY) / zoom;
-            viewChanged();
+
+        double ox = mx - pressX, oy = my - pressY;
+
+        if (ox * ox + oy * oy > CLICK_SLOP_SQUARED) {
+            clickCandidate = false;
         }
 
+        panX += (float) (mx - lastX);
+        panY += (float) (my - lastY);
+        targetPanX = panX;
+        targetPanY = panY;
         lastX = mx;
         lastY = my;
+        viewChanged();
+
         return true;
     }
 
     @Override
     public boolean mouseReleased(double mx, double my, int button) {
-        if (!pressed || button != GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+        if (!panning || button != GLFW.GLFW_MOUSE_BUTTON_LEFT) {
             return super.mouseReleased(mx, my, button);
         }
 
-        pressed = false;
-        
-        if (panning) {
-            panning = false;
+        boolean click = clickCandidate && inside(mx, my);
+        panning = false;
+        clickCandidate = false;
+
+        if (!click) {
             return true;
         }
 
         String id = hitTest(mx, my);
         long now = System.currentTimeMillis();
         boolean doubleClick = id != null && id.equals(lastClickId) && now - lastClickAt <= DOUBLE_CLICK_MS;
-        
+
         if (doubleClick) {
             lastClickId = null;
+
             if (onDoubleClick != null) {
                 onDoubleClick.accept(id);
             }
         } else {
             lastClickId = id;
             lastClickAt = now;
-            
-            if (onSelect != null) {
-                onSelect.accept(id);
-            }
+        }
+
+        if (onSelect != null) {
+            onSelect.accept(id);
         }
 
         return true;
@@ -348,13 +500,9 @@ public class MapView extends Widget {
             return false;
         }
 
-        zoomAt(mx, my, Math.pow(1.15, delta));
+        zoomAt(mx, my, Math.exp(delta * 0.12));
 
         return true;
-    }
-
-    public boolean isPanning() {
-        return panning;
     }
 
     // Drawing
@@ -363,29 +511,45 @@ public class MapView extends Widget {
         if (width <= 0 || height <= 0) {
             return;
         }
-        
-        String hover = inside(mouseX, mouseY) && !panning ? hitTest(mouseX, mouseY) : null;
+
+        this.ctx = ctx;
+        step();
+
+        String hover = null;
+
+        if (inside(mouseX, mouseY) && !panning) {
+            hover = hitTest(mouseX, mouseY);
+        }
+
         mouseWorldX = toWorldX(mouseX);
         mouseWorldZ = toWorldZ(mouseY);
-        
-        if (!java.util.Objects.equals(hover, hoveredId)) {
+
+        if (!Objects.equals(hover, hoveredId)) {
             hoveredId = hover;
-            
+
             if (onHover != null) {
                 onHover.accept(hover);
             }
         }
 
         ui.enableScissor(x, y, x + width, y + height);
+
         try {
             if ((background >>> 24) != 0) {
-                ui.fill(x, y, x + width, y + height, background);
+                ui.fill(x, y, x + width, y + height, fade(background));
             }
 
             for (Layer layer : layers.values()) {
-                if (!layer.visible) continue;
-                for (Feature feature : layer.features) draw(feature);
+                if (!layer.visible) {
+                    continue;
+                }
+
+                for (Feature feature : layer.features) {
+                    draw(feature);
+                }
             }
+
+            drawPointer();
         } finally {
             ui.disableScissor();
         }
@@ -396,26 +560,68 @@ public class MapView extends Widget {
             case Tile t -> {
                 float sx = toScreenX(t.x), sy = toScreenY(t.z);
                 float sw = (float) (t.width * zoom), sh = (float) (t.height * zoom);
-                
+
                 if (sw < 1 || sh < 1 || offscreen(sx, sy, sx + sw, sy + sh)) {
                     return;
                 }
 
-                ui.drawImage(t.texture, sx, sy, sw, sh, t.alpha);
+                int alpha = Math.round(255 * t.alpha * opacity);
+                int textureWidth = (int) Math.round(t.width), textureHeight = (int) Math.round(t.height);
+                // Neighbouring tiles share an edge on a fractional pixel; one framebuffer pixel of overlap hides the seam
+                float overlap = 1 / pixelScale();
+                SubpixImageRenderer.drawTexture(ctx, RenderPipelines.GUI_TEXTURED, t.texture, sx, sy, 0, 0,
+                        sw + overlap, sh + overlap,
+                        textureWidth, textureHeight, textureWidth, textureHeight, alpha << 24 | 0xFFFFFF);
             }
 
-            case Area a -> drawArea(a);
+            case Area a -> {
+                drawArea(a);
+            }
 
             case Line l -> {
-                for (int i = 0; i + 3 < l.points.length; i += 2) {
-                    float x1 = toScreenX(l.points[i]), y1 = toScreenY(l.points[i + 1]);
-                    float x2 = toScreenX(l.points[i + 2]), y2 = toScreenY(l.points[i + 3]);
-                    
-                    if (offscreen(Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2))) {
+                double[] p = l.points;
+                float width = Math.max(.6f, l.width);
+
+                if (l.dash <= 0) {
+                    float[] points = new float[p.length];
+                    float minX = Float.POSITIVE_INFINITY, minY = Float.POSITIVE_INFINITY;
+                    float maxX = Float.NEGATIVE_INFINITY, maxY = Float.NEGATIVE_INFINITY;
+
+                    for (int i = 0; i + 1 < p.length; i += 2) {
+                        points[i] = toScreenX(p[i]);
+                        points[i + 1] = toScreenY(p[i + 1]);
+                        minX = Math.min(minX, points[i]);
+                        maxX = Math.max(maxX, points[i]);
+                        minY = Math.min(minY, points[i + 1]);
+                        maxY = Math.max(maxY, points[i + 1]);
+                    }
+
+                    float pad = width + 3;
+
+                    if (Math.max(maxX - minX, maxY - minY) < 1.2f || offscreen(minX - pad, minY - pad, maxX + pad, maxY + pad)) {
+                        return;
+                    }
+
+                    SubpixShapeRenderer.path(ctx, points, width, false, color(l.color).asInt());
+
+                    return;
+                }
+
+                for (int i = 0; i + 3 < p.length; i += 2) {
+                    float x1 = toScreenX(p[i]), y1 = toScreenY(p[i + 1]);
+                    float x2 = toScreenX(p[i + 2]), y2 = toScreenY(p[i + 3]);
+
+                    if (Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1)) < 1.2f) {
                         continue;
                     }
 
-                    segment(x1, y1, x2, y2, l.width, l.dash, color(l.color));
+                    float pad = l.width + 3;
+
+                    if (offscreen(Math.min(x1, x2) - pad, Math.min(y1, y2) - pad, Math.max(x1, x2) + pad, Math.max(y1, y2) + pad)) {
+                        continue;
+                    }
+
+                    segment(x1, y1, x2, y2, width, l.dash, color(l.color));
                 }
             }
 
@@ -423,53 +629,96 @@ public class MapView extends Widget {
                 if (zoom < lb.minZoom || lb.text.isEmpty()) {
                     return;
                 }
-                
+
                 float sx = toScreenX(lb.x), sy = toScreenY(lb.z);
+
                 if (offscreen(sx - 100, sy - 10, sx + 100, sy + 10)) {
                     return;
                 }
+
                 ui.drawText(lb.text, sx, sy, color(lb.color), HorizontalAlignment.CENTER, VerticalAlignment.MIDDLE,
-                        lb.shadow ? TextShadow.NORMAL : TextShadow.NONE, lb.scale * ui.getScaleFactorF());
+                        shadow(lb.shadow), lb.scale * ui.getScaleFactorF());
+            }
+
+            case Text t -> {
+                if (t.text.isEmpty()) {
+                    return;
+                }
+
+                float sx = toScreenX(t.x), sy = toScreenY(t.z);
+
+                if (offscreen(sx - 200, sy - 10, sx + 200, sy + 10)) {
+                    return;
+                }
+
+                ui.drawText(t.text, sx, sy, color(t.color), HorizontalAlignment.LEFT, VerticalAlignment.TOP,
+                        shadow(t.shadow), ui.getScaleFactorF());
             }
 
             case Marker m -> {
                 float sx = toScreenX(m.x) - m.width / 2f, sy = toScreenY(m.z) - m.height / 2f;
-                
+
                 if (offscreen(sx, sy, sx + m.width, sy + m.height)) {
                     return;
                 }
 
                 if (m.texture != null) {
-                    ui.drawImage(m.texture, sx, sy, m.width, m.height);
+                    ui.drawImage(m.texture, sx, sy, m.width, m.height, opacity);
                 } else if (m.item != null) {
                     ui.drawItem(m.item, Math.round(sx + (m.width - 16) / 2f), Math.round(sy + (m.height - 16) / 2f));
                 }
             }
+
+            case Dot d -> {
+                float sx = toScreenX(d.x), sy = toScreenY(d.z);
+
+                if (offscreen(sx - d.radius, sy - d.radius, sx + d.radius, sy + d.radius)) {
+                    return;
+                }
+
+                fillCircle(sx, sy, d.radius, fade(d.color));
+            }
         }
+    }
+
+    private static TextShadow shadow(boolean shadow) {
+        if (shadow) {
+            return TextShadow.NORMAL;
+        }
+
+        return TextShadow.NONE;
     }
 
     private void drawArea(Area a) {
         float left = toScreenX(Math.min(a.x1, a.x2)), top = toScreenY(Math.min(a.z1, a.z2));
         float right = toScreenX(Math.max(a.x1, a.x2)), bottom = toScreenY(Math.max(a.z1, a.z2));
-        
-        if (offscreen(left, top, right, bottom)) {
+        float pad = a.outlineWidth + 3;
+
+        if (offscreen(left - pad, top - pad, right + pad, bottom + pad)) {
             return;
         }
 
         float w = right - left, h = bottom - top;
 
+        if (Math.max(w, h) < 1.2f) {
+            return;
+        }
+
         if (a.fills != null && a.fills.length > 0) {
             float band = w / a.fills.length;
 
             for (int i = 0; i < a.fills.length; i++) {
-                if ((a.fills[i] >>> 24) == 0) continue;
+                if ((a.fills[i] >>> 24) == 0) {
+                    continue;
+                }
+
                 ui.drawRect(left + band * i, top, band, h, color(a.fills[i]));
             }
         }
-        
+
         if ((a.outline >>> 24) != 0 && a.outlineWidth > 0) {
             CustomColor c = color(a.outline);
-            float t = a.outlineWidth;
+            float t = Math.max(1, a.outlineWidth);
 
             if (a.dash <= 0) {
                 ui.drawRect(left, top, w, t, c);
@@ -486,56 +735,139 @@ public class MapView extends Widget {
         }
     }
 
+    /** White dot with a black outline, a sonar aura, and an arrowhead facing the look direction */
+    private void drawPointer() {
+        if (!pointerVisible) {
+            return;
+        }
+
+        float x = toScreenX(shownX), y = toScreenY(shownZ);
+
+        if (offscreen(x - 40, y - 40, x + 40, y + 40)) {
+            return;
+        }
+
+        double time = System.nanoTime() / 1e9;
+
+        for (int i = 0; i < 2; i++) {
+            float phase;
+
+            if (animate) {
+                phase = (float) ((time / 2.6 + i * .5) % 1);
+            } else {
+                phase = .35f + i * .35f;
+            }
+
+            float radius = 8 + 26 * phase, alpha = .34f * (1 - phase) * (1 - phase);
+            fillCircle(x, y, radius, fade((int) (alpha * 255) << 24 | 0xFFFFFF));
+        }
+
+        double yaw = Math.toRadians(shownYaw);
+        float dx = (float) -Math.sin(yaw), dz = (float) Math.cos(yaw), px = -dz, pz = dx;
+        fillTriangle(arrow(x, y, dx, dz, px, pz, 15.5f, 6.8f, 5.6f), fade(0xFF000000));
+        fillTriangle(arrow(x, y, dx, dz, px, pz, 14.2f, 7.4f, 4.3f), fade(0xFFFFFFFF));
+        fillCircle(x, y, 6.6f, fade(0xFF000000));
+        fillCircle(x, y, 5.1f, fade(0xFFFFFFFF));
+    }
+
+    private static float[] arrow(float x, float z, float dx, float dz, float px, float pz, float tip, float base, float half) {
+        float tx = x + dx * tip, tz = z + dz * tip, bx = x + dx * base, bz = z + dz * base, hx = px * half, hz = pz * half;
+
+        return new float[]{tx, tz, bx + hx, bz + hz, bx - hx, bz - hz};
+    }
+
     /** A straight line, or a dashed one with equal dash and gap lengths */
     private void segment(float x1, float y1, float x2, float y2, float width, float dash, CustomColor color) {
         if (dash <= 0) {
-            ui.drawLine(x1, y1, x2, y2, width, color);
+            line(x1, y1, x2, y2, width, color);
+
             return;
         }
-        
+
         double length = Math.hypot(x2 - x1, y2 - y1);
-        
+
         if (length <= 0) {
             return;
         }
 
         double ux = (x2 - x1) / length, uy = (y2 - y1) / length;
+        int steps = 0;
 
-        for (double d = 0; d < length; d += dash * 2) {
+        for (double d = 0; d < length && steps < 400; d += dash * 2, steps++) {
             double end = Math.min(length, d + dash);
-            ui.drawLine((float) (x1 + ux * d), (float) (y1 + uy * d), (float) (x1 + ux * end), (float) (y1 + uy * end), width, color);
+            line((float) (x1 + ux * d), (float) (y1 + uy * d), (float) (x1 + ux * end), (float) (y1 + uy * end), width, color);
         }
+    }
+
+    private void line(float x1, float y1, float x2, float y2, float width, CustomColor color) {
+        SubpixShapeRenderer.line(ctx, x1, y1, x2, y2, width, color.asInt());
+    }
+
+    private float pixelScale() {
+        return (float) MinecraftClient.getInstance().getWindow().getScaleFactor() * ctx.getMatrices().m00();
+    }
+
+    private void fillCircle(float cx, float cy, float r, int argb) {
+        SubpixShapeRenderer.circle(ctx, cx, cy, r, argb);
+    }
+
+    private void fillTriangle(float[] p, int argb) {
+        SubpixShapeRenderer.polygon(ctx, p, argb);
     }
 
     private boolean offscreen(float left, float top, float right, float bottom) {
         return right < x || bottom < y || left > x + width || top > y + height;
     }
 
-    private static CustomColor color(int argb) {
-        return new CustomColor(argb >> 16 & 0xFF, argb >> 8 & 0xFF, argb & 0xFF, argb >>> 24);
+    private int fade(int argb) {
+        int a = Math.round((argb >>> 24) * opacity);
+
+        return a << 24 | (argb & 0xFFFFFF);
     }
 
-    /** Parses "#rrggbb" or "#aarrggbb" into ARGB, applying {@code alpha} (0-1) to the result. */
+    private CustomColor color(int argb) {
+        int a = Math.round((argb >>> 24) * opacity);
+
+        return new CustomColor(argb >> 16 & 0xFF, argb >> 8 & 0xFF, argb & 0xFF, a);
+    }
+
+    private static float clamp(float value, float min, float max) {
+        return Math.max(min, Math.min(max, value));
+    }
+
+    /** Parses "#rrggbb" or "#aarrggbb" into ARGB, applying {@code alpha} (0-1) to the result */
     public static int argb(String hex, double alpha) {
-        String h = hex.startsWith("#") ? hex.substring(1) : hex;
-        long value = Long.parseLong(h, 16);
-        int a = h.length() == 8 ? (int) (value >>> 24 & 0xFF) : 0xFF;
+        String h;
+
+        if (hex == null) {
+            h = "808080";
+        } else if (hex.startsWith("#")) {
+            h = hex.substring(1);
+        } else {
+            h = hex;
+        }
+
+        if (h.length() != 6 && h.length() != 8) {
+            h = "808080";
+        }
+
+        long value;
+
+        try {
+            value = Long.parseLong(h, 16);
+        } catch (NumberFormatException e) {
+            value = 0x808080;
+            h = "808080";
+        }
+
+        int a = 0xFF;
+
+        if (h.length() == 8) {
+            a = (int) (value >>> 24 & 0xFF);
+        }
+
         a = (int) Math.round(a * Math.clamp(alpha, 0, 1));
 
         return a << 24 | (int) (value & 0xFFFFFF);
-    }
-
-    public static final class LayerBuilder {
-        private final List<Feature> features = new ArrayList<>();
-
-        public LayerBuilder add(Feature feature) {
-            features.add(feature);
-
-            return this;
-        }
-
-        public List<Feature> build() {
-            return features;
-        }
     }
 }
