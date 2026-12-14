@@ -85,6 +85,7 @@ public class GuildMapScreen extends WEScreen {
     private QuickPopup quickPopup;
     private StallDialog stallDialog;
     private LoadoutPanel loadoutPanel;
+    private ThemedButton loadoutsButton;
     private QuickPopup loadoutPopup;
     private static int loadoutPopupX = -1, loadoutPopupY = -1;
     private SelectionBar selectionBar;
@@ -326,7 +327,8 @@ public class GuildMapScreen extends WEScreen {
         });
         filterButton.setSelectedBorderHighlight().setSelected(cfg().onlyMyGuild);
         rail.add(filterButton);
-        rail.add(railButton(GuildMapIcons.loadouts(), "Territory loadouts", true, this::toggleLoadouts));
+        loadoutsButton = railButton(GuildMapIcons.loadouts(), "Territory loadouts", true, this::toggleLoadouts);
+        rail.add(loadoutsButton);
         rail.add(railButton(GuildMapIcons.usage(), "Usage and production", true, this::toggleUsage));
         rail.add(railButton(GuildMapIcons.analysis(), "Analysis (coming soon)", false, null));
         rail.add(railButton(GuildMapIcons.settings(), "Guild map settings (coming soon)", false, null));
@@ -611,6 +613,29 @@ public class GuildMapScreen extends WEScreen {
     }
 
     private void updateLoadouts() {
+        // The rank can arrive after the map opened, so the button follows it every frame
+        boolean allowed = GuildProfile.canManageTerritories();
+
+        if (allowed != loadoutsButton.isEnabled()) {
+            if (allowed) {
+                loadoutsButton.setItemIcon(GuildMapIcons.loadouts()).setHoverText(Text.literal("Territory loadouts"));
+            } else {
+                loadoutsButton.setItemIcon(new ItemStack(Items.BARRIER))
+                        .setHoverText(Text.literal("Territory loadouts need the Strategist rank"));
+            }
+
+            loadoutsButton.setEnabled(allowed);
+        }
+
+        if (!allowed && loadoutsShown) {
+            toggleLoadouts();
+        }
+
+        if (!allowed && loadoutPopup.isVisible()) {
+            loadoutPopup.setVisible(false);
+            TerritorySession.closeLoadout();
+        }
+
         loadoutPanel.setVisible(loadoutsShown);
         loadoutPanel.picked(pickingName());
 

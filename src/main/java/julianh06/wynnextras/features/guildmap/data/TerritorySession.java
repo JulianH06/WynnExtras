@@ -456,6 +456,10 @@ public final class TerritorySession {
     }
 
     public static void saveLoadout() {
+        if (!GuildProfile.canManageTerritories()) {
+            return;
+        }
+
         if (!loadoutDirty() || popupLoadout == null) {
             return;
         }
@@ -495,6 +499,10 @@ public final class TerritorySession {
     }
 
     public static void deleteLoadout(String name) {
+        if (!GuildProfile.canManageTerritories()) {
+            return;
+        }
+
         WynnExtras.LOGGER.info("[GuildMap] Deleting loadout '{}'", name);
         enqueue(new Entry(LOADOUTS, new DeleteLoadout(name)));
 
@@ -543,6 +551,10 @@ public final class TerritorySession {
 
     /** Queues applying a loadout to the given own territories */
     public static void applyLoadout(String name, List<String> territories) {
+        if (!GuildProfile.canManageTerritories()) {
+            return;
+        }
+
         if (territories.isEmpty()) {
             return;
         }
@@ -710,6 +722,10 @@ public final class TerritorySession {
     }
 
     public static void level(QuickAction action, int delta) {
+        if (!GuildProfile.canManageTerritories()) {
+            return;
+        }
+
         if (popupTerritory == null) {
             return;
         }
@@ -724,6 +740,10 @@ public final class TerritorySession {
     }
 
     public static void style(boolean fastest, boolean global) {
+        if (!GuildProfile.canManageTerritories()) {
+            return;
+        }
+
         Route shown = route();
 
         if (popupTerritory == null || shown == null || shown.fastest() == fastest && !global) {
@@ -734,6 +754,10 @@ public final class TerritorySession {
     }
 
     public static void borders(boolean closed, boolean global) {
+        if (!GuildProfile.canManageTerritories()) {
+            return;
+        }
+
         Route shown = route();
 
         if (popupTerritory == null || shown == null || shown.closed() == closed && !global) {
@@ -744,6 +768,10 @@ public final class TerritorySession {
     }
 
     public static void tax(boolean ally, int value, boolean all) {
+        if (!GuildProfile.canManageTerritories()) {
+            return;
+        }
+
         if (popupTerritory == null) {
             return;
         }
@@ -776,6 +804,10 @@ public final class TerritorySession {
 
     /** Clicks "Set as HQ" twice, waiting for the server after each click */
     public static void setHq() {
+        if (!GuildProfile.canSetHq()) {
+            return;
+        }
+
         if (popupTerritory == null || hqQueued() || !Boolean.FALSE.equals(hq())) {
             return;
         }

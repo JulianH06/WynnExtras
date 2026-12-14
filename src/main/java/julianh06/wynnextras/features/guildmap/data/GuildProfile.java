@@ -111,6 +111,34 @@ public final class GuildProfile {
         }
     }
 
+    private static final List<String> RANKS = List.of("RECRUIT", "RECRUITER", "CAPTAIN", "STRATEGIST", "CHIEF", "OWNER");
+
+    public static int rankLevel() {
+        String current;
+
+        synchronized (GATE) {
+            current = rank;
+        }
+
+        if (current == null) {
+            return -1;
+        }
+
+        return RANKS.indexOf(current.trim().toUpperCase(Locale.ROOT));
+    }
+
+    public static boolean canManageTerritories() {
+        int level = rankLevel();
+
+        return level < 0 || level >= RANKS.indexOf("STRATEGIST");
+    }
+
+    public static boolean canSetHq() {
+        int level = rankLevel();
+
+        return level < 0 || level >= RANKS.indexOf("CHIEF");
+    }
+
     public static boolean isKnown() {
         return name() != null;
     }
@@ -347,6 +375,8 @@ public final class GuildProfile {
             refreshWanted = true;
         }
 
+        // The rank is read again on every open, as it can change while playing
+        boolean rankRead = adoptWynntilsRank();
         long now = System.nanoTime();
 
         if (stage != Stage.IDLE || now - lastAttempt < RETRY_NANOS) {
@@ -355,7 +385,7 @@ public final class GuildProfile {
 
         adoptWynntilsGuild();
 
-        if (name() != null) {
+        if (name() != null && (rankRead || !hasGuild())) {
             return;
         }
 
@@ -538,6 +568,38 @@ public final class GuildProfile {
         }
     }
 
+
+    /** The rank Wynntils tracks; false when Wynntils is missing or does not know it, so the compass menu is read */
+    private static boolean adoptWynntilsRank() {
+        if (!WynntilsCompat.isLoaded()) {
+            return false;
+        }
+
+        try {
+            Class<?> models = WynntilsCompat.requireClass("com.wynntils.core.components.Models");
+            Object guild = models.getField("Guild").get(null);
+
+            if (!Boolean.TRUE.equals(guild.getClass().getMethod("isInGuild").invoke(guild))) {
+                return false;
+            }
+
+            Object found = guild.getClass().getMethod("getGuildRank").invoke(guild);
+
+            if (!(found instanceof Enum<?> rankEnum)) {
+                return false;
+            }
+
+            synchronized (GATE) {
+                rank = rankEnum.name();
+            }
+
+            return true;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            WynnExtras.LOGGER.debug("[GuildMap] Wynntils guild rank unavailable: {}", e.getMessage());
+
+            return false;
+        }
+    }
 
     private static void startIdentity() {
         WynnExtras.LOGGER.info("[GuildMap] Opening the Character Info menu (compass) to learn the player's guild");

@@ -5,6 +5,7 @@ import julianh06.wynnextras.features.buildplanner.gui.PlannerSlider;
 import julianh06.wynnextras.features.buildplanner.gui.ThemedButton;
 import julianh06.wynnextras.features.buildplanner.gui.UiTheme;
 import julianh06.wynnextras.features.guildmap.data.GuildUsage;
+import julianh06.wynnextras.features.guildmap.data.GuildProfile;
 import julianh06.wynnextras.features.guildmap.data.TerritorySession;
 import julianh06.wynnextras.features.guildmap.data.TerritorySession.QuickAction;
 import julianh06.wynnextras.features.guildmap.data.UpgradeCosts;
@@ -297,6 +298,45 @@ public class QuickPopup extends MovableModal {
             for (Widget w : all) {
                 addChild(w);
             }
+        }
+
+        /** Below Strategist the game refuses every change, so the pages only show what is there */
+        private boolean blocked() {
+            return !GuildProfile.canManageTerritories();
+        }
+
+        @Override
+        public boolean mouseClicked(double mx, double my, int button) {
+            if (visible && blocked() && contains((int) mx, (int) my)) {
+                return true;
+            }
+
+            return super.mouseClicked(mx, my, button);
+        }
+
+        @Override
+        public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
+            if (blocked()) {
+                return false;
+            }
+
+            return super.mouseDragged(mouseX, mouseY, button, deltaX, deltaY);
+        }
+
+        @Override
+        protected void drawForeground(DrawContext ctx, int mouseX, int mouseY, float tickDelta) {
+            if (!blocked()) {
+                return;
+            }
+
+            TextRenderer renderer = MinecraftClient.getInstance().textRenderer;
+            int shown = all.get(tab).getHeight();
+            UiTheme.drawRoundedBox(ctx, ui, x, y, width, shown, 0xC0101010, UiTheme.BORDER);
+            String text = "Needs the Strategist rank";
+            int left = x + (width - 16 - 4 - renderer.getWidth(text)) / 2;
+            int top = y + (shown - 16) / 2;
+            ui.drawItem(new ItemStack(Items.BARRIER), left, top);
+            ui.drawTextWithShadow(renderer, text, left + 20, top + 4, ERROR_COLOR);
         }
 
         void show(int index) {
@@ -714,8 +754,6 @@ public class QuickPopup extends MovableModal {
     private final class ResourcesPage extends Widget {
         private static final int ROW = 11;
         private static final String[] NAMES = {"Emerald", "Ore", "Wood", "Fish", "Crop"};
-        // Right edges of the production and stored columns; moving sits at the right edge
-        private static final int PRODUCTION_RIGHT = 78, STORED_RIGHT = 144;
         private static final String[] TYPES = {"EMERALDS", "ORE", "WOOD", "FISH", "CROPS"};
 
         ResourcesPage() {
@@ -738,20 +776,46 @@ public class QuickPopup extends MovableModal {
                 return;
             }
 
-            int productionRight = x + PRODUCTION_RIGHT;
-            int storedRight = x + STORED_RIGHT;
-            ui.drawTextWithShadow(renderer, "Prod/h", productionRight - renderer.getWidth("Prod/h"), y + 1, UiTheme.MUTED);
-            ui.drawTextWithShadow(renderer, "Stored", storedRight - renderer.getWidth("Stored"), y + 1, UiTheme.MUTED);
-            ui.drawTextWithShadow(renderer, "Moving", x + width - renderer.getWidth("Moving") - 1, y + 1, UiTheme.MUTED);
+            // Each column is as wide as its widest text and the room left over is shared out between them
+            int nameWidth = 0, productionWidth = textWidth(renderer, "Prod/h"), storedWidth = textWidth(renderer, "Stored");
+            String movingHeader = "Moving";
+            int movingWidth = textWidth(renderer, movingHeader);
 
             for (int i = 0; i < TYPES.length; i++) {
-                TerritorySession.ResourceLine line = null;
+                nameWidth = Math.max(nameWidth, textWidth(renderer, NAMES[i]));
+                TerritorySession.ResourceLine line = lineOf(resources, TYPES[i]);
 
-                for (TerritorySession.ResourceLine l : resources.lines()) {
-                    if (l.type().equals(TYPES[i])) {
-                        line = l;
-                    }
+                if (line != null) {
+                    productionWidth = Math.max(productionWidth, textWidth(renderer, production(line)));
+                    storedWidth = Math.max(storedWidth, textWidth(renderer, stored(line)));
+                    movingWidth = Math.max(movingWidth, textWidth(renderer, UsagePanel.compact(line.traversing())));
                 }
+            }
+
+            int gap = (width - 1 - nameWidth - productionWidth - storedWidth - movingWidth) / 3;
+
+            // When it is tight the moving header is shortened; its numbers are short
+            if (gap < 6) {
+                movingHeader = "Mov.";
+                int shorter = textWidth(renderer, movingHeader);
+
+                for (TerritorySession.ResourceLine line : resources.lines()) {
+                    shorter = Math.max(shorter, textWidth(renderer, UsagePanel.compact(line.traversing())));
+                }
+
+                gap = (width - 1 - nameWidth - productionWidth - storedWidth - shorter) / 3;
+                movingWidth = shorter;
+            }
+
+            int movingRight = x + width - 1;
+            int storedRight = movingRight - movingWidth - gap;
+            int productionRight = storedRight - storedWidth - gap;
+            ui.drawTextWithShadow(renderer, "Prod/h", productionRight - textWidth(renderer, "Prod/h"), y + 1, UiTheme.MUTED);
+            ui.drawTextWithShadow(renderer, "Stored", storedRight - textWidth(renderer, "Stored"), y + 1, UiTheme.MUTED);
+            ui.drawTextWithShadow(renderer, movingHeader, movingRight - textWidth(renderer, movingHeader), y + 1, UiTheme.MUTED);
+
+            for (int i = 0; i < TYPES.length; i++) {
+                TerritorySession.ResourceLine line = lineOf(resources, TYPES[i]);
 
                 int top = y + (i + 1) * ROW + 1;
                 ui.drawTextWithShadow(renderer, NAMES[i], x, top, resourceColor.applyAsInt(TYPES[i]));
@@ -766,16 +830,16 @@ public class QuickPopup extends MovableModal {
                     color = UiTheme.MUTED;
                 }
 
-                String production = "+" + UsagePanel.compact(line.perHour());
-                String stored = UsagePanel.compact(line.stored()) + "/" + UsagePanel.compact(line.capacity());
+                String production = production(line);
+                String stored = stored(line);
                 int storedColor = color;
 
                 if (line.capacity() > 0 && line.stored() >= line.capacity()) {
                     storedColor = 0xFFFFD166;
                 }
 
-                ui.drawTextWithShadow(renderer, production, productionRight - renderer.getWidth(production), top, color);
-                ui.drawTextWithShadow(renderer, stored, storedRight - renderer.getWidth(stored), top, storedColor);
+                ui.drawTextWithShadow(renderer, production, productionRight - textWidth(renderer, production), top, color);
+                ui.drawTextWithShadow(renderer, stored, storedRight - textWidth(renderer, stored), top, storedColor);
                 String traversing = UsagePanel.compact(line.traversing());
                 int traversingColor = UiTheme.TEXT;
 
@@ -783,7 +847,7 @@ public class QuickPopup extends MovableModal {
                     traversingColor = UiTheme.MUTED;
                 }
 
-                ui.drawTextWithShadow(renderer, traversing, x + width - renderer.getWidth(traversing) - 1, top, traversingColor);
+                ui.drawTextWithShadow(renderer, traversing, movingRight - textWidth(renderer, traversing), top, traversingColor);
 
                 if (hovered && mouseY >= top - 1 && mouseY < top + ROW - 1) {
                     MapTooltipBox.offer(MapTooltipBox.of(List.of(
@@ -808,9 +872,34 @@ public class QuickPopup extends MovableModal {
             }
 
             ui.drawTextWithShadow(renderer, "Treasury bonus", x, top, UiTheme.MUTED);
-            ui.drawTextWithShadow(renderer, bonus, x + width - renderer.getWidth(bonus) - 1, top, 0xFFFF77FF);
+            ui.drawTextWithShadow(renderer, bonus, x + width - textWidth(renderer, bonus) - 1, top, 0xFFFF77FF);
             ui.drawTextWithShadow(renderer, "Next tier in", x, top + ROW, UiTheme.MUTED);
-            ui.drawTextWithShadow(renderer, next, x + width - renderer.getWidth(next) - 1, top + ROW, UiTheme.TEXT);
+            ui.drawTextWithShadow(renderer, next, x + width - textWidth(renderer, next) - 1, top + ROW, UiTheme.TEXT);
+        }
+
+        /** Text is drawn at the GUI scale while this page is laid out in the popup's units */
+        private int textWidth(TextRenderer renderer, String text) {
+            return Math.round(renderer.getWidth(text) * ui.getScaleFactorF());
+        }
+
+        private static TerritorySession.ResourceLine lineOf(TerritorySession.Resources resources, String type) {
+            TerritorySession.ResourceLine found = null;
+
+            for (TerritorySession.ResourceLine l : resources.lines()) {
+                if (l.type().equals(type)) {
+                    found = l;
+                }
+            }
+
+            return found;
+        }
+
+        private static String production(TerritorySession.ResourceLine line) {
+            return "+" + UsagePanel.compact(line.perHour());
+        }
+
+        private static String stored(TerritorySession.ResourceLine line) {
+            return UsagePanel.compact(line.stored()) + "/" + UsagePanel.compact(line.capacity());
         }
     }
 
@@ -837,6 +926,10 @@ public class QuickPopup extends MovableModal {
             if (Boolean.TRUE.equals(hq)) {
                 hqButton.setItemIcon(new ItemStack(Items.BARRIER));
                 hqButton.setHoverText(Text.literal("This territory is set as your guild's headquarters"));
+                hqButton.setEnabled(false);
+            } else if (!GuildProfile.canSetHq()) {
+                hqButton.setItemIcon(new ItemStack(Items.BARRIER));
+                hqButton.setHoverText(Text.literal("Only a Chief or the Owner can set the HQ"));
                 hqButton.setEnabled(false);
             } else if (hq == null) {
                 hqButton.setItemIcon(new ItemStack(Items.BEACON));
@@ -879,7 +972,8 @@ public class QuickPopup extends MovableModal {
             int half = (width - 4) / 2;
             save.setBounds(x, y, half, FOOTER_HEIGHT);
             revert.setBounds(x + half + 4, y, width - half - 4, FOOTER_HEIGHT);
-            boolean dirty = TerritorySession.loadoutDirty() && !TerritorySession.loadoutBusy();
+            boolean dirty = TerritorySession.loadoutDirty() && !TerritorySession.loadoutBusy()
+                    && GuildProfile.canManageTerritories();
             save.setEnabled(dirty);
             revert.setEnabled(dirty);
         }
