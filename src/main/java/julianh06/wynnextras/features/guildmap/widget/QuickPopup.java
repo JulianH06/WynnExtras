@@ -10,6 +10,7 @@ import julianh06.wynnextras.features.guildmap.data.TerritorySession.QuickAction;
 import julianh06.wynnextras.features.guildmap.data.UpgradeCosts;
 import julianh06.wynnextras.utils.MinecraftUtils;
 import julianh06.wynnextras.utils.UI.SmoothScroll;
+import julianh06.wynnextras.utils.UI.TextInputWidget;
 import julianh06.wynnextras.utils.UI.Widget;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
@@ -46,27 +47,68 @@ public class QuickPopup extends MovableModal {
     private Runnable toggleUsage = () -> { ; };
     private BooleanSupplier usageOpen = () -> false;
     private RoutePage routePage;
-    private final Pages pages = new Pages();
+    private DetailsPage detailsPage;
+    private final Pages pages;
     private int tab;
+    private final boolean loadoutMode;
+    private final TerritorySession.Values values;
+    private static final int FOOTER_HEIGHT = 16;
 
     public QuickPopup(int x, int y) {
+        this(x, y, false);
+    }
+
+    public QuickPopup(int x, int y, boolean loadoutMode) {
         super("", x, y, WIDTH, 120, LayoutBox.column().gap(3).align(LayoutBox.Align.STRETCH));
-        tabs = new IconSwitch(List.of(
-                new IconSwitch.Item(new ItemStack(Items.IRON_SWORD), "Tower upgrades"),
-                new IconSwitch.Item(new ItemStack(Items.NETHER_STAR), "Bonuses"),
-                new IconSwitch.Item(new ItemStack(Items.COMPASS), "Trading style and borders"),
-                new IconSwitch.Item(new ItemStack(Items.GOLD_NUGGET), "Tax and ally tax"),
-                new IconSwitch.Item(new ItemStack(Items.EMERALD), "Resources")),
-                0, this::showTab);
+        this.loadoutMode = loadoutMode;
+        TerritorySession.Values chosen = TerritorySession.TERRITORY_VALUES;
+        List<IconSwitch.Item> items = new ArrayList<>();
+
+        if (loadoutMode) {
+            chosen = TerritorySession.LOADOUT_VALUES;
+            items.add(new IconSwitch.Item(new ItemStack(Items.OAK_SIGN), "Title, description and delete"));
+        }
+
+        values = chosen;
+        items.add(new IconSwitch.Item(new ItemStack(Items.IRON_SWORD), "Tower upgrades"));
+        items.add(new IconSwitch.Item(new ItemStack(Items.NETHER_STAR), "Bonuses"));
+        items.add(new IconSwitch.Item(new ItemStack(Items.COMPASS), "Trading style and borders"));
+        items.add(new IconSwitch.Item(new ItemStack(Items.GOLD_NUGGET), "Tax and ally tax"));
+
+        if (!loadoutMode) {
+            items.add(new IconSwitch.Item(new ItemStack(Items.EMERALD), "Resources"));
+        }
+
+        tabs = new IconSwitch(items, 0, this::showTab);
+        pages = new Pages();
         status.secondary();
         body().add(status, STATUS_HEIGHT, 0);
         body().add(tabs, TABS_HEIGHT, 0);
         body().add(pages, 0, 1);
+
+        if (loadoutMode) {
+            body().add(new Footer(), FOOTER_HEIGHT, 0);
+        }
+
         resizable(false);
         usageButton = new ThemedButton(0, 0, 14, 14, Text.empty(), () -> toggleUsage.run());
         usageButton.setItemIcon(GuildMapIcons.byUsage());
-        addChild(usageButton);
+
+        if (!loadoutMode) {
+            addChild(usageButton);
+        }
+
         showTab(0);
+    }
+
+    public boolean typing() {
+        return visible && detailsPage != null && detailsPage.typing();
+    }
+
+    public void stopTyping() {
+        if (detailsPage != null) {
+            detailsPage.stopTyping();
+        }
     }
 
     @Override
@@ -116,8 +158,13 @@ public class QuickPopup extends MovableModal {
         return routePage.hoveredRow;
     }
 
-    /** Follows the session: title, status line and the shown values */
     public void update() {
+        if (loadoutMode) {
+            updateLoadout();
+
+            return;
+        }
+
         String territory = TerritorySession.territory();
 
         if (territory == null) {
@@ -139,10 +186,7 @@ public class QuickPopup extends MovableModal {
 
         usageButton.setHoverText(Text.literal(hint));
 
-        if (tab == 2 && routePage.wantedHeight() != routePage.getHeight()) {
-            routePage.setSize(WIDTH, routePage.wantedHeight());
-            showTab(2);
-        }
+        followRouteHeight();
         TerritorySession.Status s = TerritorySession.status();
         int pending = TerritorySession.pending();
 
@@ -152,6 +196,40 @@ public class QuickPopup extends MovableModal {
             status.text("Saving " + pending + " change" + plural(pending) + "...").color(WARN_COLOR);
         } else if (s == TerritorySession.Status.WORKING) {
             status.text("Talking to the server...").color(WARN_COLOR);
+        } else {
+            status.text("Up to date").color(OK_COLOR);
+        }
+    }
+
+    private void followRouteHeight() {
+        if (pages.all.get(tab) == routePage && routePage.wantedHeight() != routePage.getHeight()) {
+            routePage.setSize(WIDTH, routePage.wantedHeight());
+            showTab(tab);
+        }
+    }
+
+    private void updateLoadout() {
+        String name = TerritorySession.loadoutName();
+
+        if (name == null) {
+            if (visible) {
+                setVisible(false);
+            }
+
+            return;
+        }
+
+        title("Loadout: " + name);
+        followRouteHeight();
+
+        if (TerritorySession.status() == TerritorySession.Status.STALLED) {
+            status.text("Stopped: server not responding").color(ERROR_COLOR);
+        } else if (!TerritorySession.loadoutLoaded()) {
+            status.text("Reading the loadout...").color(WARN_COLOR);
+        } else if (TerritorySession.loadoutBusy()) {
+            status.text("Saving...").color(WARN_COLOR);
+        } else if (TerritorySession.loadoutDirty()) {
+            status.text("Unsaved changes").color(WARN_COLOR);
         } else {
             status.text("Up to date").color(OK_COLOR);
         }
@@ -168,7 +246,13 @@ public class QuickPopup extends MovableModal {
     private void showTab(int index) {
         tab = index;
         pages.show(index);
-        setSize(WIDTH, 18 + 6 + STATUS_HEIGHT + TABS_HEIGHT + 6 + pages.heightOf(index) + 4);
+        int footer = 0;
+
+        if (loadoutMode) {
+            footer = FOOTER_HEIGHT + 3;
+        }
+
+        setSize(WIDTH, 18 + 6 + STATUS_HEIGHT + TABS_HEIGHT + 6 + pages.heightOf(index) + 4 + footer);
     }
 
     private static boolean shiftDown() {
@@ -184,6 +268,12 @@ public class QuickPopup extends MovableModal {
 
         Pages() {
             super(0, 0, WIDTH, 100);
+
+            if (loadoutMode) {
+                detailsPage = new DetailsPage();
+                all.add(detailsPage);
+            }
+
             all.add(new LevelGrid(List.of(new Section(null, TerritorySession.GROUP_TOWER))));
             all.add(new LevelGrid(List.of(
                     new Section("Tower", TerritorySession.GROUP_TOWER_BONUS),
@@ -192,7 +282,10 @@ public class QuickPopup extends MovableModal {
             routePage = new RoutePage();
             all.add(routePage);
             all.add(new TaxPage());
-            all.add(new ResourcesPage());
+
+            if (!loadoutMode) {
+                all.add(new ResourcesPage());
+            }
 
             for (Widget w : all) {
                 addChild(w);
@@ -233,8 +326,7 @@ public class QuickPopup extends MovableModal {
 
     private record Section(String title, int group) {}
 
-    /** Upgrade or bonus cells: item, level in the corner; left click raises, right click lowers */
-    private static final class LevelGrid extends Widget {
+    private final class LevelGrid extends Widget {
         private final List<Section> sections;
 
         LevelGrid(List<Section> sections) {
@@ -258,7 +350,6 @@ public class QuickPopup extends MovableModal {
             return mouseX >= x && mouseY >= y && mouseX < x + width && mouseY < y + height;
         }
 
-        /** Each section's cells in one row, so the hit test and the drawing agree */
         private List<int[]> cells() {
             List<int[]> out = new ArrayList<>();
             int top = y;
@@ -301,7 +392,7 @@ public class QuickPopup extends MovableModal {
                 QuickAction action = TerritorySession.ACTIONS.get(c[0]);
                 int cx = c[1], cy = c[2];
                 boolean hover = hovered && mouseX >= cx && mouseX < cx + CELL && mouseY >= cy && mouseY < cy + CELL;
-                int level = TerritorySession.level(action);
+                int level = values.level(action);
                 int border = UiTheme.BORDER;
 
                 if (hover) {
@@ -325,8 +416,8 @@ public class QuickPopup extends MovableModal {
             }
         }
 
-        private static List<Text> tooltip(QuickAction action, int level) {
-            int max = TerritorySession.maxLevel(action);
+        private List<Text> tooltip(QuickAction action, int level) {
+            int max = values.maxLevel(action);
             List<Text> lines = new ArrayList<>();
             lines.add(Text.literal(action.label()));
             lines.add(Text.literal("Level " + level + " / " + max).withColor(UiTheme.MUTED & 0xFFFFFF));
@@ -366,7 +457,7 @@ public class QuickPopup extends MovableModal {
 
                 if (delta != 0) {
                     MinecraftUtils.playSoundUI(SoundEvents.UI_BUTTON_CLICK.value());
-                    TerritorySession.level(TerritorySession.ACTIONS.get(c[0]), delta);
+                    values.level(TerritorySession.ACTIONS.get(c[0]), delta);
                 }
 
                 return true;
@@ -396,10 +487,15 @@ public class QuickPopup extends MovableModal {
         RoutePage() {
             super(0, 0, WIDTH, LIST_TOP - 4);
             List<Text> hint = List.of(Text.literal("Shift-click to apply to every territory"));
+
+            if (loadoutMode) {
+                hint = List.of(Text.literal("Saved with the loadout"));
+            }
+
             style = new ToggleSwitch("Cheapest", "Fastest", () -> current() != null && current().fastest(),
-                    want -> TerritorySession.style(want, shiftDown())).tooltip(hint);
+                    want -> values.style(want, shiftDown() && !loadoutMode)).tooltip(hint);
             borders = new ToggleSwitch("Open", "Closed", () -> current() != null && current().closed(),
-                    want -> TerritorySession.borders(want, shiftDown())).tooltip(hint);
+                    want -> values.borders(want, shiftDown() && !loadoutMode)).tooltip(hint);
             routes = new ThemedButton(0, 0, WIDTH, 16, Text.literal("Routes"), () -> routesOpen = !routesOpen);
             routes.setHoverText(Text.literal("The trading route to your headquarters"));
             routeTax.secondary();
@@ -410,8 +506,8 @@ public class QuickPopup extends MovableModal {
             addChild(scrollbar);
         }
 
-        private static TerritorySession.Route current() {
-            return TerritorySession.route();
+        private TerritorySession.Route current() {
+            return values.route();
         }
 
         private List<String> path() {
@@ -426,6 +522,10 @@ public class QuickPopup extends MovableModal {
 
         /** Its height follows the route list, open or closed */
         int wantedHeight() {
+            if (loadoutMode) {
+                return 52;
+            }
+
             if (!routesOpen) {
                 return LIST_TOP - 4;
             }
@@ -471,7 +571,14 @@ public class QuickPopup extends MovableModal {
                 text = "Route tax: " + route.tax();
             }
 
+            if (loadoutMode && route != null) {
+                text = "Trade route";
+            } else if (loadoutMode) {
+                text = "Reading the trade route...";
+            }
+
             routeTax.text(text);
+            routes.setVisible(!loadoutMode);
             routeTax.setBounds(x, y, width, 10);
             style.setBounds(x, y + 16, width, 14);
             borders.setBounds(x, y + 36, width, 14);
@@ -510,7 +617,7 @@ public class QuickPopup extends MovableModal {
             overList = false;
             hoveredRow = null;
 
-            if (!routesOpen) {
+            if (!routesOpen || loadoutMode) {
                 return;
             }
 
@@ -599,7 +706,9 @@ public class QuickPopup extends MovableModal {
     /** The territory's Resources item: production and storage per resource, treasury bonus and its next tier */
     private final class ResourcesPage extends Widget {
         private static final int ROW = 11;
-        private static final String[] NAMES = {"Emeralds", "Ore", "Wood", "Fish", "Crops"};
+        private static final String[] NAMES = {"Emerald", "Ore", "Wood", "Fish", "Crop"};
+        // Right edges of the production and stored columns; moving sits at the right edge
+        private static final int PRODUCTION_RIGHT = 78, STORED_RIGHT = 144;
         private static final String[] TYPES = {"EMERALDS", "ORE", "WOOD", "FISH", "CROPS"};
 
         ResourcesPage() {
@@ -622,9 +731,9 @@ public class QuickPopup extends MovableModal {
                 return;
             }
 
-            int productionRight = x + 82;
-            int storedRight = x + 130;
-            ui.drawTextWithShadow(renderer, "Prod.", productionRight - renderer.getWidth("Prod."), y + 1, UiTheme.MUTED);
+            int productionRight = x + PRODUCTION_RIGHT;
+            int storedRight = x + STORED_RIGHT;
+            ui.drawTextWithShadow(renderer, "Prod/h", productionRight - renderer.getWidth("Prod/h"), y + 1, UiTheme.MUTED);
             ui.drawTextWithShadow(renderer, "Stored", storedRight - renderer.getWidth("Stored"), y + 1, UiTheme.MUTED);
             ui.drawTextWithShadow(renderer, "Moving", x + width - renderer.getWidth("Moving") - 1, y + 1, UiTheme.MUTED);
 
@@ -650,7 +759,7 @@ public class QuickPopup extends MovableModal {
                     color = UiTheme.MUTED;
                 }
 
-                String production = "+" + UsagePanel.compact(line.perHour()) + "/h";
+                String production = "+" + UsagePanel.compact(line.perHour());
                 String stored = UsagePanel.compact(line.stored()) + "/" + UsagePanel.compact(line.capacity());
                 int storedColor = color;
 
@@ -698,12 +807,183 @@ public class QuickPopup extends MovableModal {
         }
     }
 
+    private final class Footer extends Widget {
+        private final ThemedButton save = new ThemedButton(0, 0, 84, 16, Text.literal("Save"), TerritorySession::saveLoadout);
+        private final ThemedButton revert = new ThemedButton(0, 0, 84, 16, Text.literal("Revert"), TerritorySession::revertLoadout);
+
+        Footer() {
+            super(0, 0, WIDTH, FOOTER_HEIGHT);
+            save.setHoverText(Text.literal("Writes the changes to the loadout on the server"));
+            revert.setHoverText(Text.literal("Drops the changes made here"));
+            addChild(save);
+            addChild(revert);
+        }
+
+        @Override
+        public boolean contains(int mouseX, int mouseY) {
+            return mouseX >= x && mouseY >= y && mouseX < x + width && mouseY < y + height;
+        }
+
+        @Override
+        protected void drawBackground(DrawContext ctx, int mouseX, int mouseY, float tickDelta) {
+            int half = (width - 4) / 2;
+            save.setBounds(x, y, half, FOOTER_HEIGHT);
+            revert.setBounds(x + half + 4, y, width - half - 4, FOOTER_HEIGHT);
+            boolean dirty = TerritorySession.loadoutDirty() && !TerritorySession.loadoutBusy();
+            save.setEnabled(dirty);
+            revert.setEnabled(dirty);
+        }
+
+        @Override
+        protected void drawContent(DrawContext ctx, int mouseX, int mouseY, float tickDelta) { ; }
+    }
+
+    /** The loadout's title (20 characters) and description (140), and deleting it after a second click */
+    private final class DetailsPage extends Widget {
+        private static final int FIELD = 16, DESCRIPTION_HEIGHT = 40;
+        private final TextLabel titleLabel = new TextLabel("Title");
+        private final TextLabel descriptionLabel = new TextLabel("Description");
+        private final Field title = new Field(TerritorySession.TITLE_MAX, false);
+        private final Field description = new Field(TerritorySession.DESCRIPTION_MAX, true);
+        private final ThemedButton delete;
+        private long confirmUntil;
+        private String shownTitle = "";
+        private String shownDescription = "";
+
+        DetailsPage() {
+            super(0, 0, WIDTH, 10 + FIELD + 4 + 10 + DESCRIPTION_HEIGHT + 6 + 16);
+            titleLabel.secondary();
+            descriptionLabel.secondary();
+            title.setPlaceholder("Loadout title");
+            description.setPlaceholder("What it is for");
+            title.setOnChange(TerritorySession::loadoutTitle);
+            description.setOnChange(TerritorySession::loadoutDescription);
+            delete = new ThemedButton(0, 0, WIDTH, 16, Text.literal("Delete loadout"), this::onDelete);
+            addChild(titleLabel);
+            addChild(title);
+            addChild(descriptionLabel);
+            addChild(description);
+            addChild(delete);
+        }
+
+        boolean typing() {
+            return title.isFocused() || description.isFocused();
+        }
+
+        void stopTyping() {
+            title.setFocused(false);
+            description.setFocused(false);
+        }
+
+        private void onDelete() {
+            String name = TerritorySession.loadoutName();
+            long now = System.currentTimeMillis();
+
+            if (name == null) {
+                return;
+            }
+
+            if (now > confirmUntil) {
+                confirmUntil = now + 4000;
+
+                return;
+            }
+
+            confirmUntil = 0;
+            TerritorySession.deleteLoadout(name);
+        }
+
+        @Override
+        public boolean contains(int mouseX, int mouseY) {
+            return mouseX >= x && mouseY >= y && mouseX < x + width && mouseY < y + height;
+        }
+
+        @Override
+        protected void drawBackground(DrawContext ctx, int mouseX, int mouseY, float tickDelta) {
+            // The fields follow the draft unless they are being typed in
+            String draftTitle = TerritorySession.loadoutTitle();
+            String draftDescription = TerritorySession.loadoutDescription();
+
+            if (!title.isFocused() && !draftTitle.equals(shownTitle)) {
+                shownTitle = draftTitle;
+                title.setInput(draftTitle);
+            }
+
+            if (!description.isFocused() && !draftDescription.equals(shownDescription)) {
+                shownDescription = draftDescription;
+                description.setInput(draftDescription);
+            }
+
+            if (title.isFocused()) {
+                shownTitle = title.getInput();
+            }
+
+            if (description.isFocused()) {
+                shownDescription = description.getInput();
+            }
+
+            int top = y;
+            titleLabel.text("Title (" + title.getInput().length() + "/" + TerritorySession.TITLE_MAX + ")");
+            titleLabel.setBounds(x, top, width, 10);
+            top += 10;
+            title.setBounds(x, top, width, FIELD);
+            top += FIELD + 4;
+            descriptionLabel.text("Description (" + description.getInput().length() + "/" + TerritorySession.DESCRIPTION_MAX + ")");
+            descriptionLabel.setBounds(x, top, width, 10);
+            top += 10;
+            description.setBounds(x, top, width, DESCRIPTION_HEIGHT);
+            top += DESCRIPTION_HEIGHT + 6;
+            delete.setBounds(x, top, width, 16);
+            boolean confirming = System.currentTimeMillis() <= confirmUntil;
+            delete.setMessage(Text.literal("Delete loadout"));
+            delete.setHoverText(Text.literal("Click twice to delete it on the server"));
+
+            if (confirming) {
+                delete.setMessage(Text.literal("Click again to delete").withColor(ERROR_COLOR & 0xFFFFFF));
+            }
+
+            boolean ready = TerritorySession.loadoutLoaded();
+            title.setEnabled(ready);
+            description.setEnabled(ready);
+            delete.setEnabled(ready && !TerritorySession.loadoutBusy());
+        }
+
+        @Override
+        protected void drawContent(DrawContext ctx, int mouseX, int mouseY, float tickDelta) {
+            UiTheme.drawRoundedBox(ctx, ui, title.getX(), title.getY(), title.getWidth(), title.getHeight(),
+                    UiTheme.withAlpha(UiTheme.SURFACE, 0xD0), fieldBorder(title));
+            UiTheme.drawRoundedBox(ctx, ui, description.getX(), description.getY(), description.getWidth(), description.getHeight(),
+                    UiTheme.withAlpha(UiTheme.SURFACE, 0xD0), fieldBorder(description));
+        }
+
+        private int fieldBorder(Field field) {
+            if (field.isFocused()) {
+                return UiTheme.TEXT;
+            }
+
+            return UiTheme.BORDER;
+        }
+    }
+
+    private static final class Field extends TextInputWidget {
+        Field(int maxLength, boolean wrap) {
+            super(0, 0, WIDTH, 16, 4, 4, 1f);
+            setMaxLength(maxLength);
+            setWrapText(wrap);
+        }
+
+        @Override
+        public boolean contains(int mouseX, int mouseY) {
+            return mouseX >= x && mouseY >= y && mouseX < x + width && mouseY < y + height;
+        }
+    }
+
     /** Tax and ally tax sliders; dragging only moves the slider, the value is sent on release */
-    private static final class TaxPage extends Widget {
+    private final class TaxPage extends Widget {
         private final TextLabel taxLabel = new TextLabel("");
         private final TextLabel allyLabel = new TextLabel("");
-        private final TaxSlider taxSlider = new TaxSlider(false);
-        private final TaxSlider allySlider = new TaxSlider(true);
+        private final TaxSlider taxSlider = new TaxSlider(values, loadoutMode, false);
+        private final TaxSlider allySlider = new TaxSlider(values, loadoutMode, true);
 
         TaxPage() {
             super(0, 0, WIDTH, 58);
@@ -720,8 +1000,14 @@ public class QuickPopup extends MovableModal {
 
         @Override
         protected void drawBackground(DrawContext ctx, int mouseX, int mouseY, float tickDelta) {
-            taxLabel.text(taxSlider.label()).tooltip(List.of(Text.literal("Shift while releasing: every territory")));
-            allyLabel.text(allySlider.label()).tooltip(List.of(Text.literal("Shift while releasing: every territory")));
+            List<Text> hint = List.of(Text.literal("Shift while releasing: every territory"));
+
+            if (loadoutMode) {
+                hint = List.of(Text.literal("Saved with the loadout"));
+            }
+
+            taxLabel.text(taxSlider.label()).tooltip(hint);
+            allyLabel.text(allySlider.label()).tooltip(hint);
             taxLabel.setBounds(x, y, width, 10);
             taxSlider.setBounds(x, y + 11, width, 16);
             allyLabel.setBounds(x, y + 30, width, 10);
@@ -734,31 +1020,35 @@ public class QuickPopup extends MovableModal {
 
     /** WynnExtras' slider over 5 to 70 percent */
     private static final class TaxSlider extends PlannerSlider {
+        private final TerritorySession.Values values;
+        private final boolean loadoutMode;
         private final boolean ally;
         private final int[] dragged;
 
-        TaxSlider(boolean ally) {
-            this(ally, new int[]{-1});
+        TaxSlider(TerritorySession.Values values, boolean loadoutMode, boolean ally) {
+            this(values, loadoutMode, ally, new int[]{-1});
         }
 
-        private TaxSlider(boolean ally, int[] dragged) {
-            super(0, 0, WIDTH, 16, () -> shown(ally, dragged), () -> TerritorySession.TAX_MAX - TerritorySession.TAX_MIN,
+        private TaxSlider(TerritorySession.Values values, boolean loadoutMode, boolean ally, int[] dragged) {
+            super(0, 0, WIDTH, 16, () -> shown(values, ally, dragged), () -> TerritorySession.TAX_MAX - TerritorySession.TAX_MIN,
                     v -> dragged[0] = v + TerritorySession.TAX_MIN);
+            this.values = values;
+            this.loadoutMode = loadoutMode;
             this.ally = ally;
             this.dragged = dragged;
             setOnRelease(this::commit);
         }
 
-        private static int shown(boolean ally, int[] dragged) {
+        private static int shown(TerritorySession.Values values, boolean ally, int[] dragged) {
             if (dragged[0] >= 0) {
                 return dragged[0] - TerritorySession.TAX_MIN;
             }
 
-            return Math.max(0, current(ally) - TerritorySession.TAX_MIN);
+            return Math.max(0, current(values, ally) - TerritorySession.TAX_MIN);
         }
 
-        private static int current(boolean ally) {
-            TerritorySession.Taxes taxes = TerritorySession.taxes();
+        private static int current(TerritorySession.Values values, boolean ally) {
+            TerritorySession.Taxes taxes = values.taxes();
 
             if (ally) {
                 return taxes.ally();
@@ -777,7 +1067,7 @@ public class QuickPopup extends MovableModal {
             int value = dragged[0];
 
             if (value < 0) {
-                value = current(ally);
+                value = current(values, ally);
             }
 
             if (value < 0) {
@@ -788,8 +1078,8 @@ public class QuickPopup extends MovableModal {
         }
 
         private void commit() {
-            if (dragged[0] >= 0 && dragged[0] != current(ally)) {
-                TerritorySession.tax(ally, dragged[0], shiftDown());
+            if (dragged[0] >= 0 && dragged[0] != current(values, ally)) {
+                values.tax(ally, dragged[0], shiftDown() && !loadoutMode);
             }
 
             dragged[0] = -1;

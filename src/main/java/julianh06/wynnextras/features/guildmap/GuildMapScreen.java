@@ -85,6 +85,8 @@ public class GuildMapScreen extends WEScreen {
     private QuickPopup quickPopup;
     private StallDialog stallDialog;
     private LoadoutPanel loadoutPanel;
+    private QuickPopup loadoutPopup;
+    private static int loadoutPopupX = -1, loadoutPopupY = -1;
     private SelectionBar selectionBar;
     private static boolean loadoutsShown;
     private static int loadoutsX = -1, loadoutsY = -1;
@@ -257,6 +259,16 @@ public class GuildMapScreen extends WEScreen {
     @Override
     public boolean keyPressed(KeyInput input) {
         int key = WynnExtrasConfig.INSTANCE.guildMapKey;
+
+        if (loadoutPopup != null && loadoutPopup.typing()) {
+            if (input.key() == GLFW.GLFW_KEY_ESCAPE) {
+                loadoutPopup.stopTyping();
+
+                return true;
+            }
+
+            return super.keyPressed(input);
+        }
 
         if (input.key() == GLFW.GLFW_KEY_ESCAPE || key != GLFW.GLFW_KEY_UNKNOWN && input.key() == key) {
             if (input.key() == key) {
@@ -471,13 +483,18 @@ public class GuildMapScreen extends WEScreen {
         territoryUsage.onClose(() -> territoryUsageDismissed = true);
         territoryUsage.setVisible(false);
         addRoot(territoryUsage);
-        loadoutPanel = new LoadoutPanel(Math.max(0, loadoutsX), Math.max(0, loadoutsY)).onPick(this::startPicking);
+        loadoutPanel = new LoadoutPanel(Math.max(0, loadoutsX), Math.max(0, loadoutsY)).onPick(this::startPicking)
+                .onEdit(this::editLoadout);
         loadoutPanel.onClose(() -> {
             loadoutsShown = false;
             stopPicking();
         });
         loadoutPanel.setVisible(loadoutsShown);
         addRoot(loadoutPanel);
+        loadoutPopup = new QuickPopup(Math.max(0, loadoutPopupX), Math.max(0, loadoutPopupY), true);
+        loadoutPopup.onClose(TerritorySession::closeLoadout);
+        loadoutPopup.setVisible(TerritorySession.loadoutName() != null);
+        addRoot(loadoutPopup);
         selectionBar = new SelectionBar(this::pickingName, picked::size, this::applyPicked, this::clearPicked, this::stopPicking);
         addRoot(selectionBar);
         stallDialog = new StallDialog();
@@ -536,6 +553,17 @@ public class GuildMapScreen extends WEScreen {
         loadoutPanel.setVisible(loadoutsShown);
     }
 
+    private void editLoadout(TerritorySession.Loadout loadout) {
+        if (!loadoutPopup.isVisible() && loadoutPopupX < 0) {
+            loadoutPopup.setBounds(loadoutPanel.getX() + loadoutPanel.getWidth() + 4, loadoutPanel.getY(),
+                    loadoutPopup.getWidth(), loadoutPopup.getHeight());
+        }
+
+        TerritorySession.openLoadout(loadout.name());
+        loadoutPopup.update();
+        loadoutPopup.setVisible(true);
+    }
+
     private void startPicking(TerritorySession.Loadout loadout) {
         if (picking == null || !picking.name().equals(loadout.name())) {
             picked.clear();
@@ -592,6 +620,15 @@ public class GuildMapScreen extends WEScreen {
             loadoutPanel.clampTo(screenWidth, screenHeight);
             loadoutsX = loadoutPanel.getX();
             loadoutsY = loadoutPanel.getY();
+        }
+
+        loadoutPopup.update();
+
+        if (loadoutPopup.isVisible()) {
+            loadoutPopup.bounds(screenWidth, screenHeight);
+            loadoutPopup.clampTo(screenWidth, screenHeight);
+            loadoutPopupX = loadoutPopup.getX();
+            loadoutPopupY = loadoutPopup.getY();
         }
 
         selectionBar.setVisible(picking != null);
@@ -670,6 +707,10 @@ public class GuildMapScreen extends WEScreen {
 
     private boolean overUsage(double mx, double my) {
         if (loadoutPanel != null && loadoutPanel.isVisible() && loadoutPanel.contains((int) mx, (int) my)) {
+            return true;
+        }
+
+        if (loadoutPopup != null && loadoutPopup.isVisible() && loadoutPopup.contains((int) mx, (int) my)) {
             return true;
         }
 

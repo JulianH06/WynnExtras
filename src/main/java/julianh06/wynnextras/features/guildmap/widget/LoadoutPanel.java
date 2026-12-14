@@ -27,6 +27,7 @@ public class LoadoutPanel extends MovableModal {
     private final TextLabel status = new TextLabel("");
     private final Rows rows = new Rows();
     private Consumer<Loadout> onPick = loadout -> { ; };
+    private Consumer<Loadout> onEdit = loadout -> { ; };
     private String picked;
     private boolean statusShown = true;
 
@@ -40,6 +41,12 @@ public class LoadoutPanel extends MovableModal {
 
     public LoadoutPanel onPick(Consumer<Loadout> onPick) {
         this.onPick = onPick;
+
+        return this;
+    }
+
+    public LoadoutPanel onEdit(Consumer<Loadout> onEdit) {
+        this.onEdit = onEdit;
 
         return this;
     }
@@ -227,6 +234,9 @@ public class LoadoutPanel extends MovableModal {
             if (hoveredLoadout != null && button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
                 MinecraftUtils.playSoundUI(SoundEvents.UI_BUTTON_CLICK.value());
                 onPick.accept(hoveredLoadout);
+            } else if (hoveredLoadout != null && button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
+                MinecraftUtils.playSoundUI(SoundEvents.UI_BUTTON_CLICK.value());
+                onEdit.accept(hoveredLoadout);
             }
 
             return true;

@@ -96,6 +96,9 @@ public final class ContainerNavigationRuntime {
             var player = MinecraftClient.getInstance().player;
             
             if (holdAll && suppression && player != null && screen.getScreenHandler() != player.playerScreenHandler) {
+                retainedHandler = screen.getScreenHandler();
+                retainedTitle = screen.getTitle().getString();
+
                 return true;
             }
 

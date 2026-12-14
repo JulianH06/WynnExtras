@@ -22,6 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -61,9 +62,190 @@ public final class TerritorySession {
             new QuickAction("resource_rate", "Resource Rate", true, "Resource Rate", GROUP_RESOURCE_BONUS),
             new QuickAction("emerald_rate", "Emerald Rate", true, "Emerald Rate", GROUP_RESOURCE_BONUS));
 
-    private enum Place { CLOSED, TERRITORIES, TERRITORY, TOWER, BONUS, LOADOUTS, SELECT }
+    private enum Place { CLOSED, TERRITORIES, TERRITORY, TOWER, BONUS, LOADOUTS, SELECT, LOADOUT_EDIT, LOADOUT_TOWER, LOADOUT_BONUS }
 
-    private sealed interface Op permits Load, Level, Style, Borders, SetTax, ReadLoadouts, ApplyLoadout {}
+    private sealed interface Op permits Load, Level, Style, Borders, SetTax, ReadLoadouts, ApplyLoadout, LoadLoadout, EditLoadout,
+            LoadoutChat, DeleteLoadout {}
+
+    private record LoadLoadout(String name) implements Op {}
+
+    private record EditLoadout(String name, LoadoutState from, LoadoutState target) implements Op {}
+
+    private enum Field { TITLE, DESCRIPTION, TAX, ALLY }
+
+    private record LoadoutChat(String name, Field field, String value) implements Op {}
+
+    private record DeleteLoadout(String name) implements Op {}
+
+    public static final class LoadoutState {
+        public String title = "";
+        public String description = "";
+        public final Map<String, Integer> levels = new HashMap<>();
+        public boolean fastest;
+        public boolean closed;
+        public boolean routeKnown;
+        public int tax = -1;
+        public int ally = -1;
+
+        LoadoutState copy() {
+            LoadoutState c = new LoadoutState();
+            c.title = title;
+            c.description = description;
+            c.levels.putAll(levels);
+            c.fastest = fastest;
+            c.closed = closed;
+            c.routeKnown = routeKnown;
+            c.tax = tax;
+            c.ally = ally;
+
+            return c;
+        }
+
+        boolean sameClicks(LoadoutState o) {
+            return levels.equals(o.levels) && fastest == o.fastest && closed == o.closed;
+        }
+
+        boolean same(LoadoutState o) {
+            return sameClicks(o) && title.equals(o.title) && description.equals(o.description) && tax == o.tax && ally == o.ally;
+        }
+    }
+
+    public interface Values {
+        int level(QuickAction action);
+
+        int maxLevel(QuickAction action);
+
+        void level(QuickAction action, int delta);
+
+        Route route();
+
+        void style(boolean fastest, boolean global);
+
+        void borders(boolean closed, boolean global);
+
+        Taxes taxes();
+
+        void tax(boolean ally, int value, boolean all);
+    }
+
+    public static final Values TERRITORY_VALUES = new Values() {
+        @Override
+        public int level(QuickAction action) {
+            return TerritorySession.level(action);
+        }
+
+        @Override
+        public int maxLevel(QuickAction action) {
+            return TerritorySession.maxLevel(action);
+        }
+
+        @Override
+        public void level(QuickAction action, int delta) {
+            TerritorySession.level(action, delta);
+        }
+
+        @Override
+        public Route route() {
+            return TerritorySession.route();
+        }
+
+        @Override
+        public void style(boolean fastest, boolean global) {
+            TerritorySession.style(fastest, global);
+        }
+
+        @Override
+        public void borders(boolean closed, boolean global) {
+            TerritorySession.borders(closed, global);
+        }
+
+        @Override
+        public Taxes taxes() {
+            return TerritorySession.taxes();
+        }
+
+        @Override
+        public void tax(boolean ally, int value, boolean all) {
+            TerritorySession.tax(ally, value, all);
+        }
+    };
+
+    public static final Values LOADOUT_VALUES = new Values() {
+        @Override
+        public int level(QuickAction action) {
+            if (loadoutDraft == null) {
+                return 0;
+            }
+
+            return loadoutDraft.levels.getOrDefault(action.id(), 0);
+        }
+
+        @Override
+        public int maxLevel(QuickAction action) {
+            return TerritorySession.maxLevel(action);
+        }
+
+        @Override
+        public void level(QuickAction action, int delta) {
+            if (loadoutDraft == null) {
+                return;
+            }
+
+            loadoutDraft.levels.put(action.id(), Math.clamp(level(action) + delta, 0, maxLevel(action)));
+            changed();
+        }
+
+        @Override
+        public Route route() {
+            if (loadoutDraft == null || !loadoutDraft.routeKnown) {
+                return null;
+            }
+
+            return new Route("", loadoutDraft.fastest, loadoutDraft.closed, List.of());
+        }
+
+        @Override
+        public void style(boolean fastest, boolean global) {
+            if (loadoutDraft != null) {
+                loadoutDraft.fastest = fastest;
+                changed();
+            }
+        }
+
+        @Override
+        public void borders(boolean closed, boolean global) {
+            if (loadoutDraft != null) {
+                loadoutDraft.closed = closed;
+                changed();
+            }
+        }
+
+        @Override
+        public Taxes taxes() {
+            if (loadoutDraft == null) {
+                return new Taxes(-1, -1);
+            }
+
+            return new Taxes(loadoutDraft.tax, loadoutDraft.ally);
+        }
+
+        @Override
+        public void tax(boolean ally, int value, boolean all) {
+            if (loadoutDraft == null) {
+                return;
+            }
+
+            if (ally) {
+                loadoutDraft.ally = Math.clamp(value, TAX_MIN, TAX_MAX);
+            } else {
+                loadoutDraft.tax = Math.clamp(value, TAX_MIN, TAX_MAX);
+            }
+
+            changed();
+        }
+    };
+
+    public static final int TITLE_MAX = 20, DESCRIPTION_MAX = 140;
 
     private record ReadLoadouts() implements Op {}
 
@@ -92,6 +274,12 @@ public final class TerritorySession {
         // Loadout apply: territories still to tick in Select Territories, and whether the menu was restarted once
         List<String> left = new ArrayList<>();
         boolean restarted;
+        // Loadout editor: what was read, which level menus are done, and how far the double Update click got
+        LoadoutState read;
+        boolean towerDone;
+        boolean bonusDone;
+        int updates;
+        int updateSlot = -1;
 
         Entry(String territory, Op op) {
             this.territory = territory;
@@ -121,7 +309,8 @@ public final class TerritorySession {
     private static final Pattern NEXT_TIER = Pattern.compile("Next Tier in\\s*(?<v>.+)$");
     private static final Pattern LEVEL = Pattern.compile("\\[Lv\\.?\\s*(?<n>\\d+)]");
     private static final Pattern PERCENT = Pattern.compile("(?<n>\\d+)\\s*%");
-    private static final Pattern TAX_PROMPT = Pattern.compile("tax value between", Pattern.CASE_INSENSITIVE);
+    private static final Pattern TAX_PROMPT = Pattern.compile("^\\W*type\\b.*\\bin chat", Pattern.CASE_INSENSITIVE);
+    private static final Pattern LEVEL_LOOSE = Pattern.compile("(?:Lv\\.?|Level:?)\\s*(?<n>\\d+)", Pattern.CASE_INSENSITIVE);
     private static final int TOWER_MAX_LEVEL = 11;
     private static final Duration STEP_TIMEOUT = Duration.ofSeconds(4);
     private static final long WATCHDOG_NANOS = 10_000_000_000L;
@@ -147,6 +336,11 @@ public final class TerritorySession {
     private static long stepStartedAt;
     private static int generation;
     private static Entry awaitingTax;
+    private static long cancelPromptUntil;
+    private static String popupLoadout;
+    private static LoadoutState loadoutServer;
+    private static LoadoutState loadoutDraft;
+    private static String editorName;
     private static long awaitingTaxSince;
     private static boolean awaitingReopen;
     private static boolean holding;
@@ -165,6 +359,143 @@ public final class TerritorySession {
 
     public static String territory() {
         return popupTerritory;
+    }
+
+    // Loadout editing
+
+    public static void openLoadout(String name) {
+        popupLoadout = name;
+        loadoutServer = null;
+        loadoutDraft = null;
+        enqueue(new Entry(LOADOUTS, new LoadLoadout(name)));
+    }
+
+    public static void closeLoadout() {
+        popupLoadout = null;
+        loadoutServer = null;
+        loadoutDraft = null;
+        changed();
+    }
+
+    public static String loadoutName() {
+        return popupLoadout;
+    }
+
+    public static boolean loadoutLoaded() {
+        return loadoutDraft != null;
+    }
+
+    public static boolean loadoutDirty() {
+        return loadoutDraft != null && loadoutServer != null && !loadoutDraft.same(loadoutServer);
+    }
+
+    public static boolean loadoutBusy() {
+        for (Entry e : queue) {
+            if (isEditorOp(e.op) || e.op instanceof DeleteLoadout) {
+                return true;
+            }
+        }
+
+        return awaitingTax != null && awaitingTax.op instanceof LoadoutChat;
+    }
+
+    public static String loadoutTitle() {
+        if (loadoutDraft == null) {
+            return "";
+        }
+
+        return loadoutDraft.title;
+    }
+
+    public static String loadoutDescription() {
+        if (loadoutDraft == null) {
+            return "";
+        }
+
+        return loadoutDraft.description;
+    }
+
+    public static void loadoutTitle(String title) {
+        if (loadoutDraft == null) {
+            return;
+        }
+
+        loadoutDraft.title = title;
+
+        if (title.length() > TITLE_MAX) {
+            loadoutDraft.title = title.substring(0, TITLE_MAX);
+        }
+
+        changed();
+    }
+
+    public static void loadoutDescription(String description) {
+        if (loadoutDraft == null) {
+            return;
+        }
+
+        loadoutDraft.description = description;
+
+        if (description.length() > DESCRIPTION_MAX) {
+            loadoutDraft.description = description.substring(0, DESCRIPTION_MAX);
+        }
+
+        changed();
+    }
+
+    public static void revertLoadout() {
+        if (loadoutServer != null) {
+            loadoutDraft = loadoutServer.copy();
+            changed();
+        }
+    }
+
+    public static void saveLoadout() {
+        if (!loadoutDirty() || popupLoadout == null) {
+            return;
+        }
+
+        String name = popupLoadout;
+        LoadoutState from = loadoutServer;
+        LoadoutState target = loadoutDraft.copy();
+
+        if (!target.sameClicks(from)) {
+            enqueue(new Entry(LOADOUTS, new EditLoadout(name, from, target)));
+        }
+
+        if (!target.description.equals(from.description) && !target.description.isBlank()) {
+            enqueue(new Entry(LOADOUTS, new LoadoutChat(name, Field.DESCRIPTION, target.description)));
+        }
+
+        if (target.tax != from.tax && target.tax >= TAX_MIN) {
+            enqueue(new Entry(LOADOUTS, new LoadoutChat(name, Field.TAX, Integer.toString(target.tax))));
+        }
+
+        if (target.ally != from.ally && target.ally >= TAX_MIN) {
+            enqueue(new Entry(LOADOUTS, new LoadoutChat(name, Field.ALLY, Integer.toString(target.ally))));
+        }
+
+        String finalName = name;
+
+        if (!target.title.equals(from.title) && !target.title.isBlank()) {
+            enqueue(new Entry(LOADOUTS, new LoadoutChat(name, Field.TITLE, target.title)));
+            finalName = target.title;
+        }
+
+        WynnExtras.LOGGER.info("[GuildMap] Saving loadout '{}'", name);
+        popupLoadout = finalName;
+        loadoutServer = target.copy();
+        enqueue(new Entry(LOADOUTS, new LoadLoadout(finalName)));
+        readLoadouts();
+    }
+
+    public static void deleteLoadout(String name) {
+        WynnExtras.LOGGER.info("[GuildMap] Deleting loadout '{}'", name);
+        enqueue(new Entry(LOADOUTS, new DeleteLoadout(name)));
+
+        if (name.equals(popupLoadout)) {
+            closeLoadout();
+        }
     }
 
     public static Status status() {
@@ -407,7 +738,6 @@ public final class TerritorySession {
         enqueue(new Entry(popupTerritory, new Borders(closed, global)));
     }
 
-    /** Sets the tax or ally tax; {@code all} applies it to every territory */
     public static void tax(boolean ally, int value, boolean all) {
         if (popupTerritory == null) {
             return;
@@ -416,7 +746,6 @@ public final class TerritorySession {
         enqueue(new Entry(popupTerritory, new SetTax(ally, Math.clamp(value, TAX_MIN, TAX_MAX), all)));
     }
 
-    /** Puts the set-aside changes back in the queue */
     public static void retry() {
         if (!stalledNow) {
             return;
@@ -429,7 +758,6 @@ public final class TerritorySession {
         changed();
     }
 
-    /** Drops the set-aside changes, so the popup shows what the server last confirmed */
     public static void cancel() {
         if (!stalledNow) {
             return;
@@ -441,7 +769,6 @@ public final class TerritorySession {
         changed();
     }
 
-    /** Clears everything and lets go of the hidden menu, for a disconnect, a reload or the map closing */
     public static void reset(String reason) {
         boolean held = holdsMenu();
 
@@ -521,8 +848,11 @@ public final class TerritorySession {
             }
 
             awaitingReopen = false;
+            Entry next = queue.peek();
 
-            if (reopened && !(client.currentScreen instanceof HandledScreen<?>)) {
+            if (reopened && !(client.currentScreen instanceof HandledScreen<?>) && next != null && next.op instanceof LoadoutChat) {
+                adoptOpenMenu();
+            } else if (reopened && !(client.currentScreen instanceof HandledScreen<?>)) {
                 quietClose();
             }
 
@@ -548,13 +878,13 @@ public final class TerritorySession {
     }
 
     private static void advance(Entry head) {
-        if (head.op instanceof ReadLoadouts || head.op instanceof ApplyLoadout) {
+        if (isLoadoutOp(head.op)) {
             loadoutStep(head);
 
             return;
         }
 
-        if (place == Place.LOADOUTS || place == Place.SELECT) {
+        if (place == Place.LOADOUTS || place == Place.SELECT || inEditor()) {
             leaveLoadouts();
 
             return;
@@ -652,12 +982,30 @@ public final class TerritorySession {
             return;
         }
 
+        if (inEditor() && !isEditorOp(head.op)) {
+            leaveLoadouts();
+
+            return;
+        }
+
         if (place == Place.TERRITORIES) {
             step(fromOpen().activate(ContainerNavigation.Activation.itemName("Territory Loadouts")),
                     TerritorySession::inLoadoutsMenu, snapshot -> {
                         place = Place.LOADOUTS;
                         atTerritory = null;
                     });
+
+            return;
+        }
+
+        if (isEditorOp(head.op)) {
+            editorStep(head);
+
+            return;
+        }
+
+        if (head.op instanceof DeleteLoadout d) {
+            deleteStep(head, d);
 
             return;
         }
@@ -824,8 +1172,528 @@ public final class TerritorySession {
         });
     }
 
+    private static boolean isLoadoutOp(Op op) {
+        return op instanceof ReadLoadouts || op instanceof ApplyLoadout || isEditorOp(op) || op instanceof DeleteLoadout;
+    }
+
+    private static boolean isEditorOp(Op op) {
+        return op instanceof LoadLoadout || op instanceof EditLoadout || op instanceof LoadoutChat;
+    }
+
+    private static boolean inEditor() {
+        return place == Place.LOADOUT_EDIT || place == Place.LOADOUT_TOWER || place == Place.LOADOUT_BONUS;
+    }
+
+    private static List<String> editorNames(Entry head) {
+        if (head.op instanceof LoadLoadout l) {
+            return List.of(l.name());
+        }
+
+        if (head.op instanceof EditLoadout e) {
+            return List.of(e.name());
+        }
+
+        LoadoutChat c = (LoadoutChat) head.op;
+
+        if (c.field() == Field.TITLE && head.clicks == 2) {
+            return List.of(c.value(), c.name());
+        }
+
+        return List.of(c.name());
+    }
+
+    private static boolean namedIn(String name, List<String> names) {
+        for (String n : names) {
+            if (n.equalsIgnoreCase(name)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static void editorStep(Entry head) {
+        List<String> names = editorNames(head);
+
+        if (place == Place.LOADOUTS) {
+            openEditor(head, names);
+
+            return;
+        }
+
+        if (editorName == null || !namedIn(editorName, names)) {
+            leaveLoadouts();
+
+            return;
+        }
+
+        switch (head.op) {
+            case LoadLoadout l -> loadStep(head, l);
+
+            case EditLoadout e -> editStep(head, e);
+
+            case LoadoutChat c -> chatStep(head, c);
+
+            default -> { ; }
+        }
+    }
+
+    private static void openEditor(Entry head, List<String> names) {
+        ContainerSnapshot menu = lastSnapshot;
+
+        if (menu == null) {
+            step(fromOpen(), s -> true, snapshot -> { ; });
+
+            return;
+        }
+
+        for (ItemSnapshot item : menu.containerItems()) {
+            if (namedIn(GuildProfile.clean(item.name()), names) && parseLoadout(item) != null) {
+                step(fromOpen().activate(ContainerNavigation.Activation.slot(item.slot()), ContainerNavigation.MouseButton.SECONDARY),
+                        TerritorySession::inLoadoutEditor, snapshot -> {
+                            place = Place.LOADOUT_EDIT;
+                            editorName = editorNameOf(snapshot);
+                        });
+
+                return;
+            }
+        }
+
+        if (hasItem(menu, "Next Page")) {
+            String signature = signature(menu);
+            step(fromOpen().activate(ContainerNavigation.Activation.itemName("Next Page")), s -> !signature(s).equals(signature),
+                    snapshot -> { ; });
+
+            return;
+        }
+
+        if (!head.restarted && hasItem(menu, "Previous Page")) {
+            head.restarted = true;
+            leaveLoadouts();
+
+            return;
+        }
+
+        WynnExtras.LOGGER.warn("[GuildMap] Loadout {} was not found; dropping that step", names);
+        queue.poll();
+        changed();
+    }
+
+    private static void loadStep(Entry head, LoadLoadout l) {
+        if (head.read == null) {
+            head.read = new LoadoutState();
+        }
+
+        LoadoutState st = head.read;
+
+        if (place != Place.LOADOUT_EDIT) {
+            backToEditor();
+
+            return;
+        }
+
+        if (head.clicks == 0) {
+            parseEditor(lastSnapshot, st);
+            head.clicks = 1;
+        }
+
+        if (!head.towerDone) {
+            step(fromOpen().activate(editorItem("Tower")), s -> inLevelMenu(s, false), snapshot -> {
+                place = Place.LOADOUT_TOWER;
+                readStateLevels(snapshot, st, false);
+                head.towerDone = true;
+            });
+
+            return;
+        }
+
+        if (!head.bonusDone) {
+            step(fromOpen().activate(editorItem("Bonus")), s -> inLevelMenu(s, true), snapshot -> {
+                place = Place.LOADOUT_BONUS;
+                readStateLevels(snapshot, st, true);
+                head.bonusDone = true;
+            });
+
+            return;
+        }
+
+        queue.poll();
+        st.title = editorName;
+
+        for (Loadout listed : loadouts) {
+            if (listed.name().equalsIgnoreCase(editorName) && !listed.description().isEmpty()) {
+                st.description = String.join(" ", listed.description());
+            }
+        }
+
+        WynnExtras.LOGGER.info("[GuildMap] Read loadout '{}'", editorName);
+
+        if (popupLoadout != null && popupLoadout.equalsIgnoreCase(l.name())) {
+            popupLoadout = editorName;
+            boolean keepDraft = loadoutDraft != null && loadoutServer != null && !loadoutDraft.same(loadoutServer);
+            loadoutServer = st.copy();
+
+            if (!keepDraft) {
+                loadoutDraft = st.copy();
+            }
+        }
+
+        exitEditor();
+        changed();
+    }
+
+    /** Moves each level towards the target one click at a time, then the route, then updates */
+    private static void editStep(Entry head, EditLoadout e) {
+        if (head.clicks > 150) {
+            WynnExtras.LOGGER.warn("[GuildMap] Loadout '{}': levels would not settle; updating what changed", e.name());
+            head.towerDone = true;
+            head.bonusDone = true;
+        }
+
+        if (place == Place.LOADOUT_TOWER || place == Place.LOADOUT_BONUS) {
+            boolean bonus = place == Place.LOADOUT_BONUS;
+
+            if (!(bonus && head.bonusDone || !bonus && head.towerDone) && clickTowardsTarget(head, e.target(), bonus)) {
+                return;
+            }
+
+            if (bonus) {
+                head.bonusDone = true;
+            } else {
+                head.towerDone = true;
+            }
+
+            backToEditor();
+
+            return;
+        }
+
+        if (!head.towerDone && levelsDiffer(e.from(), e.target(), false)) {
+            step(fromOpen().activate(editorItem("Tower")), s -> inLevelMenu(s, false), snapshot -> place = Place.LOADOUT_TOWER);
+
+            return;
+        }
+
+        head.towerDone = true;
+
+        if (!head.bonusDone && levelsDiffer(e.from(), e.target(), true)) {
+            step(fromOpen().activate(editorItem("Bonus")), s -> inLevelMenu(s, true), snapshot -> place = Place.LOADOUT_BONUS);
+
+            return;
+        }
+
+        head.bonusDone = true;
+        LoadoutState now = new LoadoutState();
+        parseEditor(lastSnapshot, now);
+
+        // In the loadout editor left click changes the borders and right click the style
+        if (e.target().routeKnown && now.routeKnown && now.fastest != e.target().fastest && head.updates == 0) {
+            step(fromOpen().activate(editorItem("Route"), ContainerNavigation.MouseButton.SECONDARY), s -> true, snapshot -> { ; });
+
+            return;
+        }
+
+        if (e.target().routeKnown && now.routeKnown && now.closed != e.target().closed && head.updates == 0) {
+            step(fromOpen().activate(editorItem("Route"), ContainerNavigation.MouseButton.PRIMARY), s -> true, snapshot -> { ; });
+
+            return;
+        }
+
+        updateLoadout(head);
+    }
+
+    private static boolean levelsDiffer(LoadoutState from, LoadoutState target, boolean bonus) {
+        for (QuickAction action : ACTIONS) {
+            if (action.bonus() == bonus && !Objects.equals(from.levels.get(action.id()), target.levels.get(action.id()))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static boolean clickTowardsTarget(Entry head, LoadoutState target, boolean bonus) {
+        ContainerSnapshot menu = lastSnapshot;
+
+        if (menu == null) {
+            return false;
+        }
+
+        for (QuickAction action : ACTIONS) {
+            Integer want = target.levels.get(action.id());
+
+            if (action.bonus() != bonus || want == null) {
+                continue;
+            }
+
+            int now = levelOf(menu, action);
+            int slot = slotOf(menu, action);
+
+            if (now < 0 || now == want || slot < 0) {
+                continue;
+            }
+
+            ContainerNavigation.MouseButton button = ContainerNavigation.MouseButton.PRIMARY;
+
+            if (now > want) {
+                button = ContainerNavigation.MouseButton.SECONDARY;
+            }
+
+            head.clicks++;
+            step(fromOpen().activate(ContainerNavigation.Activation.slot(slot), button), s -> levelOf(s, action) != now, snapshot -> { ; });
+
+            return true;
+        }
+
+        return false;
+    }
+
+    private static int slotOf(ContainerSnapshot snapshot, QuickAction action) {
+        for (ItemSnapshot item : snapshot.containerItems()) {
+            if (bestAction(GuildProfile.clean(item.name())) == action) {
+                return item.slot();
+            }
+        }
+
+        return -1;
+    }
+
+    private static void chatStep(Entry head, LoadoutChat c) {
+        if (place != Place.LOADOUT_EDIT) {
+            backToEditor();
+
+            return;
+        }
+
+        if (head.clicks == 2) {
+            updateLoadout(head);
+
+            return;
+        }
+
+        ContainerNavigation.Activation item = editorItem("Taxes");
+        ContainerNavigation.MouseButton button = ContainerNavigation.MouseButton.PRIMARY;
+
+        if (c.field() == Field.TITLE || c.field() == Field.DESCRIPTION) {
+            item = ContainerNavigation.Activation.item(TerritorySession::isSign);
+        }
+
+        if (c.field() == Field.DESCRIPTION || c.field() == Field.ALLY) {
+            button = ContainerNavigation.MouseButton.SECONDARY;
+        }
+
+        queue.poll();
+        awaitingTax = head;
+        awaitingTaxSince = System.nanoTime();
+        int gen = generation;
+        inFlight = true;
+        stepStartedAt = System.nanoTime();
+        fromOpen().activate(item, button).timeout(STEP_TIMEOUT).read()
+                .whenComplete((snapshot, error) -> MinecraftClient.getInstance().execute(() -> {
+                    if (gen != generation) {
+                        return;
+                    }
+
+                    inFlight = false;
+
+                    if (!awaitingReopen) {
+                        place = Place.CLOSED;
+                        editorName = null;
+                        lastSnapshot = null;
+                        quietClose();
+                    }
+
+                    hold(true);
+                }));
+    }
+
+    private static void updateLoadout(Entry head) {
+        ContainerSnapshot menu = lastSnapshot;
+
+        if (head.updateSlot < 0 && menu != null) {
+            for (ItemSnapshot item : menu.containerItems()) {
+                if (GuildProfile.clean(item.name()).contains("Update Loadout")) {
+                    head.updateSlot = item.slot();
+                }
+            }
+        }
+
+        if (head.updateSlot < 0) {
+            WynnExtras.LOGGER.warn("[GuildMap] No Update Loadout button in the editor; leaving it");
+            queue.poll();
+            leaveLoadouts();
+            changed();
+
+            return;
+        }
+
+        if (head.updates == 0) {
+            head.updates = 1;
+            step(fromOpen().activate(ContainerNavigation.Activation.slot(head.updateSlot)), s -> true, snapshot -> { ; });
+
+            return;
+        }
+
+        int slot = head.updateSlot;
+        step(fromOpen().activate(ContainerNavigation.Activation.slot(slot)), s -> true, snapshot -> {
+            queue.poll();
+            WynnExtras.LOGGER.info("[GuildMap] Updated loadout '{}'", editorName);
+            placeFromMenu(snapshot);
+        });
+    }
+
+    private static void deleteStep(Entry head, DeleteLoadout d) {
+        ContainerSnapshot menu = lastSnapshot;
+
+        if (menu == null) {
+            step(fromOpen(), s -> true, snapshot -> { ; });
+
+            return;
+        }
+
+        for (ItemSnapshot item : menu.containerItems()) {
+            if (GuildProfile.clean(item.name()).equalsIgnoreCase(d.name()) && parseLoadout(item) != null) {
+                step(fromOpen().activate(ContainerNavigation.Activation.slot(item.slot()), ContainerNavigation.MouseButton.SHIFT_PRIMARY),
+                        s -> true, snapshot -> {
+                            queue.poll();
+                            List<Loadout> rest = new ArrayList<>(loadouts);
+                            rest.removeIf(x -> x.name().equalsIgnoreCase(d.name()));
+                            loadouts = List.copyOf(rest);
+                            WynnExtras.LOGGER.info("[GuildMap] Deleted loadout '{}'", d.name());
+                            placeFromMenu(snapshot);
+                        });
+
+                return;
+            }
+        }
+
+        if (hasItem(menu, "Next Page")) {
+            String signature = signature(menu);
+            step(fromOpen().activate(ContainerNavigation.Activation.itemName("Next Page")), s -> !signature(s).equals(signature),
+                    snapshot -> { ; });
+
+            return;
+        }
+
+        if (!head.restarted && hasItem(menu, "Previous Page")) {
+            head.restarted = true;
+            leaveLoadouts();
+
+            return;
+        }
+
+        WynnExtras.LOGGER.warn("[GuildMap] Loadout '{}' was not found; nothing deleted", d.name());
+        queue.poll();
+        changed();
+    }
+
+    private static void adoptOpenMenu() {
+        step(fromOpen(), s -> true, TerritorySession::placeFromMenu);
+    }
+
+    private static void placeFromMenu(ContainerSnapshot snapshot) {
+        if (inLoadoutEditor(snapshot)) {
+            place = Place.LOADOUT_EDIT;
+            editorName = editorNameOf(snapshot);
+        } else if (inLoadoutsMenu(snapshot)) {
+            place = Place.LOADOUTS;
+            editorName = null;
+        } else {
+            leaveLoadouts();
+        }
+    }
+
+    private static void backToEditor() {
+        step(fromOpen().activate(editorItem("Back")), TerritorySession::inLoadoutEditor, snapshot -> place = Place.LOADOUT_EDIT);
+    }
+
+    private static void exitEditor() {
+        step(fromOpen().activate(editorItem("Back")), s -> true, TerritorySession::placeFromMenu);
+    }
+
+    private static ContainerNavigation.Activation editorItem(String word) {
+        String lower = word.toLowerCase(Locale.ROOT);
+
+        return ContainerNavigation.Activation.item(i -> !isSign(i) && GuildProfile.clean(i.name()).toLowerCase(Locale.ROOT).contains(lower));
+    }
+
+    private static boolean isSign(ItemSnapshot item) {
+        return item.itemId().getPath().contains("sign");
+    }
+
+    private static boolean inLoadoutEditor(ContainerSnapshot snapshot) {
+        return GuildProfile.clean(snapshot.containerName()).startsWith("Territory Loadout:");
+    }
+
+    private static String editorNameOf(ContainerSnapshot snapshot) {
+        String title = GuildProfile.clean(snapshot.containerName());
+
+        return title.substring(title.indexOf(':') + 1).trim();
+    }
+
+    private static void parseEditor(ContainerSnapshot snapshot, LoadoutState st) {
+        if (snapshot == null) {
+            return;
+        }
+
+        for (ItemSnapshot item : snapshot.containerItems()) {
+            String name = GuildProfile.clean(item.name());
+            List<String> lore = GuildProfile.cleanLore(item);
+
+            if (isSign(item)) {
+                List<String> text = new ArrayList<>();
+
+                for (String line : lore) {
+                    if (!line.toLowerCase(Locale.ROOT).contains("click")) {
+                        text.add(line);
+                    }
+                }
+
+                st.description = String.join(" ", text);
+            } else if (name.contains("Route")) {
+                for (String line : lore) {
+                    if (line.startsWith("Style:")) {
+                        st.fastest = line.substring(6).trim().toLowerCase(Locale.ROOT).startsWith("fast");
+                        st.routeKnown = true;
+                    } else if (line.startsWith("Borders:")) {
+                        st.closed = line.substring(8).trim().toLowerCase(Locale.ROOT).startsWith("closed");
+                    }
+                }
+            } else if (name.equalsIgnoreCase("Taxes")) {
+                for (String line : lore) {
+                    Matcher m = PERCENT.matcher(line);
+
+                    if (!m.find()) {
+                        continue;
+                    }
+
+                    if (line.startsWith("Ally Tax")) {
+                        st.ally = Integer.parseInt(m.group("n"));
+                    } else if (line.startsWith("Tax")) {
+                        st.tax = Integer.parseInt(m.group("n"));
+                    }
+                }
+            }
+        }
+    }
+
+    private static void readStateLevels(ContainerSnapshot snapshot, LoadoutState st, boolean bonus) {
+        for (QuickAction action : ACTIONS) {
+            if (action.bonus() != bonus) {
+                continue;
+            }
+
+            int level = levelOf(snapshot, action);
+
+            if (level >= 0) {
+                st.levels.put(action.id(), level);
+            }
+        }
+    }
+
     private static void leaveLoadouts() {
         quietClose();
+        editorName = null;
         place = Place.CLOSED;
         atTerritory = null;
         lastSnapshot = null;
@@ -989,6 +1857,14 @@ public final class TerritorySession {
 
             case ApplyLoadout a -> { ; }
 
+            case LoadLoadout l -> { ; }
+
+            case EditLoadout e -> { ; }
+
+            case LoadoutChat c -> { ; }
+
+            case DeleteLoadout d -> { ; }
+
             case Level l -> {
                 int before = knownLevel(territory, l.action());
 
@@ -1111,14 +1987,44 @@ public final class TerritorySession {
 
     /** The server asks for the tax value in chat after the Taxes click; the queued value is sent as the answer */
     public static void onChat(String text) {
-        if (awaitingTax == null || !TAX_PROMPT.matcher(text).find()) {
+        if (!TAX_PROMPT.matcher(text).find()) {
+            return;
+        }
+
+        MinecraftClient client = MinecraftClient.getInstance();
+
+        if (awaitingTax == null) {
+            if (System.nanoTime() < cancelPromptUntil && client.getNetworkHandler() != null) {
+                cancelPromptUntil = 0;
+                client.getNetworkHandler().sendChatMessage("cancel");
+                WynnExtras.LOGGER.info("[GuildMap] Cancelled a late chat prompt");
+            }
+
             return;
         }
 
         Entry entry = awaitingTax;
-        SetTax t = (SetTax) entry.op;
-        MinecraftClient client = MinecraftClient.getInstance();
         awaitingTax = null;
+
+        if (entry.op instanceof LoadoutChat c) {
+            if (client.getNetworkHandler() != null) {
+                client.getNetworkHandler().sendChatMessage(c.value());
+                WynnExtras.LOGGER.info("[GuildMap] Sent loadout {} for '{}'", c.field(), c.name());
+            }
+
+            entry.clicks = 2;
+            queue.addFirst(entry);
+            hold(true);
+            awaitingReopen = true;
+            awaitingReopenSince = System.nanoTime();
+            place = Place.CLOSED;
+            editorName = null;
+            changed();
+
+            return;
+        }
+
+        SetTax t = (SetTax) entry.op;
 
         if (client.getNetworkHandler() != null) {
             client.getNetworkHandler().sendChatMessage(Integer.toString(t.value()));
@@ -1210,6 +2116,7 @@ public final class TerritorySession {
 
         if (awaitingTax != null) {
             left.add(awaitingTax);
+            cancelPromptUntil = System.nanoTime() + 15_000_000_000L;
         }
 
         for (Entry e : queue) {
@@ -1218,10 +2125,15 @@ public final class TerritorySession {
                 left.add(e);
             }
 
-            if (e.op instanceof ApplyLoadout) {
+            if (e.op instanceof ApplyLoadout || e.op instanceof LoadLoadout || e.op instanceof EditLoadout) {
                 e.clicks = 0;
                 e.restarted = false;
+                e.towerDone = false;
+                e.bonusDone = false;
             }
+
+            e.updates = 0;
+            e.updateSlot = -1;
         }
 
         generation++;
@@ -1525,6 +2437,20 @@ public final class TerritorySession {
 
             if (m.find()) {
                 return Integer.parseInt(m.group("n"));
+            }
+
+            m = LEVEL_LOOSE.matcher(name);
+
+            if (m.find()) {
+                return Integer.parseInt(m.group("n"));
+            }
+
+            for (String line : GuildProfile.cleanLore(item)) {
+                m = LEVEL_LOOSE.matcher(line);
+
+                if (m.find() && !line.toLowerCase(Locale.ROOT).contains("next")) {
+                    return Integer.parseInt(m.group("n"));
+                }
             }
         }
 
