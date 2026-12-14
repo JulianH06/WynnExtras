@@ -5,6 +5,10 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import julianh06.wynnextras.core.WynnExtras;
+import julianh06.wynnextras.features.guildmap.data.TerritoryData.Bounds;
+import julianh06.wynnextras.features.guildmap.data.TerritoryData.ResourceInfo;
+import julianh06.wynnextras.features.guildmap.data.TerritoryData.Snapshot;
+import julianh06.wynnextras.features.guildmap.data.TerritoryStore;
 import net.minecraft.client.MinecraftClient;
 
 import java.net.URI;
@@ -12,7 +16,15 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -20,7 +32,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class TerritoryState {
     private static final String TERRITORY_LIST_URL = "https://api.wynncraft.com/v3/guild/list/territory";
+    private static final String GUILD_COLOR_URL = "https://athena.wynntils.com/cache/get/territoryList";
     private static final long FETCH_RETRY_MS = 60_000L;
+    private static final long COLOR_REFRESH_MS = 120_000L;
     private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(5))
             .build();
@@ -33,6 +47,9 @@ public final class TerritoryState {
     private static double cachedX = Double.NaN;
     private static double cachedZ = Double.NaN;
     private static String cachedCurrentTerritory;
+    private static volatile long lastSuccess;
+    private static volatile long lastColorFetch;
+    private static volatile String status = "Waiting for data";
 
     private TerritoryState() {}
 
@@ -82,11 +99,46 @@ public final class TerritoryState {
         }
     }
 
+    public static void refresh(long maxAgeMs) {
+        long now = System.currentTimeMillis();
+        if (now - lastSuccess < maxAgeMs) { 
+            return;
+        }
+
+        // Back off
+        if (now - lastFetchAttempt < Math.min(FETCH_RETRY_MS, Math.max(2_000L, maxAgeMs))) {
+            return;
+        }
+
+        fetch(now);
+    }
+
+    public static String status() {
+        return status;
+    }
+
     private static void fetchIfNeeded() {
         if (!territories.isEmpty()) return;
         long now = System.currentTimeMillis();
-        if (now - lastFetchAttempt < FETCH_RETRY_MS || !FETCHING.compareAndSet(false, true)) return;
+
+        if (now - lastFetchAttempt < FETCH_RETRY_MS) {
+            return;
+        }
+
+        fetch(now);
+    }
+
+    private static void fetch(long now) {
+        if (!FETCHING.compareAndSet(false, true)) {
+            return;
+        }
+
         lastFetchAttempt = now;
+
+        if (now - lastColorFetch > COLOR_REFRESH_MS) {
+            lastColorFetch = now;
+            fetchGuildColors();
+        }
 
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(TERRITORY_LIST_URL))
@@ -105,8 +157,11 @@ public final class TerritoryState {
                     if (parsed.isEmpty()) return;
                     territories = parsed;
                     loggedFailure = false;
+                    lastSuccess = System.currentTimeMillis();
+                    status = "updated " + LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"));
                 })
                 .exceptionally(exception -> {
+                    status = "API unavailable";
                     if (!loggedFailure) {
                         loggedFailure = true;
                         WynnExtras.LOGGER.warn("Failed to load territory data", exception);
@@ -118,6 +173,9 @@ public final class TerritoryState {
 
     private static Map<String, TerritoryBounds> parseTerritories(String body) {
         Map<String, TerritoryBounds> parsed = new HashMap<>();
+        Map<String, Snapshot> snapshots = new HashMap<>();
+        Map<String, Bounds> areas = new HashMap<>();
+        Instant observed = Instant.now();
         JsonObject json = JsonParser.parseString(body).getAsJsonObject();
         for (Map.Entry<String, JsonElement> entry : json.entrySet()) {
             try {
@@ -135,9 +193,146 @@ public final class TerritoryState {
                 parsed.put(entry.getKey(), new TerritoryBounds(
                         Math.min(firstX, secondX), Math.min(firstZ, secondZ),
                         Math.max(firstX, secondX), Math.max(firstZ, secondZ)));
+                areas.put(entry.getKey(), new Bounds(
+                        Math.min(firstX, secondX), Math.min(firstZ, secondZ),
+                        Math.max(firstX, secondX), Math.max(firstZ, secondZ)));
+                snapshots.put(entry.getKey(), parseSnapshot(data, observed));
             } catch (RuntimeException ignored) {}
         }
+        if (!areas.isEmpty()) {
+            TerritoryStore.INSTANCE.replaceSource(TerritoryStore.API, snapshots, areas);
+        }
+
         return parsed;
+    }
+
+    private static Snapshot parseSnapshot(JsonObject t, Instant observed) {
+        String guildName = null, prefix = null, color = null;
+
+        if (t.get("guild") instanceof JsonObject guild && string(guild, "name") != null) {
+            guildName = string(guild, "name");
+            prefix = string(guild, "prefix");
+            if (prefix == null) prefix = "";
+            color = string(guild, "color");
+        }
+
+        Instant acquired = observed;
+        String acquiredText = string(t, "acquired");
+
+        if (acquiredText != null) {
+            try {
+                acquired = Instant.parse(acquiredText);
+            } catch (DateTimeParseException notInstant) {
+                try {
+                    acquired = java.time.OffsetDateTime.parse(acquiredText).toInstant();
+                } catch (DateTimeParseException ignored) { ; }
+            }
+        }
+
+        List<String> routes = new ArrayList<>();
+
+        if (t.get("links") instanceof JsonArray links) {
+            for (JsonElement link : links) if (link.isJsonPrimitive()) routes.add(link.getAsString());
+        }
+
+        List<ResourceInfo> resources = new ArrayList<>();
+
+        if (t.get("resources") instanceof JsonArray res) {
+            for (JsonElement element : res) {
+                if (!(element instanceof JsonObject r)) {
+                    continue;
+                }
+
+                String type = string(r, "type");
+                
+                if (type == null) {
+                    continue;
+                }
+
+                long generation = Math.max(0, number(r, "generation"));
+                long stored = number(r, "stored");
+                
+                if (generation == 0 && stored <= 0) {
+                    continue;
+                }
+                
+                String normalized = switch (type) {
+                    case "CROP" -> "CROPS";
+                    case "EMERALD" -> "EMERALDS";
+                    default -> type;
+                };
+
+                ResourceInfo re = new ResourceInfo(normalized, generation, stored, number(r, "limit"));
+
+                resources.add(re);
+            }
+        }
+
+        boolean hq = t.get("hq") != null && t.get("hq").isJsonPrimitive() && t.get("hq").getAsBoolean();
+        return new Snapshot(TerritoryStore.API, observed, guildName, prefix, color, acquired, hq,
+                List.copyOf(routes), title(string(t, "treasury")), title(string(t, "defences")), List.copyOf(resources));
+    }
+
+    private static void fetchGuildColors() {
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(GUILD_COLOR_URL))
+                .timeout(Duration.ofSeconds(20))
+                .GET()
+                .build();
+
+        HTTP_CLIENT.sendAsync(request, HttpResponse.BodyHandlers.ofString())
+                .thenAccept(response -> {
+                    if (response.statusCode() != 200) {
+                        return;
+                    }
+
+                    JsonObject json = JsonParser.parseString(response.body()).getAsJsonObject();
+                    
+                    for (Map.Entry<String, JsonElement> entry : json.entrySet()) {
+                        if (!(entry.getValue() instanceof JsonObject t) || !(t.get("guild") instanceof JsonObject guild)) {
+                            continue;
+                        }
+
+                        String prefix = string(guild, "prefix");
+                        String color = string(guild, "color");
+
+                        if (prefix != null && !prefix.isEmpty() && color != null && color.length() == 7) {
+                            TerritoryStore.INSTANCE.setGuildColor(prefix, color);
+                        }
+                    }
+                })
+                .exceptionally(exception -> null);
+    }
+
+    private static String string(JsonObject o, String name) {
+        JsonElement e = o.get(name);
+
+        String str;
+
+        if (e != null && e.isJsonPrimitive() && e.getAsJsonPrimitive().isString()) {
+            str = e.getAsString();
+        } else {
+            str = null;
+        }
+
+        return str;
+    }
+
+    private static long number(JsonObject o, String name) {
+        JsonElement e = o.get(name);
+        if (e == null || !e.isJsonPrimitive() || !e.getAsJsonPrimitive().isNumber()) return -1;
+        try { return e.getAsLong(); } catch (NumberFormatException ex) { return -1; }
+    }
+
+    // Normalise
+    public static String title(String s) {
+        if (s == null || s.isBlank()) {
+            return null;
+        }
+
+        return String.join(" ", Arrays.stream(s.replace('_', ' ').trim().split("\\s+"))
+                .map(w -> Character.toUpperCase(w.charAt(0)) + w.substring(1).toLowerCase(Locale.ROOT))
+                .toList());
     }
 
     public record TerritoryCenter(double x, double z) {}
