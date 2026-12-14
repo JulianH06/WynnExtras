@@ -8,12 +8,13 @@ import java.util.List;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gl.RenderPipelines;
+import net.minecraft.item.ItemStack;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 import org.lwjgl.glfw.GLFW;
 
-class ThemedButton extends Widget {
+public class ThemedButton extends Widget {
     private static List<Text> pendingTooltip;
     private final Runnable onPress;
     private Text message;
@@ -27,6 +28,8 @@ class ThemedButton extends Widget {
     private float textOffsetX;
     private float textOffsetY;
     private Identifier iconTexture;
+    private ItemStack iconItem;
+    private Runnable onRightPress;
     private int iconU;
     private int iconV;
     private int iconTextureWidth;
@@ -35,77 +38,77 @@ class ThemedButton extends Widget {
     private float hoverProgress;
     private float pressProgress;
 
-    ThemedButton(int x, int y, int width, int height, Text message, Runnable onPress) {
+    public ThemedButton(int x, int y, int width, int height, Text message, Runnable onPress) {
         super(x, y, width, height);
         setSkipRender(true);
         this.message = message;
         this.onPress = onPress;
     }
 
-    Text getMessage() {
+    public Text getMessage() {
         return message;
     }
 
-    void setMessage(Text message) {
+    public void setMessage(Text message) {
         this.message = message;
     }
 
-    void setX(int x) {
+    public void setX(int x) {
         setPosition(x, y);
     }
 
-    void setY(int y) {
+    public void setY(int y) {
         setPosition(x, y);
     }
 
-    ThemedButton setHoverText(Text hoverText) {
+    public ThemedButton setHoverText(Text hoverText) {
         return setHoverLines(hoverText == null ? null : List.of(hoverText));
     }
 
-    ThemedButton setHoverLines(List<Text> hoverText) {
+    public ThemedButton setHoverLines(List<Text> hoverText) {
         this.hoverText = hoverText == null ? null : List.copyOf(hoverText);
         if (this.isHovered() && this.hoverText != null) pendingTooltip = this.hoverText;
         return this;
     }
 
-    ThemedButton setSelected(boolean selected) {
+    public ThemedButton setSelected(boolean selected) {
         this.selected = selected;
         return this;
     }
 
-    ThemedButton setSelectedColor(int color) {
+    public ThemedButton setSelectedColor(int color) {
         selectedColor = color;
         return this;
     }
 
-    ThemedButton setSelectedBorderHighlight() {
+    public ThemedButton setSelectedBorderHighlight() {
         selectedBorderHighlight = true;
         return this;
     }
 
-    ThemedButton setSelectedHoverHighlight(boolean selected) {
+    public ThemedButton setSelectedHoverHighlight(boolean selected) {
         this.selected = selected;
         selectedHoverHighlight = true;
         return this;
     }
 
-    ThemedButton setTextColor(int color) {
+    public ThemedButton setTextColor(int color) {
         textColor = color;
         return this;
     }
 
-    ThemedButton setTextScale(float textScale) {
+    public ThemedButton setTextScale(float textScale) {
         this.textScale = textScale;
         return this;
     }
 
-    ThemedButton setTextOffset(float x, float y) {
+    public ThemedButton setTextOffset(float x, float y) {
         textOffsetX = x;
         textOffsetY = y;
         return this;
     }
 
-    ThemedButton setIcon(Identifier texture, int u, int v, int textureWidth, int textureHeight) {
+    public ThemedButton setIcon(Identifier texture, int u, int v, int textureWidth, int textureHeight) {
         iconTexture = texture;
         iconU = u;
         iconV = v;
@@ -114,17 +117,31 @@ class ThemedButton extends Widget {
         return this;
     }
 
-    static List<Text> takePendingTooltip() {
+    /** Draws an item as the icon instead of a texture (used where WE has no matching icon texture). */
+    public ThemedButton setItemIcon(ItemStack item) {
+        iconItem = item;
+        return this;
+    }
+
+    /** Called on right click; without one, right clicks are ignored. */
+    public ThemedButton setOnRightPress(Runnable onRightPress) {
+        this.onRightPress = onRightPress;
+        return this;
+    }
+
+    public static List<Text> takePendingTooltip() {
         List<Text> tooltip = pendingTooltip;
         pendingTooltip = null;
         return tooltip;
     }
 
     protected boolean onClick(int button) {
-        if (button != GLFW.GLFW_MOUSE_BUTTON_LEFT) return false;
+        Runnable action = button == GLFW.GLFW_MOUSE_BUTTON_LEFT ? onPress
+                : button == GLFW.GLFW_MOUSE_BUTTON_RIGHT ? onRightPress : null;
+        if (action == null || !isEnabled()) return false;
         pressProgress = 1.0F;
         playClickSound();
-        onPress.run();
+        action.run();
         return true;
     }
 
@@ -184,7 +201,15 @@ class ThemedButton extends Widget {
                 : textColor == null ? UiTheme.DISABLED : textColor;
 
         UiTheme.drawRoundedBox(context, ui, getX(), getY(), getWidth(), getHeight(), background, border);
-        if (iconTexture != null) {
+        if (iconItem != null) {
+            boolean iconOnly = getMessage().getString().isEmpty();
+            int iconX = iconOnly ? getX() + (getWidth() - 16) / 2 : getX() + 4;
+            int iconY = getY() + (getHeight() - 16) / 2;
+            ui.drawItem(iconItem, iconX, iconY);
+            if (!iconOnly) {
+                drawScaledText(ui, iconX + 16 + 4 + textOffsetX, getY() + getHeight() / 2.0F + textOffsetY, text, false);
+            }
+        } else if (iconTexture != null) {
             int iconSize = Math.min(18, getHeight() - 4);
             int iconX = getX() + 5;
             int iconY = getY() + (getHeight() - iconSize) / 2;

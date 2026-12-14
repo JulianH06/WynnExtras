@@ -8,14 +8,24 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.sound.SoundEvents;
 import org.lwjgl.glfw.GLFW;
 
-final class PlannerSlider extends Widget {
+public final class PlannerSlider extends Widget {
     private static final int KNOB_WIDTH = 16;
     private final IntSupplier value;
     private final IntSupplier maximum;
     private final IntConsumer change;
     private boolean dragging;
+    private Runnable onRelease;
 
-    PlannerSlider(int x, int y, int width, int height,
+    public PlannerSlider setOnRelease(Runnable onRelease) {
+        this.onRelease = onRelease;
+        return this;
+    }
+
+    public boolean isDragging() {
+        return dragging;
+    }
+
+    public PlannerSlider(int x, int y, int width, int height,
             IntSupplier value, IntSupplier maximum, IntConsumer change) {
         super(x, y, width, height);
         this.value = value;
@@ -59,6 +69,7 @@ final class PlannerSlider extends Widget {
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         if (!dragging || button != GLFW.GLFW_MOUSE_BUTTON_LEFT) return false;
         dragging = false;
+        if (onRelease != null) onRelease.run();
         return true;
     }
 

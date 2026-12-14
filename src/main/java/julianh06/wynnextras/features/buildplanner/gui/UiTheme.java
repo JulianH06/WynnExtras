@@ -4,23 +4,23 @@ import julianh06.wynnextras.utils.UI.UIUtils;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 
-final class UiTheme {
-    static final int BACKGROUND = 0xFF09090B;
-    static final int PANEL = 0xFF141416;
-    static final int SURFACE = 0xFF202023;
-    static final int BORDER = 0xFF3B3B40;
-    static final int TEXT = 0xFFFFFFFF;
-    static final int MUTED = 0xFFAAA7A2;
-    static final int DISABLED = 0xFF77777D;
-    static final int SHADOW = 0x88000000;
+public final class UiTheme {
+    public static final int BACKGROUND = 0xFF09090B;
+    public static final int PANEL = 0xFF141416;
+    public static final int SURFACE = 0xFF202023;
+    public static final int BORDER = 0xFF3B3B40;
+    public static final int TEXT = 0xFFFFFFFF;
+    public static final int MUTED = 0xFFAAA7A2;
+    public static final int DISABLED = 0xFF77777D;
+    public static final int SHADOW = 0x88000000;
 
     private UiTheme() {}
 
-    static int hoverBackground() {
+    public static int hoverBackground() {
         return 0xFF323235;
     }
 
-    static float approach(float current, float target, float speed, float elapsedSeconds) {
+    public static float approach(float current, float target, float speed, float elapsedSeconds) {
         if (elapsedSeconds <= 0.0F) {
             return current;
         }
@@ -28,7 +28,7 @@ final class UiTheme {
         return current + (target - current) * amount;
     }
 
-    static int lerpColor(int from, int to, float amount) {
+    public static int lerpColor(int from, int to, float amount) {
         float clamped = Math.max(0.0F, Math.min(1.0F, amount));
         int alpha = lerpChannel(from >>> 24, to >>> 24, clamped);
         int red = lerpChannel(from >>> 16 & 0xFF, to >>> 16 & 0xFF, clamped);
@@ -37,16 +37,16 @@ final class UiTheme {
         return alpha << 24 | red << 16 | green << 8 | blue;
     }
 
-    static int withAlpha(int color, int alpha) {
+    public static int withAlpha(int color, int alpha) {
         return Math.max(0, Math.min(255, alpha)) << 24 | color & 0xFFFFFF;
     }
 
-    static void drawPanel(DrawContext context, UIUtils ui, int x, int y, int width, int height) {
+    public static void drawPanel(DrawContext context, UIUtils ui, int x, int y, int width, int height) {
         fillRounded(ui, x + 2, y + 3, width, height, SHADOW);
         drawRoundedBox(context, ui, x, y, width, height, PANEL, BORDER);
     }
 
-    static void drawSquarePanel(UIUtils ui, int x, int y, int width, int height) {
+    public static void drawSquarePanel(UIUtils ui, int x, int y, int width, int height) {
         ui.fill(x + 2, y + 3, x + width + 2, y + height + 3, SHADOW);
         ui.fill(x, y, x + width, y + height, BORDER);
         ui.fill(x + 1, y + 1, x + width - 1, y + height - 1, PANEL);
@@ -55,12 +55,12 @@ final class UiTheme {
         }
     }
 
-    static void drawRoundedBox(
+    public static void drawRoundedBox(
             DrawContext context, UIUtils ui, int x, int y, int width, int height, int background, int border) {
         drawRoundedBox(context, ui, x, y, width, height, background, border, false);
     }
 
-    static void drawCompactRoundedBox(
+    public static void drawCompactRoundedBox(
             DrawContext context, UIUtils ui, int x, int y, int width, int height, int background, int border) {
         drawRoundedBox(context, ui, x, y, width, height, background, border, true);
     }
@@ -130,7 +130,7 @@ final class UiTheme {
         ui.fill(x + 2 * stepX, y + height - stepY, x + width - 2 * stepX, y + height, color);
     }
 
-    static void enableScissor(DrawContext context, UIUtils ui, int left, int top, int right, int bottom) {
+    public static void enableScissor(DrawContext context, UIUtils ui, int left, int top, int right, int bottom) {
         var matrices = context.getMatrices();
         int x = Math.round(ui.sx(left));
         int y = Math.round(ui.sy(top));
