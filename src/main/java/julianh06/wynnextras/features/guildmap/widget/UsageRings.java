@@ -10,7 +10,7 @@ import java.util.List;
 
 /** Ported from SlateEco's UsageRingChart */
 public class UsageRings extends Widget {
-    public record Ring(String type, String label, long produced, long used, int color) {}
+    public record Ring(String type, String label, long produced, long used, long own, int color) {}
 
     private static final int OVER_COLOR = 0xFFFF5555;
     private static final float GAP_RATIO = 0.25f;
@@ -81,6 +81,15 @@ public class UsageRings extends Widget {
                 }
 
                 arc(ctx, cx, cy, mid, drawn, 0, fill * Math.PI * 2, color);
+                double own = 0;
+
+                if (ring.produced() > 0) {
+                    own = Math.min(fill, (double) ring.own() / ring.produced());
+                }
+
+                if (own > 0) {
+                    arc(ctx, cx, cy, mid, drawn, 0, own * Math.PI * 2, UiTheme.lerpColor(color, 0xFFFFFFFF, 0.55f));
+                }
             }
 
             if (ring.used() > ring.produced() && ring.produced() > 0) {
