@@ -16,6 +16,7 @@ import julianh06.wynnextras.features.guildmap.map.MapTooltip;
 import julianh06.wynnextras.features.guildmap.widget.GuildMapIcons;
 import julianh06.wynnextras.features.guildmap.widget.IconSwitch;
 import julianh06.wynnextras.features.guildmap.widget.MapTooltipBox;
+import julianh06.wynnextras.features.guildmap.widget.UsagePanel;
 import julianh06.wynnextras.features.guildmap.widget.LayoutBox;
 import julianh06.wynnextras.features.guildmap.widget.MapView;
 import julianh06.wynnextras.features.guildmap.widget.TextLabel;
@@ -52,6 +53,8 @@ public class GuildMapScreen extends WEScreen {
     // The view and markers survive close/open so the map reopens where it was left
     private static double viewX = Double.NaN, viewZ, viewZoom = DEFAULT_ZOOM;
     private static final List<MapScene.Marker> MARKERS = new ArrayList<>();
+    private static int usageX = 40, usageY = 60, usageWidth = -1, usageHeight = -1;
+    private static boolean usageShown;
 
     private final MapView map = new MapView();
     private final MapScene.Highlight highlight = new MapScene.Highlight();
@@ -60,6 +63,7 @@ public class GuildMapScreen extends WEScreen {
     private TextLabel tickLabel;
     private String tickText = "";
     private ThemedButton filterButton;
+    private UsagePanel usagePanel;
     private int builtGuild = -1;
     private IconSwitch labelSwitch, modeSwitch;
 
@@ -131,6 +135,7 @@ public class GuildMapScreen extends WEScreen {
 
         buildRail();
         buildTickTimer();
+        buildUsagePanel();
 
         GuildProfile.onMapOpened(client);
         TerritoryState.initialize();
@@ -264,7 +269,7 @@ public class GuildMapScreen extends WEScreen {
         filterButton.setSelectedBorderHighlight().setSelected(cfg().onlyMyGuild);
         rail.add(filterButton);
         rail.add(railButton(GuildMapIcons.loadouts(), "Loadouts (coming soon)", false, null));
-        rail.add(railButton(GuildMapIcons.usage(), "Usage and production (coming soon)", false, null));
+        rail.add(railButton(GuildMapIcons.usage(), "Usage and production", true, this::toggleUsage));
         rail.add(railButton(GuildMapIcons.analysis(), "Analysis (coming soon)", false, null));
         rail.add(railButton(GuildMapIcons.settings(), "Guild map settings (coming soon)", false, null));
         rail.add(reloadButton());
@@ -303,6 +308,29 @@ public class GuildMapScreen extends WEScreen {
         button.setEnabled(enabled);
 
         return button;
+    }
+
+    private void buildUsagePanel() {
+        usagePanel = new UsagePanel(usageX, usageY, GuildMapScreen::cfg);
+
+        if (usageWidth > 0) {
+            usagePanel.setSize(usageWidth, usageHeight);
+        }
+
+        usagePanel.onClose(() -> usageShown = false);
+        usagePanel.setVisible(usageShown);
+        addRoot(usagePanel);
+        usagePanel.clampTo(screenWidth, screenHeight);
+    }
+
+    private void toggleUsage() {
+        usageShown = !usageShown;
+        usagePanel.setVisible(usageShown);
+        usagePanel.clampTo(screenWidth, screenHeight);
+    }
+
+    private boolean overUsage(double mx, double my) {
+        return usagePanel != null && usagePanel.isVisible() && usagePanel.contains((int) mx, (int) my);
     }
 
     private void buildTickTimer() {
@@ -423,6 +451,14 @@ public class GuildMapScreen extends WEScreen {
         refreshTimers();
         refreshScene();
         updateTickTimer();
+
+        if (usagePanel != null) {
+            usagePanel.update();
+            usageX = usagePanel.getX();
+            usageY = usagePanel.getY();
+            usageWidth = usagePanel.getWidth();
+            usageHeight = usagePanel.getHeight();
+        }
     }
 
     private void updateTickTimer() {
@@ -448,6 +484,10 @@ public class GuildMapScreen extends WEScreen {
             // Rail buttons are ThemedButtons, which keep their text tooltip in their own slot
             MapTooltipBox tooltip = MapTooltipBox.take();
             List<Text> buttonTooltip = ThemedButton.takePendingTooltip();
+
+            if (buttonTooltip == null && usagePanel != null) {
+                buttonTooltip = usagePanel.hoveredTooltip();
+            }
 
             if (tooltip == null && buttonTooltip != null) {
                 tooltip = MapTooltipBox.of(buttonTooltip);
@@ -644,7 +684,7 @@ public class GuildMapScreen extends WEScreen {
     private void updateHover(int mouseX, int mouseY, float dt) {
         TerritoryView target = null;
 
-        if (!closing && !overRail(mouseY) && !map.isDragging()) {
+        if (!closing && !overRail(mouseY) && !overUsage(mouseX, mouseY) && !map.isDragging()) {
             target = territoryAt(map.toWorldX(mouseX), map.toWorldZ(mouseY));
         }
 

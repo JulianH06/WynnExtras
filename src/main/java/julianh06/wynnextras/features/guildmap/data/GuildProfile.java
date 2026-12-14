@@ -138,6 +138,13 @@ public final class GuildProfile {
         }
     }
 
+    /** Every territory read from the guild's Territories menu */
+    public static List<TerritoryDetail> details() {
+        synchronized (GATE) {
+            return List.copyOf(details.values());
+        }
+    }
+
     public static double resourceTickRemaining() {
         if (tickPeriod <= 0) {
             return -1;

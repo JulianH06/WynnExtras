@@ -1,0 +1,243 @@
+package julianh06.wynnextras.features.guildmap.widget;
+
+import julianh06.wynnextras.config.GuildMapConfig;
+import julianh06.wynnextras.core.WynnExtras;
+import julianh06.wynnextras.features.buildplanner.gui.UiTheme;
+import julianh06.wynnextras.features.guildmap.data.GuildUsage;
+import julianh06.wynnextras.utils.UI.Widget;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.font.TextRenderer;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.text.Text;
+
+import java.text.DecimalFormat;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Supplier;
+
+/** Ported from SlateEco's UsagePopup */
+public class UsagePanel extends MovableModal {
+    private static final long REFRESH_NANOS = 500_000_000L;
+    private static final int RED = 0xFFFF5555;
+    private static final int EMERALD_COLOR = 0xFF55FF55;
+    private static final String[] NAMES = {"Emerald", "Ore", "Crop", "Wood", "Fish"};
+
+    private final Supplier<GuildMapConfig> config;
+    private final Table table = new Table();
+    private final UsageRings rings = new UsageRings();
+    private GuildUsage.Totals totals;
+    private long refreshedAt;
+
+    public UsagePanel(int x, int y, Supplier<GuildMapConfig> config) {
+        super("Usage and production", x, y, 400, 170, LayoutBox.row().gap(10).align(LayoutBox.Align.STRETCH));
+        this.config = config;
+        body().add(table, Table.WIDTH, 0);
+        body().add(rings, 0, 1);
+        minSize(Table.WIDTH + 100, 150);
+    }
+
+    public void update() {
+        long now = System.nanoTime();
+
+        if (!visible || totals != null && now - refreshedAt < REFRESH_NANOS) {
+            return;
+        }
+
+        refreshedAt = now;
+        totals = GuildUsage.compute();
+        List<UsageRings.Ring> list = new ArrayList<>();
+
+        for (int i = 0; i < GuildUsage.RESOURCES.size(); i++) {
+            String type = GuildUsage.RESOURCES.get(i);
+            list.add(new UsageRings.Ring(NAMES[i], totals.production().get(type), totals.usage().get(type), colorOf(type)));
+        }
+
+        rings.rings(list);
+    }
+
+    public List<Text> hoveredTooltip() {
+        if (!visible) {
+            return null;
+        }
+
+        List<Text> lines = rings.hoveredTooltip();
+
+        if (lines == null) {
+            lines = table.hoveredTooltip();
+        }
+
+        return lines;
+    }
+
+    @Override
+    public boolean contains(int mouseX, int mouseY) {
+        return mouseX >= x && mouseY >= y && mouseX < x + width && mouseY < y + height;
+    }
+
+    private int colorOf(String type) {
+        GuildMapConfig c = config.get();
+        String hex;
+
+        switch (type) {
+            case "ORE":
+                hex = c.colorOre;
+                break;
+
+            case "WOOD":
+                hex = c.colorWood;
+                break;
+
+            case "FISH":
+                hex = c.colorFish;
+                break;
+
+            case "CROPS":
+                hex = c.colorCrops;
+                break;
+
+            default:
+                return EMERALD_COLOR;
+        }
+
+        try {
+            return 0xFF000000 | Integer.parseInt(hex.replace("#", "").substring(0, 6), 16);
+        } catch (RuntimeException e) {
+            WynnExtras.LOGGER.debug("Bad resource colour {}", hex, e);
+
+            return UiTheme.TEXT;
+        }
+    }
+
+    static String compact(long value) {
+        long abs = Math.abs(value);
+        String text;
+
+        if (abs >= 1_000_000) {
+            text = new DecimalFormat("0.##").format(abs / 1_000_000.0) + "M";
+        } else if (abs >= 10_000) {
+            text = new DecimalFormat("0.#").format(abs / 1000.0) + "k";
+        } else {
+            text = Long.toString(abs);
+        }
+
+        if (value < 0) {
+            return "-" + text;
+        }
+
+        return text;
+    }
+
+    static String full(long value) {
+        return new DecimalFormat("#,##0").format(value);
+    }
+
+    private final class Table extends Widget {
+        static final int NAME = 48, NUMBER = 58, PERCENT = 44;
+        static final int WIDTH = NAME + NUMBER * 3 + PERCENT;
+        static final int ROW = 13;
+        private static final String[] HEADERS = {"", "Production", "Usage", "Net", "%"};
+
+        private List<Text> hoverLines;
+
+        Table() {
+            super(0, 0, WIDTH, ROW * 7);
+        }
+
+        List<Text> hoveredTooltip() {
+            return hoverLines;
+        }
+
+        @Override
+        public boolean contains(int mouseX, int mouseY) {
+            return mouseX >= x && mouseY >= y && mouseX < x + width && mouseY < y + height;
+        }
+
+        @Override
+        protected void drawContent(DrawContext ctx, int mouseX, int mouseY, float tickDelta) {
+            TextRenderer renderer = MinecraftClient.getInstance().textRenderer;
+            hoverLines = null;
+
+            for (int c = 0; c < HEADERS.length; c++) {
+                cell(renderer, c, 0, HEADERS[c], UiTheme.MUTED);
+            }
+
+            ui.fill(x, y + ROW - 2, x + width, y + ROW - 1, UiTheme.BORDER);
+
+            if (totals == null) {
+                return;
+            }
+
+            for (int i = 0; i < GuildUsage.RESOURCES.size(); i++) {
+                String type = GuildUsage.RESOURCES.get(i);
+                long produced = totals.production().get(type), used = totals.usage().get(type);
+                long net = produced - used;
+                int row = i + 1;
+                int netColor = UiTheme.TEXT;
+                int percentColor = UiTheme.TEXT;
+                String percent = "0%";
+
+                if (net < 0) {
+                    netColor = RED;
+                }
+
+                if (produced > 0) {
+                    double share = used * 100.0 / produced;
+                    percent = new DecimalFormat("0.#").format(share) + "%";
+
+                    if (share > 100) {
+                        percentColor = RED;
+                    }
+                } else if (used > 0) {
+                    percent = "∞";
+                    percentColor = RED;
+                }
+
+                cell(renderer, 0, row, NAMES[i], colorOf(type));
+                cell(renderer, 1, row, compact(produced), UiTheme.TEXT);
+                cell(renderer, 2, row, compact(used), UiTheme.TEXT);
+                cell(renderer, 3, row, compact(net), netColor);
+                cell(renderer, 4, row, percent, percentColor);
+
+                int top = y + row * ROW;
+
+                if (hovered && mouseY >= top && mouseY < top + ROW) {
+                    hoverLines = List.of(
+                            Text.literal(NAMES[i]).withColor(colorOf(type) & 0xFFFFFF),
+                            Text.literal("Production: " + full(produced) + " / h"),
+                            Text.literal("Usage: " + full(used) + " / h"),
+                            Text.literal("Net: " + full(net) + " / h"));
+                }
+            }
+
+            String footer = totals.territories() + " territories";
+
+            if (totals.territories() == 0) {
+                footer = "Waiting for the Territories menu";
+            }
+
+            ui.drawTextWithShadow(renderer, footer, x, y + 6 * ROW + 3, UiTheme.MUTED);
+        }
+
+        private void cell(TextRenderer renderer, int column, int row, String text, int color) {
+            int left = x;
+            int columnWidth = NAME;
+
+            if (column > 0) {
+                left = x + NAME + (column - 1) * NUMBER;
+                columnWidth = NUMBER;
+            }
+
+            if (column == 4) {
+                columnWidth = PERCENT;
+            }
+
+            int textX = left;
+
+            if (column > 0) {
+                textX = left + columnWidth - renderer.getWidth(text) - 2;
+            }
+
+            ui.drawTextWithShadow(renderer, text, textX, y + row * ROW + 1, color);
+        }
+    }
+}
