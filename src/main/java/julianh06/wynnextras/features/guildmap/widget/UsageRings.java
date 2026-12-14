@@ -10,13 +10,14 @@ import java.util.List;
 
 /** Ported from SlateEco's UsageRingChart */
 public class UsageRings extends Widget {
-    public record Ring(String label, long produced, long used, int color) {}
+    public record Ring(String type, String label, long produced, long used, int color) {}
 
     private static final int OVER_COLOR = 0xFFFF5555;
     private static final float GAP_RATIO = 0.25f;
 
     private List<Ring> rings = List.of();
     private List<Text> hoverLines;
+    private String hoverType;
 
     public UsageRings() {
         super(0, 0, 120, 120);
@@ -24,6 +25,11 @@ public class UsageRings extends Widget {
 
     public void rings(List<Ring> rings) {
         this.rings = List.copyOf(rings);
+    }
+
+    /** Resource type of the ring under the mouse, null when none */
+    public String hoveredType() {
+        return hoverType;
     }
 
     public List<Text> hoveredTooltip() {
@@ -38,6 +44,7 @@ public class UsageRings extends Widget {
     @Override
     protected void drawContent(DrawContext ctx, int mouseX, int mouseY, float tickDelta) {
         hoverLines = null;
+        hoverType = null;
 
         if (rings.isEmpty()) {
             return;
@@ -60,6 +67,7 @@ public class UsageRings extends Widget {
             if (hover) {
                 drawn = thickness + 1.5f;
                 hoverLines = tooltip(ring);
+                hoverType = ring.type();
             }
 
             arc(ctx, cx, cy, mid, drawn, 0, Math.PI * 2, UiTheme.withAlpha(0xFFFFFF, 0x2A));
@@ -103,7 +111,8 @@ public class UsageRings extends Widget {
         return List.of(
                 Text.literal(ring.label()).withColor(ring.color() & 0xFFFFFF),
                 Text.literal("Production: " + UsagePanel.full(ring.produced()) + " / h"),
-                Text.literal("Usage: " + UsagePanel.full(ring.used()) + " / h (" + share + ")"));
+                Text.literal("Usage: " + UsagePanel.full(ring.used()) + " / h (" + share + ")"),
+                Text.literal("Click to show its users on the map").withColor(UiTheme.MUTED & 0xFFFFFF));
     }
 
     /** Angles start at the top and run clockwise */

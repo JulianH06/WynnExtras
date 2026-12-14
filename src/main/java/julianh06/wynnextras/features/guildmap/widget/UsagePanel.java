@@ -4,15 +4,19 @@ import julianh06.wynnextras.config.GuildMapConfig;
 import julianh06.wynnextras.core.WynnExtras;
 import julianh06.wynnextras.features.buildplanner.gui.UiTheme;
 import julianh06.wynnextras.features.guildmap.data.GuildUsage;
+import julianh06.wynnextras.utils.MinecraftUtils;
 import julianh06.wynnextras.utils.UI.Widget;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
+import org.lwjgl.glfw.GLFW;
 
 import java.text.DecimalFormat;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /** Ported from SlateEco's UsagePopup */
@@ -26,6 +30,7 @@ public class UsagePanel extends MovableModal {
     private final Table table = new Table();
     private final UsageRings rings = new UsageRings();
     private GuildUsage.Totals totals;
+    private Consumer<String> onPick;
     private long refreshedAt;
 
     public UsagePanel(int x, int y, Supplier<GuildMapConfig> config) {
@@ -34,6 +39,33 @@ public class UsagePanel extends MovableModal {
         body().add(table, Table.WIDTH, 0);
         body().add(rings, 0, 1);
         minSize(Table.WIDTH + 100, 150);
+    }
+
+    /** Runs with a resource type when its row or ring is clicked */
+    public UsagePanel onPick(Consumer<String> onPick) {
+        this.onPick = onPick;
+
+        return this;
+    }
+
+    @Override
+    public boolean mouseClicked(double mx, double my, int button) {
+        if (visible && button == GLFW.GLFW_MOUSE_BUTTON_LEFT && onPick != null) {
+            String type = rings.hoveredType();
+
+            if (type == null) {
+                type = table.hoveredType();
+            }
+
+            if (type != null) {
+                MinecraftUtils.playSoundUI(SoundEvents.UI_BUTTON_CLICK.value());
+                onPick.accept(type);
+
+                return true;
+            }
+        }
+
+        return super.mouseClicked(mx, my, button);
     }
 
     public void update() {
@@ -49,7 +81,7 @@ public class UsagePanel extends MovableModal {
 
         for (int i = 0; i < GuildUsage.RESOURCES.size(); i++) {
             String type = GuildUsage.RESOURCES.get(i);
-            list.add(new UsageRings.Ring(NAMES[i], totals.production().get(type), totals.usage().get(type), colorOf(type)));
+            list.add(new UsageRings.Ring(type, NAMES[i], totals.production().get(type), totals.usage().get(type), colorOf(type)));
         }
 
         rings.rings(list);
@@ -108,7 +140,7 @@ public class UsagePanel extends MovableModal {
         }
     }
 
-    static String compact(long value) {
+    public static String compact(long value) {
         long abs = Math.abs(value);
         String text;
 
@@ -138,6 +170,7 @@ public class UsagePanel extends MovableModal {
         private static final String[] HEADERS = {"", "Production", "Usage", "Net", "%"};
 
         private List<Text> hoverLines;
+        private String hoverType;
 
         Table() {
             super(0, 0, WIDTH, ROW * 7);
@@ -145,6 +178,10 @@ public class UsagePanel extends MovableModal {
 
         List<Text> hoveredTooltip() {
             return hoverLines;
+        }
+
+        String hoveredType() {
+            return hoverType;
         }
 
         @Override
@@ -156,6 +193,7 @@ public class UsagePanel extends MovableModal {
         protected void drawContent(DrawContext ctx, int mouseX, int mouseY, float tickDelta) {
             TextRenderer renderer = MinecraftClient.getInstance().textRenderer;
             hoverLines = null;
+            hoverType = null;
 
             for (int c = 0; c < HEADERS.length; c++) {
                 cell(renderer, c, 0, HEADERS[c], UiTheme.MUTED);
@@ -201,11 +239,14 @@ public class UsagePanel extends MovableModal {
                 int top = y + row * ROW;
 
                 if (hovered && mouseY >= top && mouseY < top + ROW) {
+                    hoverType = type;
+                    ui.fill(x, top, x + width, top + ROW, UiTheme.withAlpha(0xFFFFFF, 0x18));
                     hoverLines = List.of(
                             Text.literal(NAMES[i]).withColor(colorOf(type) & 0xFFFFFF),
                             Text.literal("Production: " + full(produced) + " / h"),
                             Text.literal("Usage: " + full(used) + " / h"),
-                            Text.literal("Net: " + full(net) + " / h"));
+                            Text.literal("Net: " + full(net) + " / h"),
+                            Text.literal("Click to show its users on the map").withColor(UiTheme.MUTED & 0xFFFFFF));
                 }
             }
 

@@ -31,6 +31,7 @@ public class IconSwitch extends Widget {
 
     private final List<Cell> cells = new ArrayList<>();
     private final IntConsumer onChange;
+    private IntConsumer onCellClick;
     private int selected;
     private float slide = -1;
     private long lastFrame;
@@ -47,6 +48,31 @@ public class IconSwitch extends Widget {
 
         select(selected, false);
         onResize(width, height);
+    }
+
+    /** Runs on every click of an enabled entry, also when it is already selected */
+    public IconSwitch onCellClick(IntConsumer onCellClick) {
+        this.onCellClick = onCellClick;
+
+        return this;
+    }
+
+    public int cellX(int index) {
+        return x + PAD + index * cellWidth(width);
+    }
+
+    public int cellWidth() {
+        return cellWidth(width);
+    }
+
+    public int hoveredIndex() {
+        for (Cell cell : cells) {
+            if (cell.isHovered() && cell.item.enabled()) {
+                return cell.index;
+            }
+        }
+
+        return -1;
     }
 
     public int selected() {
@@ -186,6 +212,10 @@ public class IconSwitch extends Widget {
             }
 
             select(index, true);
+
+            if (onCellClick != null) {
+                onCellClick.accept(index);
+            }
 
             return true;
         }

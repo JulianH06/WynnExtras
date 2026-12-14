@@ -452,7 +452,11 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
                         () -> config.warDpsEnabled, v -> config.warDpsEnabled = v))
                 .add(toggle("War Beacon (EXPERIMENTAL)", "Green beacon beam at the soonest war territory (Experimental, might not render correctly)",
                         () -> config.warBeaconEnabled, v -> config.warBeaconEnabled = v))
-            .sub("Guild Map")
+            .endSub();
+
+        // ===== GUILD MAP =====
+        category("Guild Map", 0xFF2BB5A0)
+            .sub("General")
                 .add(toggle("Open animation", "Fade the guild map in and out",
                         () -> map.openAnimation, v -> map.openAnimation = v))
                 .add(toggle("Dim background", "Darken the world behind the guild map",

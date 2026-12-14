@@ -21,6 +21,8 @@ public class MovableModal extends Widget {
     private boolean moving, resizing;
     private double grabX, grabY;
     private Runnable onClose;
+    // Area the modal is kept inside while moved or resized; none until set
+    private int boundsWidth = -1, boundsHeight = -1;
 
     public MovableModal(String title, int x, int y, int width, int height, LayoutBox body) {
         super(x, y, width, height);
@@ -51,6 +53,14 @@ public class MovableModal extends Widget {
 
     public MovableModal resizable(boolean resizable) {
         this.resizable = resizable;
+
+        return this;
+    }
+
+    /** Keeps the modal inside 0..width by 0..height while it is dragged or resized */
+    public MovableModal bounds(int width, int height) {
+        boundsWidth = width;
+        boundsHeight = height;
 
         return this;
     }
@@ -156,14 +166,30 @@ public class MovableModal extends Widget {
     @Override
     public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
         if (resizing) {
-            setSize(Math.max(minWidth, (int) Math.round(mx + grabX) - x), Math.max(minHeight, (int) Math.round(my + grabY) - y));
+            int newWidth = (int) Math.round(mx + grabX) - x;
+            int newHeight = (int) Math.round(my + grabY) - y;
+
+            if (boundsWidth > 0) {
+                newWidth = Math.min(newWidth, boundsWidth - x);
+                newHeight = Math.min(newHeight, boundsHeight - y);
+            }
+
+            setSize(Math.max(minWidth, newWidth), Math.max(minHeight, newHeight));
             relayout();
 
             return true;
         }
 
         if (moving) {
-            translate((int) Math.round(mx - grabX) - x, (int) Math.round(my - grabY) - y);
+            int newX = (int) Math.round(mx - grabX);
+            int newY = (int) Math.round(my - grabY);
+
+            if (boundsWidth > 0) {
+                newX = Math.clamp(newX, 0, Math.max(0, boundsWidth - width));
+                newY = Math.clamp(newY, 0, Math.max(0, boundsHeight - height));
+            }
+
+            translate(newX - x, newY - y);
 
             return true;
         }

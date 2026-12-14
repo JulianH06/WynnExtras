@@ -28,6 +28,8 @@ public final class GuildMapIcons {
     public static ItemStack byDefence() { return new ItemStack(Items.SHIELD); }
     public static ItemStack byProduction() { return new ItemStack(Items.EMERALD); }
     public static ItemStack byTreasury() { return new ItemStack(Items.GOLD_INGOT); }
+    public static ItemStack byUsage() { return new ItemStack(Items.PINK_DYE); }
+    public static ItemStack serverMenu() { return new ItemStack(Items.CHEST); }
 
     // Territory popup
     public static ItemStack back() { return new ItemStack(Items.ARROW); }
