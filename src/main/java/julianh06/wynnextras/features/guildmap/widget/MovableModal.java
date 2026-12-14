@@ -13,7 +13,7 @@ public class MovableModal extends Widget {
     private static final int TITLE_HEIGHT = 18;
     private static final int GRIP = 8;
 
-    private final String title;
+    private String title;
     private final LayoutBox body;
     private final ThemedButton closeButton;
     private int minWidth = 80, minHeight = 50;
@@ -32,6 +32,10 @@ public class MovableModal extends Widget {
         addChild(body);
         addChild(closeButton);
         relayout();
+    }
+
+    public void title(String title) {
+        this.title = title;
     }
 
     public LayoutBox body() {
@@ -106,7 +110,14 @@ public class MovableModal extends Widget {
         UiTheme.drawPanel(ctx, ui, x, y, width, height);
         ui.fill(x + 1, y + TITLE_HEIGHT, x + width - 1, y + TITLE_HEIGHT + 1, UiTheme.BORDER);
         var renderer = MinecraftClient.getInstance().textRenderer;
-        ui.drawTextWithShadow(renderer, title, x + 6, y + (TITLE_HEIGHT - renderer.fontHeight) / 2 + 1, UiTheme.TEXT);
+        // Room is left for the close button and one more title bar button
+        String shown = title;
+
+        if (renderer.getWidth(title) > width - 42) {
+            shown = renderer.trimToWidth(title, width - 48) + "...";
+        }
+
+        ui.drawTextWithShadow(renderer, shown, x + 6, y + (TITLE_HEIGHT - renderer.fontHeight) / 2 + 1, UiTheme.TEXT);
     }
 
     @Override

@@ -16,7 +16,12 @@ import julianh06.wynnextras.features.guildmap.map.MapTooltip;
 import julianh06.wynnextras.features.guildmap.widget.GuildMapIcons;
 import julianh06.wynnextras.features.guildmap.widget.IconSwitch;
 import julianh06.wynnextras.features.guildmap.widget.MapTooltipBox;
+import julianh06.wynnextras.features.guildmap.data.GuildUsage;
+import julianh06.wynnextras.features.guildmap.data.TerritorySession;
 import julianh06.wynnextras.features.guildmap.widget.ChoiceMenu;
+import julianh06.wynnextras.features.guildmap.widget.QuickPopup;
+import julianh06.wynnextras.features.guildmap.widget.StallDialog;
+import julianh06.wynnextras.features.guildmap.widget.TerritoryUsagePopup;
 import julianh06.wynnextras.features.guildmap.widget.UsagePanel;
 import julianh06.wynnextras.features.guildmap.widget.LayoutBox;
 import julianh06.wynnextras.features.guildmap.widget.MapView;
@@ -56,6 +61,11 @@ public class GuildMapScreen extends WEScreen {
     private static double viewX = Double.NaN, viewZ, viewZoom = DEFAULT_ZOOM;
     private static final List<MapScene.Marker> MARKERS = new ArrayList<>();
     private static int usageX = 40, usageY = 60, usageWidth = -1, usageHeight = -1;
+    // The territory popup keeps its place across resizes; -1 until first placed beside a territory
+    private static int quickX = -1, quickY = -1;
+    // The territory usage popup, placed beside the territory popup the first time it shows
+    private static int territoryUsageX = -1, territoryUsageY = -1;
+    private static boolean territoryUsageDismissed;
     private static boolean usageShown;
     private static final long USAGE_MENU_GRACE_NANOS = 250_000_000L;
 
@@ -68,6 +78,10 @@ public class GuildMapScreen extends WEScreen {
     private ThemedButton filterButton;
     private UsagePanel usagePanel;
     private ChoiceMenu usageMenu;
+    private QuickPopup quickPopup;
+    private StallDialog stallDialog;
+    private TerritoryUsagePopup territoryUsage;
+    private int lastMouseX, lastMouseY;
     private long usageMenuHoverAt;
     private int builtGuild = -1;
     private IconSwitch labelSwitch, modeSwitch;
@@ -128,7 +142,8 @@ public class GuildMapScreen extends WEScreen {
 
         pickInitialView();
         map.zoomRange(0.03, 6).animate(animated())
-                .onRightClick((id, wx, wz, sx, sy) -> onMapRightClick(wx, wz));
+                .onRightClick((id, wx, wz, sx, sy) -> onMapRightClick(wx, wz))
+                .onDoubleClick(id -> openQuickPopup());
         map.setBounds(0, 0, screenWidth, screenHeight);
 
         if (!viewPlaced) {
@@ -142,6 +157,7 @@ public class GuildMapScreen extends WEScreen {
         buildTickTimer();
         buildUsagePanel();
         buildUsageMenu();
+        buildQuickPopup();
 
         GuildProfile.onMapOpened(client);
         TerritoryState.initialize();
@@ -421,7 +437,127 @@ public class GuildMapScreen extends WEScreen {
         usagePanel.clampTo(screenWidth, screenHeight);
     }
 
+    private void buildQuickPopup() {
+        quickPopup = new QuickPopup(Math.max(0, quickX), Math.max(0, quickY));
+        quickPopup.routeActions(this::ownsByName, this::openTerritory).resourceColors(usagePanel::colorOf)
+                .usageToggle(() -> usageShown || !territoryUsageDismissed, this::toggleTerritoryUsage);
+        quickPopup.onClose(() -> {
+            TerritorySession.close();
+            territoryUsageDismissed = false;
+        });
+        quickPopup.setVisible(TerritorySession.territory() != null);
+        addRoot(quickPopup);
+        territoryUsage = new TerritoryUsagePopup(Math.max(0, territoryUsageX), Math.max(0, territoryUsageY),
+                i -> usagePanel.colorOf(GuildUsage.RESOURCES.get(i)));
+        territoryUsage.onClose(() -> territoryUsageDismissed = true);
+        territoryUsage.setVisible(false);
+        addRoot(territoryUsage);
+        // Last, so it sits above everything else
+        stallDialog = new StallDialog();
+        addRoot(stallDialog);
+    }
+
+    private boolean ownsByName(String name) {
+        for (TerritoryView t : views) {
+            if (t.name().equals(name)) {
+                return GuildProfile.isKnown() && GuildProfile.owns(t);
+            }
+        }
+
+        return false;
+    }
+
+    /** Switches the open popup to another own territory, from its route list */
+    private void openTerritory(String name) {
+        TerritorySession.open(name);
+        quickPopup.update();
+    }
+
+    /** Lights the open territory and, while its route list is hovered, the route to the headquarters */
+    private void updateRouteHighlight() {
+        String opened = TerritorySession.territory();
+        List<String> route = null;
+
+        if (quickPopup != null && opened != null) {
+            route = quickPopup.hoveredRoute();
+        }
+
+        if (Objects.equals(opened, highlight.opened) && Objects.equals(route, highlight.route)) {
+            return;
+        }
+
+        highlight.opened = opened;
+        highlight.route = route;
+        rebuild();
+    }
+
+    /** Double click on an own territory opens its popup beside it, or switches the open popup to it */
+    private void openQuickPopup() {
+        TerritoryView t = territoryAt(map.toWorldX(lastMouseX), map.toWorldZ(lastMouseY));
+
+        if (t == null || !GuildProfile.isKnown() || !GuildProfile.owns(t)) {
+            return;
+        }
+
+        if (!quickPopup.isVisible()) {
+            int x = Math.round(map.toScreenX(t.area().centerX())) + 24;
+            int y = Math.round(map.toScreenY(t.area().centerZ())) - 40;
+            quickPopup.setBounds(x, y, quickPopup.getWidth(), quickPopup.getHeight());
+        }
+
+        TerritorySession.open(t.name());
+        quickPopup.update();
+        quickPopup.setVisible(true);
+        quickPopup.clampTo(screenWidth, screenHeight);
+    }
+
+    /** The territory popup's usage button: hides or brings back the territory usage, or the main popup when it is open */
+    private void toggleTerritoryUsage() {
+        if (usageShown) {
+            territoryUsageDismissed = true;
+            usagePanel.close();
+
+            return;
+        }
+
+        territoryUsageDismissed = !territoryUsageDismissed;
+    }
+
+    /** With the main usage popup closed, the open territory's usage gets a small popup of its own */
+    private void updateTerritoryUsage() {
+        boolean want = quickPopup.isVisible() && !usageShown && !territoryUsageDismissed;
+
+        if (want && !territoryUsage.isVisible() && territoryUsageX < 0) {
+            territoryUsage.setBounds(quickPopup.getX() + quickPopup.getWidth() + 4, quickPopup.getY(),
+                    territoryUsage.getWidth(), territoryUsage.getHeight());
+        }
+
+        territoryUsage.setVisible(want);
+
+        if (!want) {
+            return;
+        }
+
+        territoryUsage.update();
+        territoryUsage.bounds(screenWidth, screenHeight);
+        territoryUsage.clampTo(screenWidth, screenHeight);
+        territoryUsageX = territoryUsage.getX();
+        territoryUsageY = territoryUsage.getY();
+    }
+
     private boolean overUsage(double mx, double my) {
+        if (territoryUsage != null && territoryUsage.isVisible() && territoryUsage.contains((int) mx, (int) my)) {
+            return true;
+        }
+
+        if (quickPopup != null && quickPopup.isVisible() && quickPopup.contains((int) mx, (int) my)) {
+            return true;
+        }
+
+        if (stallDialog != null && stallDialog.isVisible() && stallDialog.contains((int) mx, (int) my)) {
+            return true;
+        }
+
         if (usageMenu != null && usageMenu.isVisible() && usageMenu.contains((int) mx, (int) my)) {
             return true;
         }
@@ -549,6 +685,19 @@ public class GuildMapScreen extends WEScreen {
         updateTickTimer();
 
         updateUsageMenu(mouseX, mouseY);
+        lastMouseX = mouseX;
+        lastMouseY = mouseY;
+
+        if (quickPopup != null) {
+            quickPopup.update();
+            quickPopup.bounds(screenWidth, screenHeight);
+            quickPopup.clampTo(screenWidth, screenHeight);
+            quickX = quickPopup.getX();
+            quickY = quickPopup.getY();
+            stallDialog.update(screenWidth, screenHeight);
+            updateTerritoryUsage();
+            updateRouteHighlight();
+        }
 
         if (usagePanel != null) {
             // The window can shrink under it, so it is pulled back inside every frame
@@ -588,6 +737,10 @@ public class GuildMapScreen extends WEScreen {
 
             if (buttonTooltip == null && usagePanel != null) {
                 buttonTooltip = usagePanel.hoveredTooltip();
+            }
+
+            if (buttonTooltip == null && territoryUsage != null) {
+                buttonTooltip = territoryUsage.hoveredTooltip();
             }
 
             if (tooltip == null && buttonTooltip != null) {
@@ -799,6 +952,10 @@ public class GuildMapScreen extends WEScreen {
 
         if (ownedByPlayer(target)) {
             lit = name;
+        }
+
+        if (quickPopup != null && quickPopup.hoveredRouteTerritory() != null) {
+            lit = quickPopup.hoveredRouteTerritory();
         }
 
         animateHighlight(lit, dt);

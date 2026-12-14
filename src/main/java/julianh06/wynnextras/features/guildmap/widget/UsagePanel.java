@@ -1,6 +1,7 @@
 package julianh06.wynnextras.features.guildmap.widget;
 
 import julianh06.wynnextras.config.GuildMapConfig;
+import julianh06.wynnextras.config.WynnExtrasConfig;
 import julianh06.wynnextras.core.WynnExtras;
 import julianh06.wynnextras.features.buildplanner.gui.UiTheme;
 import julianh06.wynnextras.features.guildmap.data.GuildUsage;
@@ -81,7 +82,13 @@ public class UsagePanel extends MovableModal {
 
         for (int i = 0; i < GuildUsage.RESOURCES.size(); i++) {
             String type = GuildUsage.RESOURCES.get(i);
-            list.add(new UsageRings.Ring(type, NAMES[i], totals.production().get(type), totals.usage().get(type), colorOf(type)));
+            long own = 0;
+
+            if (totals.territory() != null) {
+                own = totals.territory().getOrDefault(type, 0L);
+            }
+
+            list.add(new UsageRings.Ring(type, NAMES[i], totals.production().get(type), totals.usage().get(type), own, colorOf(type)));
         }
 
         rings.rings(list);
@@ -106,7 +113,7 @@ public class UsagePanel extends MovableModal {
         return mouseX >= x && mouseY >= y && mouseX < x + width && mouseY < y + height;
     }
 
-    private int colorOf(String type) {
+    public int colorOf(String type) {
         GuildMapConfig c = config.get();
         String hex;
 
@@ -140,14 +147,36 @@ public class UsagePanel extends MovableModal {
         }
     }
 
+    private String tributeNote(String type) {
+        long tribute = totals.tribute().getOrDefault(type, 0L);
+
+        if (tribute <= 0) {
+            return "";
+        }
+
+        return " (incl. " + full(tribute) + " from tributes)";
+    }
+
+    public static String share(long part, long whole) {
+        if (whole <= 0) {
+            return "-";
+        }
+
+        return new DecimalFormat("0.#").format(part * 100.0 / whole) + "%";
+    }
+
     public static String compact(long value) {
+        if (!WynnExtrasConfig.INSTANCE.guildMap.compactNumbers) {
+            return Long.toString(value);
+        }
+
         long abs = Math.abs(value);
         String text;
 
         if (abs >= 1_000_000) {
             text = new DecimalFormat("0.##").format(abs / 1_000_000.0) + "M";
         } else if (abs >= 10_000) {
-            text = new DecimalFormat("0.#").format(abs / 1000.0) + "k";
+            text = new DecimalFormat("0.##").format(abs / 1000.0) + "k";
         } else {
             text = Long.toString(abs);
         }
@@ -165,7 +194,7 @@ public class UsagePanel extends MovableModal {
 
     private final class Table extends Widget {
         static final int NAME = 48, NUMBER = 58, PERCENT = 44;
-        static final int WIDTH = NAME + NUMBER * 3 + PERCENT;
+        static final int WIDTH = NAME + NUMBER * 3 + PERCENT * 2;
         static final int ROW = 13;
         private static final String[] HEADERS = {"", "Production", "Usage", "Net", "%"};
 
@@ -197,6 +226,12 @@ public class UsagePanel extends MovableModal {
 
             for (int c = 0; c < HEADERS.length; c++) {
                 cell(renderer, c, 0, HEADERS[c], UiTheme.MUTED);
+            }
+
+            boolean withTerritory = totals != null && totals.territory() != null;
+
+            if (withTerritory) {
+                cell(renderer, 5, 0, "T%", UiTheme.MUTED);
             }
 
             ui.fill(x, y + ROW - 2, x + width, y + ROW - 1, UiTheme.BORDER);
@@ -235,18 +270,30 @@ public class UsagePanel extends MovableModal {
                 cell(renderer, 2, row, compact(used), UiTheme.TEXT);
                 cell(renderer, 3, row, compact(net), netColor);
                 cell(renderer, 4, row, percent, percentColor);
+                long own = 0;
+
+                if (withTerritory) {
+                    own = totals.territory().getOrDefault(type, 0L);
+                    cell(renderer, 5, row, share(own, produced), UiTheme.TEXT);
+                }
 
                 int top = y + row * ROW;
 
                 if (hovered && mouseY >= top && mouseY < top + ROW) {
                     hoverType = type;
                     ui.fill(x, top, x + width, top + ROW, UiTheme.withAlpha(0xFFFFFF, 0x18));
-                    hoverLines = List.of(
-                            Text.literal(NAMES[i]).withColor(colorOf(type) & 0xFFFFFF),
-                            Text.literal("Production: " + full(produced) + " / h"),
-                            Text.literal("Usage: " + full(used) + " / h"),
-                            Text.literal("Net: " + full(net) + " / h"),
-                            Text.literal("Click to show its users on the map").withColor(UiTheme.MUTED & 0xFFFFFF));
+                    List<Text> lines = new ArrayList<>();
+                    lines.add(Text.literal(NAMES[i]).withColor(colorOf(type) & 0xFFFFFF));
+                    lines.add(Text.literal("Production: " + full(produced) + " / h" + tributeNote(type)));
+                    lines.add(Text.literal("Usage: " + full(used) + " / h"));
+                    lines.add(Text.literal("Net: " + full(net) + " / h"));
+
+                    if (withTerritory) {
+                        lines.add(Text.literal(totals.territoryName() + ": " + full(own) + " / h (" + share(own, produced) + ")"));
+                    }
+
+                    lines.add(Text.literal("Click to show its users on the map").withColor(UiTheme.MUTED & 0xFFFFFF));
+                    hoverLines = lines;
                 }
             }
 
@@ -268,7 +315,8 @@ public class UsagePanel extends MovableModal {
                 columnWidth = NUMBER;
             }
 
-            if (column == 4) {
+            if (column >= 4) {
+                left = x + NAME + 3 * NUMBER + (column - 4) * PERCENT;
                 columnWidth = PERCENT;
             }
 

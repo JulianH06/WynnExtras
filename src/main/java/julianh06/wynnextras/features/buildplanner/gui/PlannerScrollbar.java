@@ -6,23 +6,23 @@ import julianh06.wynnextras.utils.UI.Widget;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.sound.SoundEvents;
 
-final class PlannerScrollbar extends Widget {
+public final class PlannerScrollbar extends Widget {
     private final SmoothScroll scroll;
     private final int minimumThumbHeight;
     private int maxScroll;
     private boolean dragging;
     private float dragOffset;
 
-    PlannerScrollbar(SmoothScroll scroll, int minimumThumbHeight) {
+    public PlannerScrollbar(SmoothScroll scroll, int minimumThumbHeight) {
         this.scroll = scroll;
         this.minimumThumbHeight = minimumThumbHeight;
     }
 
-    void configure(int x, int y, int height, int maxScroll) {
+    public void configure(int x, int y, int height, int maxScroll) {
         configure(x, y, 6, height, maxScroll);
     }
 
-    void configure(int x, int y, int width, int height, int maxScroll) {
+    public void configure(int x, int y, int width, int height, int maxScroll) {
         setBounds(x, y, Math.max(1, width), Math.max(0, height));
         this.maxScroll = Math.max(0, maxScroll);
         setVisible(this.maxScroll > 0 && height > 0);

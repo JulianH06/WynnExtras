@@ -8,7 +8,7 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.sound.SoundEvents;
 import org.lwjgl.glfw.GLFW;
 
-public final class PlannerSlider extends Widget {
+public class PlannerSlider extends Widget {
     private static final int KNOB_WIDTH = 16;
     private final IntSupplier value;
     private final IntSupplier maximum;

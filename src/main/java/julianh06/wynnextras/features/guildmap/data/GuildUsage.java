@@ -11,7 +11,9 @@ import java.util.Map;
 public final class GuildUsage {
     public static final List<String> RESOURCES = List.of("EMERALDS", "ORE", "CROPS", "WOOD", "FISH");
 
-    public record Totals(Map<String, Long> production, Map<String, Long> usage, int territories) {}
+    /** {@code territory} is the open territory popup's upkeep, null when no popup is open */
+    public record Totals(Map<String, Long> production, Map<String, Long> tribute, Map<String, Long> usage, int territories,
+                         Map<String, Long> territory, String territoryName) {}
 
     private GuildUsage() {}
 
@@ -19,10 +21,25 @@ public final class GuildUsage {
         Map<String, Long> production = zeros();
         Map<String, Long> usage = zeros();
         List<GuildProfile.TerritoryDetail> details = GuildProfile.details();
+        String open = TerritorySession.territory();
+        Map<String, Long> territory = null;
+
+        if (open != null) {
+            territory = TerritorySession.upkeep();
+        }
 
         for (GuildProfile.TerritoryDetail detail : details) {
             for (ResourceInfo r : detail.resources()) {
                 production.computeIfPresent(r.type(), (k, v) -> v + r.generation());
+            }
+
+            // The popup territory counts at the levels it shows, queued changes included
+            if (territory != null && GuildProfile.key(detail.name()).equals(GuildProfile.key(open))) {
+                for (Map.Entry<String, Long> e : territory.entrySet()) {
+                    usage.computeIfPresent(e.getKey(), (k, v) -> v + e.getValue());
+                }
+
+                continue;
             }
 
             for (Map.Entry<String, Integer> upgrade : detail.upgrades().entrySet()) {
@@ -37,7 +54,16 @@ public final class GuildUsage {
             }
         }
 
-        return new Totals(production, usage, details.size());
+        // Tributes received from allies count as production, as the Guild Output item shows them
+        Map<String, Long> tribute = zeros();
+
+        for (Map.Entry<String, GuildProfile.ResourceOutput> e : GuildProfile.output().entrySet()) {
+            long received = e.getValue().tribute();
+            tribute.computeIfPresent(e.getKey(), (k, v) -> v + received);
+            production.computeIfPresent(e.getKey(), (k, v) -> v + received);
+        }
+
+        return new Totals(production, tribute, usage, details.size(), territory, open);
     }
 
     /** Hourly upkeep of one resource for each own territory read from the Territories menu, by territory name */

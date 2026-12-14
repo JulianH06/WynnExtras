@@ -37,6 +37,13 @@ public final class GuildProfile {
                                   List<TerritoryAlert> alerts, Map<String, Integer> upgrades, Instant readAt,
                                   int page, int slot, List<ResourceInfo> resources) {}
 
+    /** One resource of the "Guild Output" item: hourly output, the part of it from tributes, and storage */
+    public record ResourceOutput(long perHour, long tribute, long stored, long capacity) {}
+
+    private static final Pattern OUTPUT_PER_HOUR = Pattern.compile("^\\D*\\+(?<n>\\d+) (?<t>Emeralds|Ore|Wood|Fish|Crops) per Hour");
+    private static final Pattern OUTPUT_TRIBUTE = Pattern.compile("\\((?<n>\\d+) from Tributes\\)");
+    private static final Pattern OUTPUT_STORAGE = Pattern.compile("^\\D*?(?<s>\\d+)/(?<c>\\d+) in storage");
+
     private static final long ATTEMPT_NANOS = 8_000_000_000L;
     private static final long RETRY_NANOS = 15_000_000_000L;
     private static final long RECHECK_NANOS = 150_000_000L;
@@ -71,6 +78,7 @@ public final class GuildProfile {
     private static Set<String> territories = new HashSet<>();
     private static Map<String, TerritoryDetail> details = new HashMap<>();
     private static Map<String, TerritoryDetail> building = new HashMap<>();
+    private static Map<String, ResourceOutput> output = Map.of();
     // The player's own open Territories menu, watched for changes
     private static int watchedSync = -1, watchedRevision = -1;
     private static long watchedAt;
@@ -138,6 +146,18 @@ public final class GuildProfile {
         }
     }
 
+    /** The guild's output per resource type (EMERALDS, ORE, ...), empty until /gu manage was read */
+    public static Map<String, ResourceOutput> output() {
+        synchronized (GATE) {
+            return output;
+        }
+    }
+
+    /** A guild menu read is running */
+    public static boolean busy() {
+        return stage != Stage.IDLE;
+    }
+
     /** Every territory read from the guild's Territories menu */
     public static List<TerritoryDetail> details() {
         synchronized (GATE) {
@@ -198,7 +218,8 @@ public final class GuildProfile {
             refreshWanted = true;
         }
 
-        if (client.currentScreen instanceof HandledScreen<?>) {
+        // The territory popup holds its own hidden menu, which a read would take over
+        if (client.currentScreen instanceof HandledScreen<?> || TerritorySession.holdsMenu()) {
             return;
         }
 
@@ -352,6 +373,7 @@ public final class GuildProfile {
 
         stage = Stage.IDLE;
         retry = null;
+        TerritorySession.reset("reload");
         holdHidden(false);
         ContainerNavigationRuntime.forceClose();
         closeForeignMenu(client);
@@ -416,6 +438,12 @@ public final class GuildProfile {
 
     public static void onMapClosed() {
         mapOpen = false;
+        TerritorySession.close();
+
+        // Queued territory changes still finish after the map closes; their menu is left alone
+        if (TerritorySession.holdsMenu()) {
+            return;
+        }
 
         if (stage == Stage.TERRITORIES) {
             finishTerritories(!building.isEmpty());
@@ -440,6 +468,8 @@ public final class GuildProfile {
         if (text == null || text.isEmpty()) {
             return;
         }
+
+        TerritorySession.onChat(text);
 
         Matcher joined = JOINED_MESSAGE.matcher(text);
 
@@ -605,8 +635,15 @@ public final class GuildProfile {
 
         Set<String> owned = new HashSet<>();
         String hq = null;
+        Map<String, ResourceOutput> readOutput = null;
 
         for (ItemSnapshot item : snapshot.containerItems()) {
+            if (clean(item.name()).contains("Guild Output")) {
+                readOutput = parseOutput(cleanLore(item));
+
+                continue;
+            }
+
             if (!clean(item.name()).startsWith("Territories")) {
                 continue;
             }
@@ -639,10 +676,57 @@ public final class GuildProfile {
             name = title.group("guild");
             territories = owned;
             headquarters = hq;
+
+            if (readOutput != null) {
+                output = readOutput;
+            }
         }
 
         VERSION.incrementAndGet();
         WynnExtras.LOGGER.info("[GuildMap] Guild menu: {} ({} territories, HQ {})", title.group("guild"), owned.size(), hq);
+    }
+
+    /** Reads "+N Wood per Hour", "(N from Tributes)" and "S/C in storage" lines, each under its resource */
+    private static Map<String, ResourceOutput> parseOutput(List<String> lore) {
+        Map<String, ResourceOutput> read = new HashMap<>();
+        String current = null;
+
+        for (String line : lore) {
+            if (line.startsWith("Overall Cost")) {
+                break;
+            }
+
+            Matcher perHour = OUTPUT_PER_HOUR.matcher(line);
+
+            if (perHour.find()) {
+                current = perHour.group("t").toUpperCase(Locale.ROOT);
+                read.put(current, new ResourceOutput(Long.parseLong(perHour.group("n")), 0, -1, -1));
+
+                continue;
+            }
+
+            if (current == null) {
+                continue;
+            }
+
+            ResourceOutput was = read.get(current);
+            Matcher tribute = OUTPUT_TRIBUTE.matcher(line);
+
+            if (tribute.find()) {
+                read.put(current, new ResourceOutput(was.perHour(), Long.parseLong(tribute.group("n")), was.stored(), was.capacity()));
+
+                continue;
+            }
+
+            Matcher storage = OUTPUT_STORAGE.matcher(line);
+
+            if (storage.find()) {
+                read.put(current, new ResourceOutput(was.perHour(), was.tribute(), Long.parseLong(storage.group("s")),
+                        Long.parseLong(storage.group("c"))));
+            }
+        }
+
+        return Map.copyOf(read);
     }
 
     private static void startTerritories() {
@@ -849,7 +933,7 @@ public final class GuildProfile {
         return !(client.currentScreen instanceof HandledScreen<?>);
     }
 
-    private static boolean isTerritoriesMenu(ContainerSnapshot snapshot) {
+    static boolean isTerritoriesMenu(ContainerSnapshot snapshot) {
         if (TERRITORIES_TITLE.matcher(clean(snapshot.containerName())).find()) {
             return true;
         }
@@ -1055,7 +1139,7 @@ public final class GuildProfile {
         return sb.toString().trim();
     }
 
-    private static List<String> cleanLore(ItemSnapshot item) {
+    static List<String> cleanLore(ItemSnapshot item) {
         List<String> lines = new ArrayList<>();
 
         for (String line : item.lore()) {

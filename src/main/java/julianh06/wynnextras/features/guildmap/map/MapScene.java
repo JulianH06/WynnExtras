@@ -30,8 +30,10 @@ public final class MapScene {
     private MapScene() {}
 
     public static final String[] COLOR_MODES = {"Guild", "Resource", "Throughput", "Defence", "Production", "Treasury", "Usage"};
-    private static final int USAGE_LIGHT = 0xFFFFC2DE;
-    private static final int USAGE_DARK = 0xFFB0105A;
+    // Usage mode gradient, from the smallest user to the biggest one
+    private static final int USAGE_LIGHT = 0xFFFFE4F1;
+    private static final int USAGE_MID = 0xFFFF4FA3;
+    private static final int USAGE_DARK = 0xFF7A0040;
     // Upkeep of the Usage mode's resource per territory, from the last build
     private static Map<String, Long> usage = Map.of();
     private static long usageMax;
@@ -59,9 +61,14 @@ public final class MapScene {
     public record Marker(int x, int z, String name) {}
 
     /** Hover state animated by the screen */
+    private static final int ROUTE_COLOR = 0xFFFFB02E;
+
     public static final class Highlight {
         public String name;
         public double level;
+        // The territory whose popup is open, and its trading route while the popup's route list is hovered
+        public String opened;
+        public List<String> route;
     }
 
     private static GuildMapConfig cfg() {
@@ -259,6 +266,7 @@ public final class MapScene {
         map.setLayer("tiles", tileLayer);
 
         List<MapView.Feature> fill = new ArrayList<>();
+        String opened = highlight.opened;
 
         if (show) {
             for (TerritoryView t : territories) {
@@ -267,6 +275,11 @@ public final class MapScene {
 
                 if ("No owner".equals(t.guild()) && colors.size() == 1 && "Guild".equals(c.colorMode)) {
                     alpha = c.territoryOpacity * 0.4;
+                }
+
+                // The territory whose popup is open stands out with a much denser fill
+                if (t.name().equals(opened)) {
+                    alpha = Math.min(0.85, Math.max(0.6, alpha * 2.2));
                 }
 
                 int[] fills = new int[colors.size()];
@@ -320,6 +333,46 @@ public final class MapScene {
         }
 
         map.setLayer("routes", routes);
+
+        List<MapView.Feature> myRoute = new ArrayList<>();
+
+        if (show && highlight.route != null) {
+            Map<String, TerritoryView> byName = new HashMap<>();
+
+            for (TerritoryView t : territories) {
+                byName.put(t.name(), t);
+            }
+
+            List<String> path = new ArrayList<>();
+
+            if (opened != null) {
+                path.add(opened);
+            }
+
+            path.addAll(highlight.route);
+            TerritoryView previous = null;
+
+            for (int i = 0; i < path.size(); i++) {
+                TerritoryView t = byName.get(path.get(i));
+
+                if (t == null) {
+                    continue;
+                }
+
+                Bounds a = t.area();
+                myRoute.add(new MapView.Area("routeArea" + i, a.x1(), a.z1(), a.x2(), a.z2(),
+                        new int[]{UiTheme.withAlpha(ROUTE_COLOR, 0x40)}, ROUTE_COLOR, 2f, 0, false));
+
+                if (previous != null) {
+                    myRoute.add(new MapView.Line("route" + i, new double[]{previous.area().centerX(), previous.area().centerZ(),
+                            a.centerX(), a.centerZ()}, ROUTE_COLOR, 4, 0));
+                }
+
+                previous = t;
+            }
+        }
+
+        map.setLayer("myroute", myRoute);
 
         buildOutlines(map, territories);
 
@@ -667,8 +720,15 @@ public final class MapScene {
             return PRODUCTION_NONE;
         }
 
-        float share = (float) (Math.log1p(used) / Math.log1p(usageMax));
-        int rgb = UiTheme.lerpColor(USAGE_LIGHT, USAGE_DARK, share) & 0xFFFFFF;
+        // Linear in the share of the biggest user, so 200 next to 10k reads as nearly the lightest
+        float share = (float) used / usageMax;
+        int rgb;
+
+        if (share < 0.5f) {
+            rgb = UiTheme.lerpColor(USAGE_LIGHT, USAGE_MID, share * 2) & 0xFFFFFF;
+        } else {
+            rgb = UiTheme.lerpColor(USAGE_MID, USAGE_DARK, (share - 0.5f) * 2) & 0xFFFFFF;
+        }
 
         return String.format("#%06X", rgb);
     }

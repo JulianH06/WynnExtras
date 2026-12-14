@@ -2,6 +2,8 @@ package julianh06.wynnextras.features.guildmap;
 
 import julianh06.wynnextras.config.WynnExtrasConfig;
 import julianh06.wynnextras.features.guildmap.data.GuildProfile;
+import julianh06.wynnextras.features.guildmap.data.TerritorySession;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import org.lwjgl.glfw.GLFW;
 
@@ -13,8 +15,11 @@ public class GuildMap {
     }
 
     public static void register() {
+        // Queued territory changes never outlive the connection they were made on
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(() -> TerritorySession.reset("disconnected")));
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             GuildProfile.tick(client);
+            TerritorySession.tick(client);
             int key = WynnExtrasConfig.INSTANCE.guildMapKey;
             if (key == GLFW.GLFW_KEY_UNKNOWN) {
                 justpressed = false;

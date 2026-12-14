@@ -474,6 +474,8 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
                         () -> map.showTiles, v -> map.showTiles = v))
                 .add(toggle("Show player", "Show your position and facing on the map",
                         () -> map.showPlayer, v -> map.showPlayer = v))
+                .add(toggle("Compact numbers", "Shorten big numbers to 12.34k and 1.2M; off shows the exact value, such as 12345",
+                        () -> map.compactNumbers, v -> map.compactNumbers = v))
             .sub("Territories")
                 .add(toggle("Show territories", "Draw territory fills and outlines",
                         () -> map.showTerritories, v -> map.showTerritories = v))

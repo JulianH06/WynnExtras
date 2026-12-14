@@ -10,6 +10,9 @@ import julianh06.wynnextras.wynncraft.state.RaidState;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayNetworkHandler;
 import net.minecraft.entity.data.DataTracker;
+import julianh06.wynnextras.features.guildmap.data.TerritorySession;
+import net.minecraft.client.gui.screen.ingame.HandledScreen;
+import net.minecraft.network.packet.s2c.play.CloseScreenS2CPacket;
 import net.minecraft.network.packet.s2c.play.EntityTrackerUpdateS2CPacket;
 import net.minecraft.network.packet.s2c.play.GameMessageS2CPacket;
 import net.minecraft.network.packet.s2c.play.InventoryS2CPacket;
@@ -45,6 +48,17 @@ public class ClientPacketListenerMixin {
                     shift = At.Shift.AFTER))
     private void wynnExtras$observeGameMessage(GameMessageS2CPacket packet, CallbackInfo ci) {
         ChatManager.observeIncomingMessage(packet.content());
+    }
+
+    @Inject(method = "onCloseScreen", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/network/ClientPlayerEntity;closeScreen()V"), cancellable = true)
+    private void wynnExtras$keepMapOnTaxClose(CloseScreenS2CPacket packet, CallbackInfo ci) {
+        MinecraftClient client = MinecraftClient.getInstance();
+
+        if (client.player != null && TerritorySession.awaitingTaxPrompt() && !(client.currentScreen instanceof HandledScreen<?>)) {
+            client.player.currentScreenHandler = client.player.playerScreenHandler;
+            ci.cancel();
+        }
     }
 
     @Inject(method = "onInventory", at = @At("TAIL"))

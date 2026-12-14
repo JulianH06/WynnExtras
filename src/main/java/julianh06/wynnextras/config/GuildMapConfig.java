@@ -15,6 +15,7 @@ public class GuildMapConfig {
     public boolean hideGuildContainer = true;
     public boolean labelTags = false;
     public String colorMode = "Guild";
+    public boolean compactNumbers = true;
     public String style = "Normal";
     public boolean railAtBottom = true;
     public float territoryOpacity = 0.35f;
