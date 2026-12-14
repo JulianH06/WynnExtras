@@ -62,6 +62,22 @@ public final class MapScene {
 
     /** Hover state animated by the screen */
     private static final int ROUTE_COLOR = 0xFFFFB02E;
+    private static final int SELECT_COLOR = 0xFF5BE37A;
+    private static final int PICK_OTHER = 0xB0202020;
+    private static final int PICK_OWN = 0x90D8D8D8;
+    private static final int PICK_SELECTED = 0x9A3FCF5F;
+
+    private static int pickFill(TerritoryView t, Highlight highlight) {
+        if (highlight.selected.contains(t.name())) {
+            return PICK_SELECTED;
+        }
+
+        if (GuildProfile.isKnown() && GuildProfile.owns(t)) {
+            return PICK_OWN;
+        }
+
+        return PICK_OTHER;
+    }
 
     public static final class Highlight {
         public String name;
@@ -69,6 +85,9 @@ public final class MapScene {
         // The territory whose popup is open, and its trading route while the popup's route list is hovered
         public String opened;
         public List<String> route;
+        public Set<String> selected = Set.of();
+        // While picking, the fill shows only what can be picked: own territories light grey, picked ones green
+        public boolean picking;
     }
 
     private static GuildMapConfig cfg() {
@@ -288,6 +307,10 @@ public final class MapScene {
                     fills[i] = MapView.argb(colors.get(i), alpha);
                 }
 
+                if (highlight.picking) {
+                    fills = new int[]{pickFill(t, highlight)};
+                }
+
                 Bounds a = t.area();
                 fill.add(new MapView.Area(t.name(), a.x1(), a.z1(), a.x2(), a.z2(), fills, 0, 0, 0, true));
             }
@@ -373,6 +396,24 @@ public final class MapScene {
         }
 
         map.setLayer("myroute", myRoute);
+
+        List<MapView.Feature> selection = new ArrayList<>();
+
+        if (show && !highlight.selected.isEmpty()) {
+            for (TerritoryView t : territories) {
+                if (!highlight.selected.contains(t.name())) {
+                    continue;
+                }
+
+                Bounds a = t.area();
+                selection.add(new MapView.Area("sel:" + t.name(), a.x1(), a.z1(), a.x2(), a.z2(),
+                        new int[]{0}, SELECT_COLOR, 2.5f, 0, false));
+                selection.add(new MapView.ItemText("selt:" + t.name(), a.centerX(), a.centerZ(), 0, null, 1, "\u2714",
+                        SELECT_COLOR, a.width(), a.height()));
+            }
+        }
+
+        map.setLayer("selection", selection);
 
         buildOutlines(map, territories);
 

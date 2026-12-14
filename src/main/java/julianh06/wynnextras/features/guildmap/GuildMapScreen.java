@@ -21,6 +21,8 @@ import julianh06.wynnextras.features.guildmap.data.TerritorySession;
 import julianh06.wynnextras.features.guildmap.widget.ChoiceMenu;
 import julianh06.wynnextras.features.guildmap.widget.QuickPopup;
 import julianh06.wynnextras.features.guildmap.widget.StallDialog;
+import julianh06.wynnextras.features.guildmap.widget.LoadoutPanel;
+import julianh06.wynnextras.features.guildmap.widget.SelectionBar;
 import julianh06.wynnextras.features.guildmap.widget.TerritoryUsagePopup;
 import julianh06.wynnextras.features.guildmap.widget.UsagePanel;
 import julianh06.wynnextras.features.guildmap.widget.LayoutBox;
@@ -30,6 +32,7 @@ import julianh06.wynnextras.features.guildmap.widget.WynnPackIcons;
 import julianh06.wynnextras.utils.UI.WEScreen;
 import julianh06.wynnextras.wynncraft.state.TerritoryState;
 import net.minecraft.client.MinecraftClient;
+import julianh06.wynnextras.utils.MinecraftUtils;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.input.KeyInput;
 import net.minecraft.client.sound.PositionedSoundInstance;
@@ -43,11 +46,12 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
+import java.util.LinkedHashSet;
 import java.util.Objects;
 
 /**
- * Port of SlateEco's MapController and map document: the territory map workspace. The world behind it stays
- * visible (no vanilla blur or gradient), with an optional dim layer of our own
+ * Port of SlateEco's MapController and map document
  */
 public class GuildMapScreen extends WEScreen {
     private static final double DEFAULT_ZOOM = 0.3;
@@ -80,6 +84,13 @@ public class GuildMapScreen extends WEScreen {
     private ChoiceMenu usageMenu;
     private QuickPopup quickPopup;
     private StallDialog stallDialog;
+    private LoadoutPanel loadoutPanel;
+    private SelectionBar selectionBar;
+    private static boolean loadoutsShown;
+    private static int loadoutsX = -1, loadoutsY = -1;
+    private static TerritorySession.Loadout picking;
+    private static final Set<String> picked = new LinkedHashSet<>();
+    private boolean playerClosing;
     private TerritoryUsagePopup territoryUsage;
     private int lastMouseX, lastMouseY;
     private long usageMenuHoverAt;
@@ -143,7 +154,8 @@ public class GuildMapScreen extends WEScreen {
         pickInitialView();
         map.zoomRange(0.03, 6).animate(animated())
                 .onRightClick((id, wx, wz, sx, sy) -> onMapRightClick(wx, wz))
-                .onDoubleClick(id -> openQuickPopup());
+                .onDoubleClick(id -> openQuickPopup())
+                .onSelect(this::onMapSelect);
         map.setBounds(0, 0, screenWidth, screenHeight);
 
         if (!viewPlaced) {
@@ -206,8 +218,14 @@ public class GuildMapScreen extends WEScreen {
         viewZoom = map.zoom();
     }
 
+    public boolean playerClosing() {
+        return playerClosing;
+    }
+
     /** Fades out, then closes (at once without animations) */
     private void requestClose() {
+        playerClosing = true;
+
         if (closing) {
             return;
         }
@@ -296,7 +314,7 @@ public class GuildMapScreen extends WEScreen {
         });
         filterButton.setSelectedBorderHighlight().setSelected(cfg().onlyMyGuild);
         rail.add(filterButton);
-        rail.add(railButton(GuildMapIcons.loadouts(), "Loadouts (coming soon)", false, null));
+        rail.add(railButton(GuildMapIcons.loadouts(), "Territory loadouts", true, this::toggleLoadouts));
         rail.add(railButton(GuildMapIcons.usage(), "Usage and production", true, this::toggleUsage));
         rail.add(railButton(GuildMapIcons.analysis(), "Analysis (coming soon)", false, null));
         rail.add(railButton(GuildMapIcons.settings(), "Guild map settings (coming soon)", false, null));
@@ -308,6 +326,7 @@ public class GuildMapScreen extends WEScreen {
     }
 
     private void dropToServerMenu() {
+        playerClosing = true;
         MinecraftClient client = MinecraftClient.getInstance();
         rememberView();
         // No closing animation, the server menu takes over right away
@@ -452,7 +471,15 @@ public class GuildMapScreen extends WEScreen {
         territoryUsage.onClose(() -> territoryUsageDismissed = true);
         territoryUsage.setVisible(false);
         addRoot(territoryUsage);
-        // Last, so it sits above everything else
+        loadoutPanel = new LoadoutPanel(Math.max(0, loadoutsX), Math.max(0, loadoutsY)).onPick(this::startPicking);
+        loadoutPanel.onClose(() -> {
+            loadoutsShown = false;
+            stopPicking();
+        });
+        loadoutPanel.setVisible(loadoutsShown);
+        addRoot(loadoutPanel);
+        selectionBar = new SelectionBar(this::pickingName, picked::size, this::applyPicked, this::clearPicked, this::stopPicking);
+        addRoot(selectionBar);
         stallDialog = new StallDialog();
         addRoot(stallDialog);
     }
@@ -491,8 +518,104 @@ public class GuildMapScreen extends WEScreen {
         rebuild();
     }
 
+    // Loadouts
+
+    private void toggleLoadouts() {
+        loadoutsShown = !loadoutsShown;
+
+        if (loadoutsShown) {
+            if (loadoutsX < 0) {
+                loadoutPanel.setBounds(48, 60, loadoutPanel.getWidth(), loadoutPanel.getHeight());
+            }
+
+            TerritorySession.readLoadouts();
+        } else {
+            stopPicking();
+        }
+
+        loadoutPanel.setVisible(loadoutsShown);
+    }
+
+    private void startPicking(TerritorySession.Loadout loadout) {
+        if (picking == null || !picking.name().equals(loadout.name())) {
+            picked.clear();
+        }
+
+        picking = loadout;
+    }
+
+    private String pickingName() {
+        if (picking == null) {
+            return "";
+        }
+
+        return picking.name();
+    }
+
+    private void applyPicked() {
+        if (picking == null || picked.isEmpty()) {
+            return;
+        }
+
+        TerritorySession.applyLoadout(picking.name(), new ArrayList<>(picked));
+        stopPicking();
+    }
+
+    private void clearPicked() {
+        picked.clear();
+    }
+
+    private void stopPicking() {
+        picking = null;
+        picked.clear();
+    }
+
+    private void onMapSelect(String id) {
+        if (picking == null || id == null || !ownsByName(id)) {
+            return;
+        }
+
+        MinecraftUtils.playSoundUI(SoundEvents.UI_BUTTON_CLICK.value());
+
+        if (!picked.remove(id)) {
+            picked.add(id);
+        }
+    }
+
+    private void updateLoadouts() {
+        loadoutPanel.setVisible(loadoutsShown);
+        loadoutPanel.picked(pickingName());
+
+        if (loadoutsShown) {
+            loadoutPanel.update();
+            loadoutPanel.bounds(screenWidth, screenHeight);
+            loadoutPanel.clampTo(screenWidth, screenHeight);
+            loadoutsX = loadoutPanel.getX();
+            loadoutsY = loadoutPanel.getY();
+        }
+
+        selectionBar.setVisible(picking != null);
+        int inset = 0;
+
+        if (cfg().railAtBottom) {
+            inset = RAIL_SLOT;
+        }
+
+        selectionBar.update(screenWidth, screenHeight, inset);
+
+        if (!highlight.selected.equals(picked) || highlight.picking != (picking != null)) {
+            highlight.selected = Set.copyOf(picked);
+            highlight.picking = picking != null;
+            rebuild();
+        }
+    }
+
     /** Double click on an own territory opens its popup beside it, or switches the open popup to it */
     private void openQuickPopup() {
+        if (picking != null) {
+            return;
+        }
+
         TerritoryView t = territoryAt(map.toWorldX(lastMouseX), map.toWorldZ(lastMouseY));
 
         if (t == null || !GuildProfile.isKnown() || !GuildProfile.owns(t)) {
@@ -546,6 +669,14 @@ public class GuildMapScreen extends WEScreen {
     }
 
     private boolean overUsage(double mx, double my) {
+        if (loadoutPanel != null && loadoutPanel.isVisible() && loadoutPanel.contains((int) mx, (int) my)) {
+            return true;
+        }
+
+        if (selectionBar != null && selectionBar.isVisible() && selectionBar.contains((int) mx, (int) my)) {
+            return true;
+        }
+
         if (territoryUsage != null && territoryUsage.isVisible() && territoryUsage.contains((int) mx, (int) my)) {
             return true;
         }
@@ -697,6 +828,7 @@ public class GuildMapScreen extends WEScreen {
             stallDialog.update(screenWidth, screenHeight);
             updateTerritoryUsage();
             updateRouteHighlight();
+            updateLoadouts();
         }
 
         if (usagePanel != null) {
@@ -741,6 +873,10 @@ public class GuildMapScreen extends WEScreen {
 
             if (buttonTooltip == null && territoryUsage != null) {
                 buttonTooltip = territoryUsage.hoveredTooltip();
+            }
+
+            if (buttonTooltip == null && loadoutPanel != null) {
+                buttonTooltip = loadoutPanel.hoveredTooltip();
             }
 
             if (tooltip == null && buttonTooltip != null) {

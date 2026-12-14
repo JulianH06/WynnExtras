@@ -1,6 +1,7 @@
 package julianh06.wynnextras.mixin;
 
 import com.llamalad7.mixinextras.sugar.Local;
+import julianh06.wynnextras.core.WynnExtras;
 import julianh06.wynnextras.event.SetEntityDataEvent;
 import julianh06.wynnextras.features.bankoverlay.BankOverlay2;
 import julianh06.wynnextras.features.chat.ChatManager;
@@ -57,6 +58,7 @@ public class ClientPacketListenerMixin {
 
         if (client.player != null && TerritorySession.awaitingTaxPrompt() && !(client.currentScreen instanceof HandledScreen<?>)) {
             client.player.currentScreenHandler = client.player.playerScreenHandler;
+            WynnExtras.LOGGER.info("[GuildMap] Server closed the guild menu for the tax prompt; map kept open");
             ci.cancel();
         }
     }

@@ -18,6 +18,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -60,9 +61,19 @@ public final class TerritorySession {
             new QuickAction("resource_rate", "Resource Rate", true, "Resource Rate", GROUP_RESOURCE_BONUS),
             new QuickAction("emerald_rate", "Emerald Rate", true, "Emerald Rate", GROUP_RESOURCE_BONUS));
 
-    private enum Place { CLOSED, TERRITORIES, TERRITORY, TOWER, BONUS }
+    private enum Place { CLOSED, TERRITORIES, TERRITORY, TOWER, BONUS, LOADOUTS, SELECT }
 
-    private sealed interface Op permits Load, Level, Style, Borders, SetTax {}
+    private sealed interface Op permits Load, Level, Style, Borders, SetTax, ReadLoadouts, ApplyLoadout {}
+
+    private record ReadLoadouts() implements Op {}
+
+    private record ApplyLoadout(String name, List<String> territories) implements Op {}
+
+    /** A saved loadout from the Territory Loadouts menu: its description and hourly cost lines */
+    public record Loadout(String name, List<String> description, List<String> cost) {}
+
+    // Loadout entries belong to no territory; this key never matches a territory name
+    private static final String LOADOUTS = "\u0000loadouts";
 
     private record Load() implements Op {}
 
@@ -78,6 +89,9 @@ public final class TerritorySession {
         final String territory;
         final Op op;
         int clicks;
+        // Loadout apply: territories still to tick in Select Territories, and whether the menu was restarted once
+        List<String> left = new ArrayList<>();
+        boolean restarted;
 
         Entry(String territory, Op op) {
             this.territory = territory;
@@ -88,6 +102,10 @@ public final class TerritorySession {
     /** {@code traversing} is on its way through this territory to the headquarters and takes no storage */
     public record ResourceLine(String type, long perHour, long stored, long capacity, long traversing) {}
     public record Resources(List<ResourceLine> lines, String bonus, String nextTier) {}
+
+    private static List<Loadout> loadouts = List.of();
+    private static final Map<String, Loadout> buildingLoadouts = new LinkedHashMap<>();
+    private static boolean loadoutsRead;
 
     private static final class Known {
         final Map<String, Integer> levels = new HashMap<>();
@@ -131,6 +149,7 @@ public final class TerritorySession {
     private static Entry awaitingTax;
     private static long awaitingTaxSince;
     private static boolean awaitingReopen;
+    private static boolean holding;
     private static long awaitingReopenSince;
     private static long highPingSince;
     private static long idleSince;
@@ -160,6 +179,42 @@ public final class TerritorySession {
         return Status.IDLE;
     }
 
+    public static List<Loadout> loadouts() {
+        return loadouts;
+    }
+
+    public static boolean loadoutsRead() {
+        return loadoutsRead;
+    }
+
+    public static boolean loadoutsLoading() {
+        for (Entry e : queue) {
+            if (e.op instanceof ReadLoadouts) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public static void readLoadouts() {
+        if (loadoutsLoading()) {
+            return;
+        }
+
+        enqueue(new Entry(LOADOUTS, new ReadLoadouts()));
+    }
+
+    /** Queues applying a loadout to the given own territories */
+    public static void applyLoadout(String name, List<String> territories) {
+        if (territories.isEmpty()) {
+            return;
+        }
+
+        WynnExtras.LOGGER.info("[GuildMap] Queued loadout '{}' for {}", name, territories);
+        enqueue(new Entry(LOADOUTS, new ApplyLoadout(name, List.copyOf(territories))));
+    }
+
     public static int pending() {
         return queue.size();
     }
@@ -170,6 +225,10 @@ public final class TerritorySession {
 
     public static boolean awaitingTaxPrompt() {
         return awaitingTax != null;
+    }
+
+    public static boolean taxInProgress() {
+        return awaitingTax != null || awaitingReopen;
     }
 
     public static Map<String, Long> upkeep() {
@@ -472,14 +531,15 @@ public final class TerritorySession {
 
         if (queue.isEmpty()) {
             // An idle menu is let go so the map's own reads can run again, at once when the popup is closed
-            if (place != Place.CLOSED && (popupTerritory == null || now - idleSince > RELEASE_IDLE_NANOS)) {
+            if (place == Place.CLOSED && holding) {
+                release();
+            } else if (place != Place.CLOSED && (popupTerritory == null || now - idleSince > RELEASE_IDLE_NANOS)) {
                 release();
             }
 
             return;
         }
 
-        // The map's own reads and any menu the player opened come first
         if (GuildProfile.busy() || client.currentScreen instanceof HandledScreen<?>) {
             return;
         }
@@ -487,8 +547,19 @@ public final class TerritorySession {
         advance(queue.peek());
     }
 
-    /** Takes one step for the head of the queue: reach its territory, then its menu, then make the change */
     private static void advance(Entry head) {
+        if (head.op instanceof ReadLoadouts || head.op instanceof ApplyLoadout) {
+            loadoutStep(head);
+
+            return;
+        }
+
+        if (place == Place.LOADOUTS || place == Place.SELECT) {
+            leaveLoadouts();
+
+            return;
+        }
+
         if (place == Place.CLOSED) {
             MinecraftClient client = MinecraftClient.getInstance();
 
@@ -541,6 +612,270 @@ public final class TerritorySession {
                     atTerritory = null;
                     seekRewind = true;
                 });
+    }
+
+    // Loadouts
+
+    private static void loadoutStep(Entry head) {
+        if (place == Place.CLOSED) {
+            MinecraftClient client = MinecraftClient.getInstance();
+
+            if (client.player.currentScreenHandler != client.player.playerScreenHandler) {
+                quietClose();
+
+                return;
+            }
+
+            openTerritories();
+
+            return;
+        }
+
+        if (place == Place.TOWER || place == Place.BONUS) {
+            back(Place.TERRITORY);
+
+            return;
+        }
+
+        if (place == Place.TERRITORY) {
+            step(fromOpen().activate(ContainerNavigation.Activation.itemName("Back")), GuildProfile::isTerritoriesMenu, snapshot -> {
+                place = Place.TERRITORIES;
+                atTerritory = null;
+            });
+
+            return;
+        }
+
+        if (place == Place.SELECT && !(head.op instanceof ApplyLoadout && head.clicks > 0)) {
+            leaveLoadouts();
+
+            return;
+        }
+
+        if (place == Place.TERRITORIES) {
+            step(fromOpen().activate(ContainerNavigation.Activation.itemName("Territory Loadouts")),
+                    TerritorySession::inLoadoutsMenu, snapshot -> {
+                        place = Place.LOADOUTS;
+                        atTerritory = null;
+                    });
+
+            return;
+        }
+
+        if (head.op instanceof ApplyLoadout a) {
+            applyStep(head, a);
+
+            return;
+        }
+
+        readLoadoutPage(head);
+    }
+
+    private static void readLoadoutPage(Entry head) {
+        ContainerSnapshot menu = lastSnapshot;
+
+        if (head.clicks == 0) {
+            head.clicks = 1;
+            buildingLoadouts.clear();
+
+            if (menu != null && hasItem(menu, "Previous Page")) {
+                leaveLoadouts();
+
+                return;
+            }
+        }
+
+        if (menu != null) {
+            for (ItemSnapshot item : menu.containerItems()) {
+                Loadout loadout = parseLoadout(item);
+
+                if (loadout != null) {
+                    buildingLoadouts.put(loadout.name(), loadout);
+                }
+            }
+        }
+
+        if (menu != null && hasItem(menu, "Next Page")) {
+            String signature = signature(menu);
+            head.clicks++;
+            step(fromOpen().activate(ContainerNavigation.Activation.itemName("Next Page")), s -> !signature(s).equals(signature),
+                    snapshot -> { ; });
+
+            return;
+        }
+
+        loadouts = List.copyOf(buildingLoadouts.values());
+        loadoutsRead = true;
+        WynnExtras.LOGGER.info("[GuildMap] Read {} territory loadouts", loadouts.size());
+        queue.poll();
+
+        if (head.clicks > 1) {
+            leaveLoadouts();
+        }
+
+        changed();
+    }
+
+    private static void applyStep(Entry head, ApplyLoadout a) {
+        ContainerSnapshot menu = lastSnapshot;
+
+        if (menu == null) {
+            step(fromOpen(), s -> true, snapshot -> { ; });
+
+            return;
+        }
+
+        if (head.clicks == 0) {
+            for (ItemSnapshot item : menu.containerItems()) {
+                if (GuildProfile.clean(item.name()).equalsIgnoreCase(a.name()) && parseLoadout(item) != null) {
+                    step(fromOpen().activate(ContainerNavigation.Activation.slot(item.slot())), TerritorySession::inSelectMenu,
+                            snapshot -> {
+                                place = Place.SELECT;
+                                head.clicks = 1;
+                                head.left = new ArrayList<>(a.territories());
+                            });
+
+                    return;
+                }
+            }
+
+            if (hasItem(menu, "Next Page")) {
+                String signature = signature(menu);
+                step(fromOpen().activate(ContainerNavigation.Activation.itemName("Next Page")), s -> !signature(s).equals(signature),
+                        snapshot -> { ; });
+
+                return;
+            }
+
+            if (!head.restarted && hasItem(menu, "Previous Page")) {
+                head.restarted = true;
+                leaveLoadouts();
+
+                return;
+            }
+
+            WynnExtras.LOGGER.warn("[GuildMap] Loadout '{}' was not found; it was not applied", a.name());
+            queue.poll();
+            changed();
+
+            return;
+        }
+
+        if (head.clicks == 1) {
+            for (ItemSnapshot item : menu.containerItems()) {
+                String name = GuildProfile.clean(item.name());
+                String match = null;
+
+                for (String wanted : head.left) {
+                    if (GuildProfile.key(wanted).equals(GuildProfile.key(name))) {
+                        match = wanted;
+                    }
+                }
+
+                if (match != null) {
+                    String ticked = match;
+                    step(fromOpen().activate(ContainerNavigation.Activation.slot(item.slot())), s -> true,
+                            snapshot -> head.left.remove(ticked));
+
+                    return;
+                }
+            }
+
+            if (hasItem(menu, "Next Page")) {
+                String signature = signature(menu);
+                step(fromOpen().activate(ContainerNavigation.Activation.itemName("Next Page")), s -> !signature(s).equals(signature),
+                        snapshot -> { ; });
+
+                return;
+            }
+
+            if (!head.left.isEmpty()) {
+                WynnExtras.LOGGER.warn("[GuildMap] Loadout '{}': not in Select Territories: {}", a.name(), head.left);
+            }
+
+            if (head.left.size() == a.territories().size()) {
+                queue.poll();
+                leaveLoadouts();
+                changed();
+
+                return;
+            }
+
+            // The first click on the top left slot asks to confirm, the second applies
+            step(fromOpen().activate(ContainerNavigation.Activation.slot(0)), s -> true, snapshot -> head.clicks = 2);
+
+            return;
+        }
+
+        step(fromOpen().activate(ContainerNavigation.Activation.slot(0)), s -> true, snapshot -> {
+            WynnExtras.LOGGER.info("[GuildMap] Applied loadout '{}' to {}", a.name(), a.territories());
+            queue.poll();
+
+            // Their levels changed on the server; they are read again when shown
+            for (String territory : a.territories()) {
+                knownFor(territory).levels.clear();
+            }
+
+            leaveLoadouts();
+
+            if (popupTerritory != null && a.territories().contains(popupTerritory)) {
+                queue.addFirst(new Entry(popupTerritory, new Load()));
+            }
+        });
+    }
+
+    private static void leaveLoadouts() {
+        quietClose();
+        place = Place.CLOSED;
+        atTerritory = null;
+        lastSnapshot = null;
+    }
+
+    private static boolean inLoadoutsMenu(ContainerSnapshot snapshot) {
+        return GuildProfile.clean(snapshot.containerName()).contains("Loadouts");
+    }
+
+    private static boolean inSelectMenu(ContainerSnapshot snapshot) {
+        return GuildProfile.clean(snapshot.containerName()).contains("Select Territories");
+    }
+
+    private static Loadout parseLoadout(ItemSnapshot item) {
+        List<String> lore = GuildProfile.cleanLore(item);
+        boolean loadable = false;
+
+        for (String line : lore) {
+            if (line.toLowerCase(Locale.ROOT).contains("click to load")) {
+                loadable = true;
+            }
+        }
+
+        if (!loadable) {
+            return null;
+        }
+
+        List<String> description = new ArrayList<>();
+        List<String> cost = new ArrayList<>();
+        boolean inCost = false;
+
+        for (String line : lore) {
+            if (line.contains("Click")) {
+                break;
+            }
+
+            if (line.startsWith("Total Cost")) {
+                inCost = true;
+
+                continue;
+            }
+
+            if (inCost) {
+                cost.add(stripLeading(line));
+            } else {
+                description.add(line);
+            }
+        }
+
+        return new Loadout(GuildProfile.clean(item.name()), List.copyOf(description), List.copyOf(cost));
     }
 
     /** Backs out of another territory, or pages through the Territories menu to the wanted one and opens it */
@@ -649,6 +984,10 @@ public final class TerritorySession {
                 queue.poll();
                 changed();
             }
+
+            case ReadLoadouts r -> { ; }
+
+            case ApplyLoadout a -> { ; }
 
             case Level l -> {
                 int before = knownLevel(territory, l.action());
@@ -792,6 +1131,10 @@ public final class TerritorySession {
         awaitingReopen = true;
         awaitingReopenSince = System.nanoTime();
         place = Place.CLOSED;
+
+        if (entry.territory.equals(popupTerritory)) {
+            queue.addFirst(new Entry(entry.territory, new Load()));
+        }
         atTerritory = null;
         changed();
     }
@@ -874,6 +1217,11 @@ public final class TerritorySession {
             if (!(e.op instanceof Load)) {
                 left.add(e);
             }
+
+            if (e.op instanceof ApplyLoadout) {
+                e.clicks = 0;
+                e.restarted = false;
+            }
         }
 
         generation++;
@@ -913,6 +1261,7 @@ public final class TerritorySession {
     }
 
     private static void hold(boolean on) {
+        holding = on;
         GuildMapConfig c = WynnExtrasConfig.INSTANCE.guildMap;
         ContainerNavigationRuntime.suppression(c.hideGuildContainer);
         ContainerNavigationRuntime.holdAll(on && c.hideGuildContainer);

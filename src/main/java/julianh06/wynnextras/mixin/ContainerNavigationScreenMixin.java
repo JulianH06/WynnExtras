@@ -1,5 +1,8 @@
 package julianh06.wynnextras.mixin;
 
+import julianh06.wynnextras.core.WynnExtras;
+import julianh06.wynnextras.features.guildmap.GuildMapScreen;
+import julianh06.wynnextras.features.guildmap.data.TerritorySession;
 import julianh06.wynnextras.utils.containernav.ContainerNavigationRuntime;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.Screen;
@@ -16,5 +19,13 @@ public class ContainerNavigationScreenMixin {
     private void wynnExtras$suppressNavigationScreen(Screen screen, CallbackInfo ci) {
         if (screen instanceof HandledScreen<?> handled && ContainerNavigationRuntime.suppress(handled))
             ci.cancel();
+
+        MinecraftClient client = (MinecraftClient) (Object) this;
+
+        if (screen == null && client.currentScreen instanceof GuildMapScreen map && !map.playerClosing()
+                && TerritorySession.taxInProgress()) {
+            WynnExtras.LOGGER.info("[GuildMap] Kept the map open during a tax change");
+            ci.cancel();
+        }
     }
 }
