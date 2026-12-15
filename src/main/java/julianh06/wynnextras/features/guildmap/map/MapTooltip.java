@@ -182,20 +182,9 @@ public final class MapTooltip {
 
         lines.add(new Line(new Segment("✦ Treasury: ", GRAY),
                 new Segment(treasury, levelColor(t.treasury(), true))));
+        lines.add(BLANK);
         lines.add(new Line(new Segment("Territory Defences: ", GRAY),
                 new Segment(orDash(t.defences()), levelColor(t.defences(), false))));
-        long throughput = TerritoryThroughput.of(t.name());
-
-        if (throughput > 0) {
-            lines.add(new Line(new Segment("Throughput ", GRAY), new Segment(UsagePanel.compact(throughput) + " / h", WHITE)));
-            long foreignFlow = TerritoryThroughput.foreignOf(t.name());
-
-            if (foreignFlow > 0) {
-                lines.add(new Line(new Segment("  from other guilds ", GRAY),
-                        new Segment(UsagePanel.compact(foreignFlow) + " / h", 0xFF55FF55)));
-            }
-        }
-
         TerritoryDefence.Stats tower = TerritoryDefence.stats(t.name());
         TerritoryDefence.Levels towerLevels = TerritoryDefence.levels(t.name());
 
@@ -215,6 +204,19 @@ public final class MapTooltip {
         if (t.headquarters()) {
             lines.add(BLANK);
             lines.add(new Line(new Segment("Guild Headquarters", RED), null));
+        }
+
+        long throughput = TerritoryThroughput.of(t.name());
+
+        if (throughput > 0) {
+            lines.add(BLANK);
+            lines.add(new Line(new Segment("Throughput ", GRAY), new Segment(TerritoryThroughput.rate(throughput), WHITE)));
+            long foreignFlow = TerritoryThroughput.foreignOf(t.name());
+
+            if (foreignFlow > 0) {
+                lines.add(new Line(new Segment("  from other guilds ", GRAY),
+                        new Segment(TerritoryThroughput.rate(foreignFlow), 0xFF55FF55)));
+            }
         }
 
         lines.add(BLANK);

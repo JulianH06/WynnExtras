@@ -31,17 +31,21 @@ import java.util.*;
 public final class MapScene {
     private MapScene() {}
 
-    public static final String[] COLOR_MODES = {"Guild", "Resource", "Throughput", "Defence", "Production", "Treasury", "Usage"};
+    public static final String[] COLOR_MODES = {"Guild", "Resource", "Throughput", "Defence", "Production", "Treasury", "Usage", "Importance"};
     // Usage mode gradient, from the smallest user to the biggest one
     private static final int USAGE_LIGHT = 0xFFFFE4F1;
     private static final int USAGE_MID = 0xFFFF4FA3;
     private static final int USAGE_DARK = 0xFF7A0040;
     // Upkeep of the Usage mode's resource per territory, from the last build
     private static Map<String, Long> usage = Map.of();
-    private static long usageMax;
+    // Territories whose upkeep is estimated, being another guild's, and each guild's biggest user for its own scale
+    private static Set<String> usageEstimated = Set.of();
+    private static Map<String, Long> usageMax = Map.of();
     // Resource the Usage mode shows; kept for the session only, so the last pick comes back
     private static String usageResource = "EMERALDS";
     public static final int LINE_HEIGHT = 10;
+    // Smallest territory, in screen pixels either way, that still shows its attack and cooldown timers
+    private static final int TIMER_MIN_PIXELS = 6;
     private static final int LABEL_INSET = 4;
     private static final int PRODUCTION_LINE = 11;
     private static final double ROUTE_MIN_ZOOM = 0.08;
@@ -371,6 +375,7 @@ public final class MapScene {
         TerritoryDefence.update(real);
         RouteIndex.update();
         TerritoryThroughput.update();
+        TerritoryImportance.update();
         updateUsage(c);
 
         List<MapView.Feature> tileLayer = new ArrayList<>();
@@ -589,8 +594,17 @@ public final class MapScene {
                     offset = PRODUCTION_LINE + 2;
                 }
 
+                String text = UsagePanel.compact(used);
+                int color = 0xFFFFFFFF;
+
+                // Estimates read as such, the same way as estimated defences
+                if (usageEstimated.contains(t.name())) {
+                    text = "~" + text;
+                    color = 0xFFBBBBBB;
+                }
+
                 usageLayer.add(new MapView.ItemText("us:" + t.name(), t.area().centerX(), t.area().centerZ(), offset,
-                        null, 1, UsagePanel.compact(used), 0xFFFFFFFF, t.area().width(), t.area().height()));
+                        null, 1, text, color, t.area().width(), t.area().height()));
             }
         }
 
@@ -829,17 +843,33 @@ public final class MapScene {
     private static void updateUsage(GuildMapConfig c) {
         if (!"Usage".equals(c.colorMode)) {
             usage = Map.of();
-            usageMax = 0;
+            usageEstimated = Set.of();
+            usageMax = Map.of();
 
             return;
         }
 
-        usage = GuildUsage.perTerritory(usageResource);
-        usageMax = 0;
+        Map<String, Long> next = new HashMap<>(GuildUsage.perTerritory(usageResource));
+        Set<String> estimated = new HashSet<>();
+        Map<String, Long> max = new HashMap<>();
 
-        for (long used : usage.values()) {
-            usageMax = Math.max(usageMax, used);
+        // Other guilds' upkeep from their estimated tower and production upgrades
+        for (TerritoryView t : TerritoryStore.INSTANCE.resolve()) {
+            if (t.prefix() == null || t.prefix().isEmpty()) {
+                continue;
+            }
+
+            if (!next.containsKey(t.name())) {
+                next.put(t.name(), TerritoryThroughput.upkeep(t).getOrDefault(usageResource, 0L));
+                estimated.add(t.name());
+            }
+
+            max.merge(t.prefix().toLowerCase(Locale.ROOT), next.get(t.name()), Math::max);
         }
+
+        usage = next;
+        usageEstimated = estimated;
+        usageMax = max;
     }
 
     /**
@@ -848,13 +878,18 @@ public final class MapScene {
      */
     private static String usageColor(TerritoryView t) {
         long used = usage.getOrDefault(t.name(), 0L);
+        long max = 0;
 
-        if (used <= 0 || usageMax <= 0) {
+        if (t.prefix() != null) {
+            max = usageMax.getOrDefault(t.prefix().toLowerCase(Locale.ROOT), 0L);
+        }
+
+        if (used <= 0 || max <= 0) {
             return PRODUCTION_NONE;
         }
 
-        // Linear in the share of the biggest user, so 200 next to 10k reads as nearly the lightest
-        float share = (float) used / usageMax;
+        // Linear in the share of the guild's biggest user, so 200 next to 10k reads as nearly the lightest
+        float share = (float) used / max;
         int rgb;
 
         if (share < 0.5f) {
@@ -1001,6 +1036,10 @@ public final class MapScene {
         map.setLayer("labels", labels);
     }
 
+    public static void rebuildTimers(MapView map, List<TerritoryView> territories, double zoom) {
+        buildTimers(map, territories, zoom);
+    }
+
     private static void buildTimers(MapView map, List<TerritoryView> territories, double zoom) {
         List<MapView.Feature> timers = new ArrayList<>();
 
@@ -1026,15 +1065,28 @@ public final class MapScene {
 
                 double w = t.area().width() * zoom, h = t.area().height() * zoom;
 
-                if (w < 34 || h < 8 + LINE_HEIGHT * texts.size()) {
+                // Too small to show anything at all
+                if (w < TIMER_MIN_PIXELS || h < TIMER_MIN_PIXELS) {
                     continue;
                 }
 
+                // In the bottom left corner while it fits, otherwise centred on the territory, spilling over its edges
+                boolean corner = w >= 34 && h >= 8 + LINE_HEIGHT * texts.size();
+
                 for (int i = 0; i < texts.size(); i++) {
                     MapView.Text text = texts.get(i);
-                    timers.add(new MapView.Text(text.id(), t.area().x1() + LABEL_INSET / zoom,
-                            t.area().z2() - (LABEL_INSET + LINE_HEIGHT * (texts.size() - i)) / zoom,
-                            text.text(), text.color(), true));
+                    double x, z;
+
+                    if (corner) {
+                        x = t.area().x1() + LABEL_INSET / zoom;
+                        z = t.area().z2() - (LABEL_INSET + LINE_HEIGHT * (texts.size() - i)) / zoom;
+                    } else {
+                        int width = MinecraftClient.getInstance().textRenderer.getWidth(text.text());
+                        x = t.area().centerX() - width / 2.0 / zoom;
+                        z = t.area().centerZ() - (LINE_HEIGHT * texts.size() / 2.0 - LINE_HEIGHT * i) / zoom;
+                    }
+
+                    timers.add(new MapView.Text(text.id(), x, z, text.text(), text.color(), true));
                 }
             }
         }
@@ -1147,6 +1199,10 @@ public final class MapScene {
                 }
 
                 return List.of(treasuryColor(estimate.bonus()));
+            }
+
+            case "Importance": {
+                return List.of(String.format("#%06X", TerritoryImportance.color(t) & 0xFFFFFF));
             }
 
             case "Throughput": {

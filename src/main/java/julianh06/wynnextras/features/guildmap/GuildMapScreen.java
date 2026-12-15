@@ -20,6 +20,7 @@ import julianh06.wynnextras.features.guildmap.data.TerritoryStore;
 import julianh06.wynnextras.features.guildmap.map.MapScene;
 import julianh06.wynnextras.features.guildmap.map.MapTiles;
 import julianh06.wynnextras.features.guildmap.map.MapTooltip;
+import julianh06.wynnextras.features.guildmap.map.TerritoryThroughput;
 import julianh06.wynnextras.features.guildmap.widget.GuildMapIcons;
 import julianh06.wynnextras.features.guildmap.widget.IconSwitch;
 import julianh06.wynnextras.features.guildmap.widget.MapTooltipBox;
@@ -358,11 +359,12 @@ public class GuildMapScreen extends WEScreen {
         modeSwitch = new IconSwitch(List.of(
                 new IconSwitch.Item(GuildMapIcons.byGuild(), "Colour by guild"),
                 new IconSwitch.Item(GuildMapIcons.byResource(), "Colour by resource produced"),
-                new IconSwitch.Item(GuildMapIcons.byThroughput(), "Colour by throughput: resources crossing each territory per hour"),
+                new IconSwitch.Item(GuildMapIcons.byThroughput(), "Colour by throughput: resources crossing each territory. Red denotes guild's own share while green denotes foreign share"),
                 new IconSwitch.Item(GuildMapIcons.byDefence(), "Colour by defence level"),
                 new IconSwitch.Item(GuildMapIcons.byProduction(), "Colour by production upgrades"),
                 new IconSwitch.Item(GuildMapIcons.byTreasury(), "Colour by treasury, with its bonus"),
-                new IconSwitch.Item(GuildMapIcons.byUsage(), "Colour by upkeep of a resource")),
+                new IconSwitch.Item(GuildMapIcons.byUsage(), "Colour by upkeep of a resource"),
+                new IconSwitch.Item(GuildMapIcons.byImportance(), "Colour by importance")),
                 MapScene.colorModeIndex(), index -> {
                     cfg().colorMode = MapScene.COLOR_MODES[index];
                     settingsChanged();
@@ -1197,12 +1199,89 @@ public class GuildMapScreen extends WEScreen {
                 tooltip = MapTooltipBox.of(buttonTooltip);
             }
 
+            if (tooltip == null) {
+                tooltip = throughputShares(mouseX, mouseY);
+            }
+
             if (tooltip != null) {
                 tooltip.render(ctx, ui, mouseX, mouseY, screenWidth, screenHeight);
             }
         } finally {
             ui.updateContext(ctx, scaleFactor, xStart, yStart);
         }
+    }
+
+    /** In Throughput mode, whose resources cross the hovered territory, beside the pointer */
+    private MapTooltipBox throughputShares(int mouseX, int mouseY) {
+        String hovered = map.hoveredId();
+
+        if (!"Throughput".equals(cfg().colorMode) || hovered == null || overRail(mouseY) || overUsage(mouseX, mouseY)) {
+            return null;
+        }
+
+        List<TerritoryThroughput.Share> shares = TerritoryThroughput.shares(hovered);
+
+        if (shares.isEmpty()) {
+            return null;
+        }
+
+        List<Text> lines = new ArrayList<>();
+        double other = 0;
+
+        for (int i = 0; i < shares.size(); i++) {
+            TerritoryThroughput.Share s = shares.get(i);
+
+            // The three biggest guilds in full, the rest together
+            if (i >= SHARE_GUILDS) {
+                other += s.fraction();
+
+                continue;
+            }
+
+            if (!lines.isEmpty()) {
+                lines.add(Text.literal(" "));
+            }
+
+            lines.add(Text.literal(s.guild() + " [" + s.tag() + "]").withColor(s.color()));
+
+            for (String[] r : SHARE_RESOURCES) {
+                long flow = s.resources().getOrDefault(r[0], 0L);
+
+                if (flow <= 0) {
+                    continue;
+                }
+
+                lines.add(Text.literal(" • ").withColor(0xAAAAAA)
+                        .append(Text.literal(r[2] + " " + r[1] + " ").withColor(Integer.parseInt(r[3], 16)))
+                        .append(Text.literal(TerritoryThroughput.rate(flow) + " ").withColor(0xFFFFFF))
+                        .append(Text.literal("(" + percent((double) flow / Math.max(1, s.total())) + ")").withColor(0xAAAAAA)));
+            }
+        }
+
+        if (other > 0) {
+            lines.add(Text.literal(" "));
+            lines.add(Text.literal("Other ").withColor(0xAAAAAA).append(Text.literal(percent(other)).withColor(0xFFFFFF)));
+        }
+
+        return MapTooltipBox.of(lines);
+    }
+
+    private static final int SHARE_GUILDS = 3;
+    // Type, name, symbol, colour
+    private static final String[][] SHARE_RESOURCES = {
+            {"EMERALDS", "Emeralds", "²", "55FF55"},
+            {"ORE", "Ore", "Ⓑ", "FFFFFF"},
+            {"WOOD", "Wood", "Ⓒ", "FFAA00"},
+            {"FISH", "Fish", "Ⓚ", "55FFFF"},
+            {"CROPS", "Crops", "Ⓙ", "FFFF55"},
+    };
+
+    private static String percent(double fraction) {
+        if (fraction > 0 && fraction < 0.005) {
+            return "<1%";
+        }
+
+        return Math.round(fraction * 100) + "%";
     }
 
     private void settingsChanged() {
@@ -1272,7 +1351,7 @@ public class GuildMapScreen extends WEScreen {
     private void refreshScene() {
         boolean storeChanged = TerritoryStore.INSTANCE.version() != builtStore || MapTiles.INSTANCE.version() != builtTiles
                 || GuildProfile.version() != builtGuild
-                || "Throughput".equals(cfg().colorMode) && RouteIndex.revision() != builtRoutes;
+                || ("Throughput".equals(cfg().colorMode) || "Importance".equals(cfg().colorMode)) && RouteIndex.revision() != builtRoutes;
         boolean settingsChanged = builtSettings != lastSettings;
         long now = System.nanoTime();
 
@@ -1308,6 +1387,11 @@ public class GuildMapScreen extends WEScreen {
 
         if (zoom <= 0 || Math.abs(zoom - builtZoom) / builtZoom < 0.02 || now - lastBuild < 200_000_000L) {
             return;
+        }
+
+        // Timers are placed by zoom too, and there are few of them
+        if (timersDrawn) {
+            MapScene.rebuildTimers(map, views, zoom);
         }
 
         boolean tagMode = MapScene.tagMode(flipLabels);

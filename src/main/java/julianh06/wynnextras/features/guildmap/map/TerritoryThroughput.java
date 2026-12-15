@@ -1,5 +1,6 @@
 package julianh06.wynnextras.features.guildmap.map;
 
+import julianh06.wynnextras.features.guildmap.widget.UsagePanel;
 import julianh06.wynnextras.features.guildmap.data.GuildProfile;
 import julianh06.wynnextras.features.guildmap.data.GuildUsage;
 import julianh06.wynnextras.features.guildmap.data.RouteIndex;
@@ -22,11 +23,69 @@ public final class TerritoryThroughput {
     // The part of each territory's throughput that belongs to other guilds passing through it
     private static Map<String, Long> foreign = Map.of();
     private static Map<String, Long> peaks = Map.of();
+    // Per territory, the flow each guild sends through it, by guild tag and then resource
+    private static Map<String, Map<String, Map<String, Long>>> byGuild = Map.of();
+    private static Map<String, String[]> guildInfo = Map.of();
+
+    /** One guild's part of a territory's throughput, with each resource's flow and part of the whole */
+    public record Share(String guild, String tag, int color, long flow, double fraction, Map<String, Long> resources,
+                        long total) {}
 
     private TerritoryThroughput() {}
 
     public static synchronized long of(String territory) {
         return values.getOrDefault(territory, 0L);
+    }
+
+    /** Whose resources cross the territory, largest first */
+    public static synchronized List<Share> shares(String territory) {
+        Map<String, Map<String, Long>> flows = byGuild.get(territory);
+
+        if (flows == null || flows.isEmpty()) {
+            return List.of();
+        }
+
+        long total = 0;
+        Map<String, Long> sums = new HashMap<>();
+
+        for (Map.Entry<String, Map<String, Long>> e : flows.entrySet()) {
+            long sum = 0;
+
+            for (long f : e.getValue().values()) {
+                sum += f;
+            }
+
+            sums.put(e.getKey(), sum);
+            total += sum;
+        }
+
+        List<Share> out = new ArrayList<>();
+
+        for (Map.Entry<String, Map<String, Long>> e : flows.entrySet()) {
+            String[] info = guildInfo.getOrDefault(e.getKey(), new String[]{e.getKey(), "#FFFFFF"});
+            int color = 0xFFFFFF;
+
+            try {
+                color = Integer.parseInt(info[1].replace("#", "").substring(0, 6), 16);
+            } catch (RuntimeException ignored) { ; }
+
+            long sum = sums.get(e.getKey());
+            out.add(new Share(info[0], e.getKey(), color, sum, (double) sum / Math.max(1, total), Map.copyOf(e.getValue()),
+                    total));
+        }
+
+        out.sort((a, b) -> Long.compare(b.flow(), a.flow()));
+
+        return out;
+    }
+
+    /** An hourly flow in the unit the config picks, per minute unless per hour is on */
+    public static String rate(long perHour) {
+        if (julianh06.wynnextras.config.WynnExtrasConfig.INSTANCE.guildMap.throughputPerHour) {
+            return UsagePanel.compact(perHour) + " / h";
+        }
+
+        return UsagePanel.compact(Math.round(perHour / 60.0)) + " / m";
     }
 
     /** Other guilds' resources crossing the territory per hour */
@@ -108,6 +167,14 @@ public final class TerritoryThroughput {
         String own = ownTag(views);
         Map<String, Long> next = new HashMap<>();
         Map<String, Long> nextForeign = new HashMap<>();
+        Map<String, Map<String, Map<String, Long>>> nextByGuild = new HashMap<>();
+        Map<String, String[]> nextInfo = new HashMap<>();
+
+        for (TerritoryView t : views) {
+            if (t.prefix() != null && !t.prefix().isEmpty()) {
+                nextInfo.putIfAbsent(t.prefix(), new String[]{t.guild(), t.color()});
+            }
+        }
         Map<String, RoutePlanner> planners = new HashMap<>();
 
         for (TerritoryView t : views) {
@@ -121,7 +188,12 @@ public final class TerritoryThroughput {
                 continue;
             }
 
-            long flow = flow(t);
+            Map<String, Long> flows = flows(t);
+            long flow = 0;
+
+            for (long f : flows.values()) {
+                flow += f;
+            }
 
             if (flow <= 0) {
                 continue;
@@ -144,6 +216,9 @@ public final class TerritoryThroughput {
 
             for (int i = 1; i < path.size() - 1; i++) {
                 next.merge(path.get(i), flow, Long::sum);
+                Map<String, Long> into = nextByGuild.computeIfAbsent(path.get(i), k -> new HashMap<>())
+                        .computeIfAbsent(t.prefix(), k -> new HashMap<>());
+                flows.forEach((type, f) -> into.merge(type, f, Long::sum));
                 TerritoryView crossed = byName.get(path.get(i));
 
                 if (crossed != null && !t.prefix().equalsIgnoreCase(crossed.prefix())) {
@@ -164,6 +239,8 @@ public final class TerritoryThroughput {
 
         values = next;
         foreign = nextForeign;
+        byGuild = nextByGuild;
+        guildInfo = nextInfo;
         peaks = nextPeaks;
     }
 
@@ -183,19 +260,23 @@ public final class TerritoryThroughput {
         return tag;
     }
 
-    private static long flow(TerritoryView t) {
+    private static Map<String, Long> flows(TerritoryView t) {
         Map<String, Long> production = production(t);
         Map<String, Long> upkeep = upkeep(t);
-        long total = 0;
+        Map<String, Long> out = new HashMap<>();
 
         for (String type : TYPES) {
-            total += Math.abs(production.getOrDefault(type, 0L) - upkeep.getOrDefault(type, 0L));
+            long f = Math.abs(production.getOrDefault(type, 0L) - upkeep.getOrDefault(type, 0L));
+
+            if (f > 0) {
+                out.put(type, f);
+            }
         }
 
-        return total;
+        return out;
     }
 
-    private static Map<String, Long> production(TerritoryView t) {
+    static Map<String, Long> production(TerritoryView t) {
         List<ResourceInfo> resources = t.resources();
         GuildProfile.TerritoryDetail detail = GuildProfile.detail(t.name());
 
@@ -212,7 +293,7 @@ public final class TerritoryThroughput {
         return out;
     }
 
-    private static Map<String, Long> upkeep(TerritoryView t) {
+    static Map<String, Long> upkeep(TerritoryView t) {
         Map<String, Long> out = new HashMap<>();
         GuildProfile.TerritoryDetail detail = GuildProfile.detail(t.name());
 

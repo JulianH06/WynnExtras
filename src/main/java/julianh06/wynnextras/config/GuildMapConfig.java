@@ -19,6 +19,7 @@ public class GuildMapConfig {
     // RueaES' throughput scale: negative is inverse logarithmic, 0 linear, positive logarithmic
     public double throughputCurve = 0;
     public boolean showHqStorage = true;
+    public boolean throughputPerHour = false;
     public String style = "Normal";
     public boolean railAtBottom = true;
     public float territoryOpacity = 0.35f;

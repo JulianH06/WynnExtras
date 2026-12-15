@@ -476,6 +476,8 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
                         () -> map.showPlayer, v -> map.showPlayer = v))
                 .add(toggle("HQ storage corner", "Show the headquarters' storage and when it fills or runs dry in the map's top left corner",
                         () -> map.showHqStorage, v -> map.showHqStorage = v))
+                .add(toggle("Throughput per hour", "Show throughput per hour; off shows it per minute",
+                        () -> map.throughputPerHour, v -> map.throughputPerHour = v))
                 .add(toggle("Compact numbers", "Shorten big numbers to 12.34k and 1.2M; off shows the exact value, such as 12345",
                         () -> map.compactNumbers, v -> map.compactNumbers = v))
             .sub("Territories")
@@ -484,7 +486,7 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
                 .add(toggle("Only my guild", "Only show territories owned by your guild",
                         () -> map.onlyMyGuild, v -> map.onlyMyGuild = v))
                 .add(dropdown("Colour mode", "What the territory colours show",
-                        List.of("Guild", "Resource", "Throughput", "Defence", "Production", "Treasury"), () -> map.colorMode, v -> map.colorMode = v))
+                        List.of("Guild", "Resource", "Throughput", "Defence", "Production", "Treasury", "Importance"), () -> map.colorMode, v -> map.colorMode = v))
                 .add(sliderF("Throughput scale", "Contrast of the throughput colours: negative is inverse logarithmic, 0 linear, positive logarithmic",
                         -5, 5, 0.1f, () -> (float) map.throughputCurve, v -> map.throughputCurve = v))
                 .add(sliderF("Territory opacity", "Opacity of the territory fills",
