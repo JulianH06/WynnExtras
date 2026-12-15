@@ -148,7 +148,7 @@ public final class TerritoryStore {
             }
 
             result.add(new TerritoryView(name, e.getValue(), guild, prefix, color,
-                    owner != null ? owner.claimedAt() : null,
+                    acquired(owner, all),
                     owner != null && owner.headquarters(),
                     routes != null ? routes.routes() : List.of(),
                     treasury != null ? treasury.treasury() : null,
@@ -158,6 +158,32 @@ public final class TerritoryStore {
         }
 
         return result;
+    }
+
+    private static Instant acquired(Snapshot owner, Collection<Snapshot> all) {
+        if (owner == null) {
+            return null;
+        }
+
+        if (API.equals(owner.source())) {
+            return owner.claimedAt();
+        }
+
+        for (Snapshot s : all) {
+            if (API.equals(s.source()) && sameGuild(s, owner)) {
+                return s.claimedAt();
+            }
+        }
+
+        return null;
+    }
+
+    private static boolean sameGuild(Snapshot a, Snapshot b) {
+        if (a.guildPrefix() != null && b.guildPrefix() != null) {
+            return a.guildPrefix().equals(b.guildPrefix());
+        }
+
+        return Objects.equals(a.guildName(), b.guildName());
     }
 
     private static Snapshot newest(Collection<Snapshot> all, Predicate<Snapshot> has, Comparator<Snapshot> order) {
