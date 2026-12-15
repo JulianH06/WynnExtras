@@ -12,6 +12,7 @@ import org.lwjgl.glfw.GLFW;
 
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 public class ChoiceMenu extends Widget {
     public record Choice(String id, ItemStack icon, String label) {}
@@ -20,10 +21,11 @@ public class ChoiceMenu extends Widget {
     private static final int PAD = 3;
     private static final float UNFOLD_SPEED = 14;
 
-    private final List<Choice> choices;
+    private List<Choice> choices;
     private final Consumer<String> onPick;
-    private final int fullHeight;
+    private int fullHeight;
     private String selected;
+    private Predicate<String> active = id -> false;
     private boolean open, upwards;
     private int anchorY;
     private float unfold;
@@ -31,8 +33,14 @@ public class ChoiceMenu extends Widget {
 
     public ChoiceMenu(List<Choice> choices, Consumer<String> onPick) {
         super(0, 0, 90, PAD * 2 + ROW * choices.size());
-        this.choices = List.copyOf(choices);
         this.onPick = onPick;
+        setChoices(choices);
+        setVisible(false);
+    }
+
+    /** Replaces the entries and resizes to fit them */
+    public void setChoices(List<Choice> choices) {
+        this.choices = List.copyOf(choices);
         this.fullHeight = PAD * 2 + ROW * choices.size();
         TextRenderer renderer = MinecraftClient.getInstance().textRenderer;
         int widest = 0;
@@ -42,7 +50,12 @@ public class ChoiceMenu extends Widget {
         }
 
         setSize(PAD * 2 + 22 + widest + 8, fullHeight);
-        setVisible(false);
+    }
+
+    public ChoiceMenu active(Predicate<String> active) {
+        this.active = active;
+
+        return this;
     }
 
     public void open(int left, int anchorY, boolean upwards, String selected) {
@@ -122,7 +135,7 @@ public class ChoiceMenu extends Widget {
 
             boolean hover = open && hovered && mouseY >= rowTop && mouseY < rowTop + ROW;
 
-            if (c.id().equals(selected)) {
+            if (c.id().equals(selected) || active.test(c.id())) {
                 UiTheme.drawRoundedBox(ctx, ui, x + PAD, rowTop, width - PAD * 2, ROW, UiTheme.hoverBackground(), UiTheme.TEXT);
             } else if (hover) {
                 UiTheme.drawRoundedBox(ctx, ui, x + PAD, rowTop, width - PAD * 2, ROW, UiTheme.hoverBackground(), UiTheme.BORDER);

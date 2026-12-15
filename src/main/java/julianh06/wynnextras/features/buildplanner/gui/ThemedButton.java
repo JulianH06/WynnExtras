@@ -71,6 +71,10 @@ public class ThemedButton extends Widget {
         return this;
     }
 
+    public boolean isSelected() {
+        return selected;
+    }
+
     public ThemedButton setSelected(boolean selected) {
         this.selected = selected;
         return this;

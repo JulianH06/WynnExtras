@@ -92,6 +92,11 @@ public class GuildMapScreen extends WEScreen {
     private ThemedButton filterButton;
     private UsagePanel usagePanel;
     private ChoiceMenu usageMenu;
+    private record RailEntry(String id, String label, ItemStack icon, ThemedButton button, Runnable action) {}
+    private final List<RailEntry> railEntries = new ArrayList<>();
+    private ThemedButton moreButton;
+    private ChoiceMenu moreMenu;
+    private long moreMenuHoverAt;
     private QuickPopup quickPopup;
     private StallDialog stallDialog;
     private IndexDialog indexDialog;
@@ -207,6 +212,7 @@ public class GuildMapScreen extends WEScreen {
         buildTickTimer();
         buildUsagePanel();
         buildUsageMenu();
+        buildMoreMenu();
         buildQuickPopup();
 
         GuildProfile.onMapOpened(client);
@@ -385,31 +391,146 @@ public class GuildMapScreen extends WEScreen {
         rail = LayoutBox.row().gap(8).margin(2, 6).align(LayoutBox.Align.CENTER)
                 .panel(UiTheme.withAlpha(UiTheme.PANEL, 0x8C), UiTheme.withAlpha(UiTheme.BORDER, 0xB0));
         rail.add(labelSwitch).add(modeSwitch).space(0, 1);
-        filterButton = railButton(GuildMapIcons.filter(), "Show all territories or only my guild's", true, () -> {
+        railEntries.clear();
+        Runnable toggleFilter = () -> {
             cfg().onlyMyGuild = !cfg().onlyMyGuild;
             settingsChanged();
-        });
+        };
+        filterButton = railButton(GuildMapIcons.filter(), "Show all territories or only my guild's", true, toggleFilter);
         filterButton.setSelectedBorderHighlight().setSelected(cfg().onlyMyGuild);
-        rail.add(filterButton);
+        addRailEntry("filter", "Only my guild", GuildMapIcons.filter(), filterButton, toggleFilter);
         loadoutsButton = railButton(GuildMapIcons.loadouts(), "Territory loadouts", true, this::toggleLoadouts);
         loadoutsButton.setSelectedBorderHighlight();
-        rail.add(loadoutsButton);
+        addRailEntry("loadouts", "Loadouts", GuildMapIcons.loadouts(), loadoutsButton, this::toggleLoadouts);
         usageButton = railButton(GuildMapIcons.usage(), "Usage and production", true, this::toggleUsage);
-        rail.add(usageButton.setSelectedBorderHighlight());
+        addRailEntry("usage", "Usage and production", GuildMapIcons.usage(), usageButton.setSelectedBorderHighlight(),
+                this::toggleUsage);
         calculatorButton = railButton(GuildMapIcons.calculator(), "Calculator", true, this::toggleCalculator);
-        rail.add(calculatorButton.setSelectedBorderHighlight());
+        addRailEntry("calculator", "Calculator", GuildMapIcons.calculator(), calculatorButton.setSelectedBorderHighlight(),
+                this::toggleCalculator);
         previewButton = railButton(GuildMapIcons.preview(), "Economy preview", true,
                 this::togglePreview);
-        rail.add(previewButton.setSelectedBorderHighlight());
+        addRailEntry("preview", "Economy preview", GuildMapIcons.preview(), previewButton.setSelectedBorderHighlight(),
+                this::togglePreview);
         stashButton = railButton(GuildMapIcons.stash(), "Stash: saved previews to load, edit or delete", true, this::toggleStash);
-        rail.add(stashButton.setSelectedBorderHighlight());
-        rail.add(reloadButton());
-        rail.add(railButton(GuildMapIcons.serverMenu(), "Drop to /gu manage",
-                true, this::dropToServerMenu));
+        addRailEntry("stash", "Stash", GuildMapIcons.stash(), stashButton.setSelectedBorderHighlight(), this::toggleStash);
+        Runnable reload = () -> GuildProfile.reload(MinecraftClient.getInstance());
+        addRailEntry("reload", "Reload guild data", GuildMapIcons.reload(), reloadButton(reload), reload);
+        addRailEntry("server", "Drop to /gu manage", GuildMapIcons.serverMenu(), railButton(GuildMapIcons.serverMenu(),
+                "Drop to /gu manage", true, this::dropToServerMenu), this::dropToServerMenu);
         guideButton = railButton(GuildMapIcons.info(), "Colour guide: what each colour means", true, this::toggleGuide);
-        rail.add(guideButton.setSelectedBorderHighlight());
+        addRailEntry("guide", "Colour guide", GuildMapIcons.info(), guideButton.setSelectedBorderHighlight(), this::toggleGuide);
+        moreButton = new ThemedButton(0, 0, 30, 26, Text.literal("..."), this::openMoreMenu);
+        moreButton.setHoverText(Text.literal("More"));
+        moreButton.setVisible(false);
+        rail.add(moreButton);
         addRoot(rail);
         layoutRail();
+    }
+
+    private void addRailEntry(String id, String label, ItemStack icon, ThemedButton button, Runnable action) {
+        railEntries.add(new RailEntry(id, label, icon, button, action));
+        rail.add(button);
+    }
+
+    private void fitRail() {
+        for (RailEntry e : railEntries) {
+            e.button().setVisible(true);
+        }
+
+        moreButton.setVisible(false);
+
+        if (rail.preferredMain() > rail.getWidth()) {
+            moreButton.setVisible(true);
+
+            for (int i = railEntries.size() - 1; i >= 0 && rail.preferredMain() > rail.getWidth(); i--) {
+                railEntries.get(i).button().setVisible(false);
+            }
+        }
+
+        List<ChoiceMenu.Choice> hidden = new ArrayList<>();
+
+        for (RailEntry e : railEntries) {
+            if (!e.button().isVisible()) {
+                hidden.add(new ChoiceMenu.Choice(e.id(), e.icon(), e.label()));
+            }
+        }
+
+        if (moreMenu != null) {
+            moreMenu.setChoices(hidden);
+
+            if (hidden.isEmpty()) {
+                moreMenu.close();
+            }
+        }
+    }
+
+    private void buildMoreMenu() {
+        moreMenu = new ChoiceMenu(List.of(), this::pickMore);
+        moreMenu.active(id -> {
+            for (RailEntry e : railEntries) {
+                if (e.id().equals(id)) {
+                    return e.button().isSelected();
+                }
+            }
+
+            return false;
+        });
+        addRoot(moreMenu);
+        fitRail();
+    }
+
+    private void pickMore(String id) {
+        for (RailEntry e : railEntries) {
+            if (e.id().equals(id)) {
+                e.action().run();
+
+                return;
+            }
+        }
+    }
+
+    private void openMoreMenu() {
+        int left = moreButton.getX() + moreButton.getWidth() - moreMenu.getWidth();
+        left = Math.clamp(left, 4, Math.max(4, screenWidth - moreMenu.getWidth() - 4));
+        boolean upwards = cfg().railAtBottom;
+        int anchor = moreButton.getY() + moreButton.getHeight() + 1;
+
+        if (upwards) {
+            anchor = moreButton.getY() - 1;
+        }
+
+        moreMenu.open(left, anchor, upwards, null);
+        moreMenuHoverAt = System.nanoTime();
+    }
+
+    private void updateMoreMenu(int mouseX, int mouseY) {
+        if (moreMenu == null || moreButton == null) {
+            return;
+        }
+
+        long now = System.nanoTime();
+        boolean overButton = moreButton.isVisible() && moreButton.isHovered();
+
+        if (overButton && !moreMenu.isOpen()) {
+            openMoreMenu();
+        }
+
+        if (!moreMenu.isOpen()) {
+            return;
+        }
+
+        int top = Math.min(moreMenu.getY(), moreButton.getY());
+        int bottom = Math.max(moreMenu.getY() + moreMenu.getHeight(), moreButton.getY() + moreButton.getHeight());
+        int left = Math.min(moreMenu.getX(), moreButton.getX());
+        int right = Math.max(moreMenu.getX() + moreMenu.getWidth(), moreButton.getX() + moreButton.getWidth());
+        boolean inside = overButton || mouseX >= left && mouseX < right && mouseY >= top && mouseY < bottom;
+
+        if (inside) {
+            moreMenuHoverAt = now;
+        } else if (now - moreMenuHoverAt > USAGE_MENU_GRACE_NANOS) {
+            moreMenu.close();
+        }
     }
 
     private void dropToServerMenu() {
@@ -421,9 +542,9 @@ public class GuildMapScreen extends WEScreen {
         GuildProfile.dropToServerMenu(client);
     }
 
-    private ThemedButton reloadButton() {
+    private ThemedButton reloadButton(Runnable reload) {
         ThemedButton button = railButton(GuildMapIcons.reload(), "Reload guild data: closes open menus and reads /gu manage again",
-                true, () -> GuildProfile.reload(MinecraftClient.getInstance()));
+                true, reload);
 
         if (WynnPackIcons.available(WynnPackIcons.REFRESH)) {
             button.setItemIcon(null);
@@ -935,6 +1056,10 @@ public class GuildMapScreen extends WEScreen {
             return true;
         }
 
+        if (moreMenu != null && moreMenu.isVisible() && moreMenu.contains((int) mx, (int) my)) {
+            return true;
+        }
+
         return usagePanel != null && usagePanel.isVisible() && usagePanel.contains((int) mx, (int) my);
     }
 
@@ -959,6 +1084,11 @@ public class GuildMapScreen extends WEScreen {
             }
 
             rail.setBounds(RAIL_MARGIN, top, screenWidth - RAIL_MARGIN * 2, RAIL_HEIGHT);
+
+            if (moreButton != null) {
+                fitRail();
+            }
+
             rail.layout();
         }
 
@@ -1058,6 +1188,7 @@ public class GuildMapScreen extends WEScreen {
         updateTickTimer();
 
         updateUsageMenu(mouseX, mouseY);
+        updateMoreMenu(mouseX, mouseY);
         lastMouseX = mouseX;
         lastMouseY = mouseY;
 
