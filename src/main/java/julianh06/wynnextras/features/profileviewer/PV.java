@@ -15,6 +15,7 @@ import julianh06.wynnextras.utils.WynncraftAuthManager;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.text.Text;
 import net.neoforged.bus.api.SubscribeEvent;
 import org.lwjgl.glfw.GLFW;
 
@@ -30,6 +31,7 @@ public class PV {
 
     public static String currentPlayer = "";
     public static PlayerData currentPlayerData;
+    private static int lookupGeneration;
 
     public static Boolean openedAspectPage;
 
@@ -117,19 +119,19 @@ public class PV {
         WynncraftApiHandler.fetchOfficialQuestCount();
         WynncraftApiHandler.fetchContentCompletionMax();
 
-        // Capture the player this fetch is for. If a later /pv supersedes us,
-        // currentPlayer will have changed and we must drop our (stale) result so it
-        // doesn't overwrite the newer fetch's data.
-        final String requestedFor = player;
-        WynncraftApiHandler.fetchPlayerData(player, true).thenAccept(playerData -> {
-            if (!requestedFor.equalsIgnoreCase(currentPlayer)) return;
-            currentPlayerData = playerData;
-        }).exceptionally(ex -> {
-            WynnExtras.LOGGER.error("Error while getting the data: " + ex.getMessage());
-            return null;
-        });
-
         MinecraftClient client = MinecraftClient.getInstance();
+        int generation = ++lookupGeneration;
+        WynncraftApiHandler.fetchPlayerData(player, true).whenCompleteAsync((playerData, error) -> {
+            if (generation != lookupGeneration || currentPlayer.isEmpty()) return;
+            if (error != null) {
+                WynnExtras.LOGGER.error("Failed to load player profile for " + player, error);
+                MinecraftUtils.sendMessageToClient(WynnExtras.addWynnExtrasPrefix(
+                        Text.of("§cCould not load the player profile. Please try again later.")));
+                return;
+            }
+            currentPlayerData = playerData;
+        }, client);
+
         client.send(() -> client.setScreen(null));
         openedAspectPage = false;
         AspectsTabWidget.currentPlayerAspectData = null;

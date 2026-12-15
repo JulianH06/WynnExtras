@@ -846,6 +846,8 @@ public abstract class HandledScreenMixin {
                 BankOverlay2.cacheCurrentBankPageIfPossible();
                 BankOverlay2.saveCurrentBankData();
             }
+            currentOverlayType = BankOverlayType.NONE;
+            BankOverlay.currentData = null;
             return;
         }
         bankOverlay = null;

@@ -353,7 +353,7 @@ public class WynncraftApiHandler {
         }
 
         HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create("https://api.mojang.com/users/profiles/minecraft/" + playerName))
+                .uri(URI.create("https://api.mojang.com/users/profiles/minecraft/" + encodePathSegment(playerName)))
                 .timeout(Duration.ofSeconds(8))
                 .GET()
                 .build();
@@ -361,27 +361,14 @@ public class WynncraftApiHandler {
         return sendAsync(request)
                 .thenApply(response -> {
                     int status = response.statusCode();
-                    if (status == 404) return null;
-                    if (status == 429) {
-                        if (BackendErrorLogger.error("mojang-profile-api", "Mojang API rate limit reached")) {
-                            MinecraftUtils.sendMessageToClient(WynnExtras.addWynnExtrasPrefix(
-                                    Text.of("§cMojang API rate limit reached. Please wait a moment.")));
-                        }
-                        return null;
-                    }
+                    if (status == 404 || status == 204) return null;
                     if (status != 200) {
-                        if (BackendErrorLogger.error("mojang-profile-api", "Mojang API error: " + status)) {
-                            MinecraftUtils.sendMessageToClient(WynnExtras.addWynnExtrasPrefix(
-                                    Text.of("§cMojang API error (" + status + "). Please try again.")));
-                        }
-                        return null;
+                        String message = "Mojang profile lookup returned HTTP " + status;
+                        BackendErrorLogger.error("mojang-profile-api", message);
+                        throw new IllegalStateException(message);
                     }
-                    try {
-                        JsonObject json = JsonParser.parseString(response.body()).getAsJsonObject();
-                        return json.get("id").getAsString();
-                    } catch (Exception e) {
-                        return null;
-                    }
+                    JsonObject json = JsonParser.parseString(response.body()).getAsJsonObject();
+                    return json.get("id").getAsString();
                 });
     }
 

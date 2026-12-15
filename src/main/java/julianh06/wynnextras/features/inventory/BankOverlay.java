@@ -2,6 +2,7 @@ package julianh06.wynnextras.features.inventory;
 
 import julianh06.wynnextras.utils.MinecraftUtils;
 import julianh06.wynnextras.core.WynnExtras;
+import julianh06.wynnextras.config.WynnExtrasConfig;
 import julianh06.wynnextras.core.command.Command;
 import julianh06.wynnextras.annotations.WEModule;
 import julianh06.wynnextras.event.CharInputEvent;
@@ -158,23 +159,30 @@ public class BankOverlay {
         handleCharInput(event);
     }
 
+    public static boolean isOverlayInputActive() {
+        if (currentOverlayType == BankOverlayType.NONE) return false;
+        Screen screen = MinecraftClient.getInstance().currentScreen;
+        return (screen instanceof HandledScreen<?> && WynnExtrasConfig.INSTANCE.toggleBankOverlay)
+                || (screen instanceof BankViewerScreen && BankOverlay2.isReadOnlyViewerActive());
+    }
+
     public static boolean handleScreenKeyPress(int key, int scanCode, int modifiers) {
         if (!LunarCompat.isLunarClient()) return false;
-        if (currentOverlayType == BankOverlayType.NONE && !ClassSelectionOverlay.isTextInputActive()) return false;
+        if (!isOverlayInputActive() && !ClassSelectionOverlay.isTextInputActive()) return false;
 
         KeyInputEvent event = new KeyInputEvent(key, scanCode, GLFW.GLFW_PRESS, modifiers);
         handleKeyInput(event);
         return ClassSelectionOverlay.isTextInputActive()
-                || (currentOverlayType != BankOverlayType.NONE && (BankOverlay2.isAnyTextInputFocused()
+                || (isOverlayInputActive() && (BankOverlay2.isAnyTextInputFocused()
                 || (GLFW.GLFW_KEY_1 <= key && key <= GLFW.GLFW_KEY_9)));
     }
 
     public static boolean handleScreenCharTyped(char character) {
         if (!LunarCompat.isLunarClient()) return false;
-        if (currentOverlayType == BankOverlayType.NONE && !ClassSelectionOverlay.isTextInputActive()) return false;
+        if (!isOverlayInputActive() && !ClassSelectionOverlay.isTextInputActive()) return false;
         handleCharInput(new CharInputEvent(character));
         return ClassSelectionOverlay.isTextInputActive()
-                || (currentOverlayType != BankOverlayType.NONE && BankOverlay2.isAnyTextInputFocused());
+                || (isOverlayInputActive() && BankOverlay2.isAnyTextInputFocused());
     }
 
     private static void handleKeyInput(KeyInputEvent event) {

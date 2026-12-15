@@ -16,7 +16,6 @@ import julianh06.wynnextras.features.crafting.data.MaterialTextureResolver;
 import julianh06.wynnextras.features.crafting.data.WynnDataService;
 import julianh06.wynnextras.features.guildviewer.BannerGuiRenderer;
 import julianh06.wynnextras.features.guildviewer.GV;
-import julianh06.wynnextras.features.inventory.BankOverlayType;
 import julianh06.wynnextras.features.inventory.WeightDisplay;
 import julianh06.wynnextras.features.inventory.data.AccountBankData;
 import julianh06.wynnextras.features.inventory.BankOverlay;
@@ -313,11 +312,11 @@ public class WynnExtras implements ClientModInitializer {
 					new KeyInputEvent(key, scancode, action, mods).post();//, character.get()).post();
 				}
 
-				if (BankOverlay.currentOverlayType != BankOverlayType.NONE
-						&& BankOverlay2.isAnyTextInputFocused()
-						&& MinecraftClient.getInstance().options.inventoryKey.matchesKey(new KeyInput(key, scancode, mods))) return;
-
-				if(BankOverlay.currentOverlayType != BankOverlayType.NONE && (GLFW.GLFW_KEY_1 <= key && key <= GLFW.GLFW_KEY_9)) return;
+				if (BankOverlay.isOverlayInputActive()) {
+					if (BankOverlay2.isAnyTextInputFocused()
+							&& MinecraftClient.getInstance().options.inventoryKey.matchesKey(new KeyInput(key, scancode, mods))) return;
+					if (GLFW.GLFW_KEY_1 <= key && key <= GLFW.GLFW_KEY_9) return;
+				}
 
 				if (previousCallback != null) {
 					previousCallback.invoke(window, key, scancode, action, mods);

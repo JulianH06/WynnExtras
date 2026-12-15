@@ -13,6 +13,7 @@ import julianh06.wynnextras.utils.MinecraftUtils;
 import julianh06.wynnextras.utils.render.HorizontalAlignment;
 import julianh06.wynnextras.utils.render.VerticalAlignment;
 import julianh06.wynnextras.config.WynnExtrasConfig;
+import julianh06.wynnextras.core.WynnExtras;
 import julianh06.wynnextras.features.profileviewer.data.*;
 import julianh06.wynnextras.features.profileviewer.tabs.*;
 import julianh06.wynnextras.utils.UI.UIUtils;
@@ -118,6 +119,7 @@ public class PVScreen extends WEScreen {
 
     String player;
     public static AbstractClientPlayerEntity dummy;
+    private boolean skinRequested;
 
     public static CharacterData selectedCharacter;
 
@@ -166,50 +168,40 @@ public class PVScreen extends WEScreen {
         }
         this.player = player;
         currentTab = Tab.General;
-
-        initAsyncPlayerData();
     }
 
-    private void initAsyncPlayerData() {
+    private void loadPlayerSkin(PlayerData playerData) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        ClientWorld world = client.world;
+        if (world == null) return;
+
+        UUID uuid = playerData.getUuid();
         CompletableFuture.runAsync(() -> {
             try {
-                while (PV.currentPlayerData == null) Thread.sleep(50);
+                GameProfile profile = createProfileWithSkin(uuid, player, fetchSkin(uuid));
+                client.execute(() -> {
+                    if (client.currentScreen != this || client.world != world || PV.currentPlayerData != playerData) return;
+                    dummy = new AbstractClientPlayerEntity(world, profile) {
+                        private SkinTextures skin;
 
-                SkinData skin = fetchSkin(PV.currentPlayerData.getUuid());
-                GameProfile profile = createProfileWithSkin(PV.currentPlayerData.getUuid(), player, skin);
+                        {
+                            client.getSkinProvider().fetchSkinTextures(profile)
+                                    .thenAcceptAsync(textures -> textures.ifPresent(value -> skin = value), client);
+                        }
 
-                MinecraftClient client = MinecraftClient.getInstance();
-                ClientWorld world = client.world;
+                        @Override
+                        public SkinTextures getSkin() {
+                            return skin != null ? skin : DefaultSkinHelper.getSteve();
+                        }
 
-                if (world != null) {
-                    MinecraftClient.getInstance().execute(() -> {
-                        dummy = new AbstractClientPlayerEntity(world, profile) {
-
-                            private SkinTextures skin;
-
-                            {
-                                MinecraftClient.getInstance().getSkinProvider()
-                                        .fetchSkinTextures(profile)
-                                        .thenAccept(opt -> opt.ifPresent(s -> this.skin = s));
-                            }
-
-                            @Override
-                            public SkinTextures getSkin() {
-                                return skin != null ? skin : DefaultSkinHelper.getSteve();
-                            }
-
-                            @Override
-                            public boolean isModelPartVisible(PlayerModelPart part) {
-                                return switch (part) {
-                                    case CAPE -> false;
-                                    default -> true;
-                                };
-                            }
-                        };
-                    });
-                }
-            } catch (Exception e) {
-                throw new RuntimeException(e);
+                        @Override
+                        public boolean isModelPartVisible(PlayerModelPart part) {
+                            return part != PlayerModelPart.CAPE;
+                        }
+                    };
+                });
+            } catch (IOException | RuntimeException e) {
+                WynnExtras.LOGGER.warn("Failed to load profile viewer skin for " + player, e);
             }
         });
     }
@@ -247,6 +239,10 @@ public class PVScreen extends WEScreen {
 
     @Override
     public void updateValues() {
+        if (!skinRequested && PV.currentPlayerData != null) {
+            skinRequested = true;
+            loadPlayerSkin(PV.currentPlayerData);
+        }
         if(dummy != null) {
             Identifier dummyTexture = dummy.getSkin().body().texturePath();
             lastViewedPlayersSkins.put(PV.currentPlayerData.getUsername(), dummyTexture);
@@ -597,6 +593,8 @@ public class PVScreen extends WEScreen {
         String url = "https://sessionserver.mojang.com/session/minecraft/profile/" + uuid + "?unsigned=false";
         HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
         connection.setRequestMethod("GET");
+        connection.setConnectTimeout(5000);
+        connection.setReadTimeout(5000);
 
         try (InputStream input = connection.getInputStream()) {
             JsonObject json = JsonParser.parseReader(new InputStreamReader(input)).getAsJsonObject();
@@ -605,6 +603,8 @@ public class PVScreen extends WEScreen {
             String value = skinProperty.get("value").getAsString();
             String signature = skinProperty.get("signature").getAsString();
             return new SkinData(value, signature);
+        } finally {
+            connection.disconnect();
         }
     }
 
