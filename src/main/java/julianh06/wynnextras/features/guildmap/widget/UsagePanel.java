@@ -146,8 +146,6 @@ public class UsagePanel extends MovableModal {
         try {
             return 0xFF000000 | Integer.parseInt(hex.replace("#", "").substring(0, 6), 16);
         } catch (RuntimeException e) {
-            WynnExtras.LOGGER.debug("Bad resource colour {}", hex, e);
-
             return UiTheme.TEXT;
         }
     }

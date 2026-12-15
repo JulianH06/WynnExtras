@@ -495,7 +495,6 @@ public final class TerritorySession {
             finalName = target.title;
         }
 
-        WynnExtras.LOGGER.info("[GuildMap] Saving loadout '{}'", name);
         popupLoadout = finalName;
         loadoutServer = target.copy();
         enqueue(new Entry(LOADOUTS, new LoadLoadout(finalName)));
@@ -507,7 +506,6 @@ public final class TerritorySession {
             return;
         }
 
-        WynnExtras.LOGGER.info("[GuildMap] Deleting loadout '{}'", name);
         enqueue(new Entry(LOADOUTS, new DeleteLoadout(name)));
 
         if (name.equals(popupLoadout)) {
@@ -563,7 +561,6 @@ public final class TerritorySession {
             return;
         }
 
-        WynnExtras.LOGGER.info("[GuildMap] Queued loadout '{}' for {}", name, territories);
         enqueue(new Entry(LOADOUTS, new ApplyLoadout(name, List.copyOf(territories))));
     }
 
@@ -903,7 +900,6 @@ public final class TerritorySession {
             return;
         }
 
-        WynnExtras.LOGGER.info("[GuildMap] Retrying {} territory changes", stalled.size());
         stalledNow = false;
         queue.addAll(stalled);
         stalled = List.of();
@@ -915,7 +911,6 @@ public final class TerritorySession {
             return;
         }
 
-        WynnExtras.LOGGER.info("[GuildMap] Cancelled {} territory changes", stalled.size());
         stalledNow = false;
         stalled = List.of();
         changed();
@@ -923,11 +918,6 @@ public final class TerritorySession {
 
     public static void reset(String reason) {
         boolean held = holdsMenu();
-
-        if (held || stalledNow) {
-            WynnExtras.LOGGER.info("[GuildMap] Territory changes cleared ({})", reason);
-        }
-
         generation++;
         queue.clear();
         stalled = List.of();
@@ -1214,7 +1204,6 @@ public final class TerritorySession {
 
         loadouts = List.copyOf(buildingLoadouts.values());
         loadoutsRead = true;
-        WynnExtras.LOGGER.info("[GuildMap] Read {} territory loadouts", loadouts.size());
         queue.poll();
 
         if (head.clicks > 1) {
@@ -1316,7 +1305,6 @@ public final class TerritorySession {
         }
 
         step(fromOpen().activate(ContainerNavigation.Activation.slot(0)), s -> true, snapshot -> {
-            WynnExtras.LOGGER.info("[GuildMap] Applied loadout '{}' to {}", a.name(), a.territories());
             queue.poll();
 
             // Their levels changed on the server; they are read again when shown
@@ -1497,8 +1485,6 @@ public final class TerritorySession {
                 st.description = String.join(" ", listed.description());
             }
         }
-
-        WynnExtras.LOGGER.info("[GuildMap] Read loadout '{}'", editorName);
 
         if (popupLoadout != null && popupLoadout.equalsIgnoreCase(l.name())) {
             popupLoadout = editorName;
@@ -1709,7 +1695,6 @@ public final class TerritorySession {
         int slot = head.updateSlot;
         step(fromOpen().activate(ContainerNavigation.Activation.slot(slot)), s -> true, snapshot -> {
             queue.poll();
-            WynnExtras.LOGGER.info("[GuildMap] Updated loadout '{}'", editorName);
             placeFromMenu(snapshot);
         });
     }
@@ -1731,7 +1716,6 @@ public final class TerritorySession {
                             List<Loadout> rest = new ArrayList<>(loadouts);
                             rest.removeIf(x -> x.name().equalsIgnoreCase(d.name()));
                             loadouts = List.copyOf(rest);
-                            WynnExtras.LOGGER.info("[GuildMap] Deleted loadout '{}'", d.name());
                             placeFromMenu(snapshot);
                         });
 
@@ -2206,7 +2190,6 @@ public final class TerritorySession {
             if (System.nanoTime() < cancelPromptUntil && client.getNetworkHandler() != null) {
                 cancelPromptUntil = 0;
                 client.getNetworkHandler().sendChatMessage("cancel");
-                WynnExtras.LOGGER.info("[GuildMap] Cancelled a late chat prompt");
             }
 
             return;
@@ -2218,7 +2201,6 @@ public final class TerritorySession {
         if (entry.op instanceof LoadoutChat c) {
             if (client.getNetworkHandler() != null) {
                 client.getNetworkHandler().sendChatMessage(c.value());
-                WynnExtras.LOGGER.info("[GuildMap] Sent loadout {} for '{}'", c.field(), c.name());
             }
 
             entry.clicks = 2;
@@ -2237,7 +2219,6 @@ public final class TerritorySession {
 
         if (client.getNetworkHandler() != null) {
             client.getNetworkHandler().sendChatMessage(Integer.toString(t.value()));
-            WynnExtras.LOGGER.info("[GuildMap] Sent tax {} for {}", t.value(), entry.territory);
         }
 
         Known k = knownFor(entry.territory);

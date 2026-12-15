@@ -335,10 +335,6 @@ public final class RouteIndex {
         readFor.put(territory, signature);
         needsCheck.remove(territory);
 
-        if (!ties.contains(path)) {
-            WynnExtras.LOGGER.info("[GuildMap] {}'s route is none of the {} cheapest ones; remembered as read", territory, ties.size());
-        }
-
         if (ties.size() > 1 || !ties.contains(path)) {
             remember(signature, path);
         }
@@ -401,8 +397,6 @@ public final class RouteIndex {
                 } else {
                     d.conflicts++;
                     d.choice = taken;
-                    WynnExtras.LOGGER.info("[GuildMap] Route branch at {} went to {} this time; it is read in game from now on",
-                            path.get(at), taken);
                 }
             }
 
@@ -425,7 +419,6 @@ public final class RouteIndex {
         }
 
         if (checking != null && now - checkStartedAt > CHECK_TIMEOUT_NANOS) {
-            WynnExtras.LOGGER.info("[GuildMap] No route read for {}; skipped until its tie changes", checking);
             readFor.put(checking, signatures.get(checking));
             needsCheck.remove(checking);
             checking = null;
@@ -447,8 +440,6 @@ public final class RouteIndex {
         checking = territory;
         checkStartedAt = now;
         lastCheckAt = now;
-        WynnExtras.LOGGER.info("[GuildMap] Reading {}'s trading route ({} ties, {} territories left)", territory,
-                candidates.getOrDefault(territory, List.of()).size(), needsCheck.size());
         TerritorySession.indexRoute(territory);
     }
 

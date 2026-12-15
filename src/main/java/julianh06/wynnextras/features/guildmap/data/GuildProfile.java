@@ -375,7 +375,6 @@ public final class GuildProfile {
         }
 
         if (changed) {
-            WynnExtras.LOGGER.info("[GuildMap] Territories menu changed: {} territories updated live", seen.size());
             VERSION.incrementAndGet();
         }
     }
@@ -435,8 +434,6 @@ public final class GuildProfile {
             return;
         }
 
-        WynnExtras.LOGGER.info("[GuildMap] Reload requested: closing menus and reading /gu manage again");
-
         if (stage == Stage.TERRITORIES) {
             finishTerritories(false);
         }
@@ -467,8 +464,6 @@ public final class GuildProfile {
         if (!MinecraftUtils.isOnWynncraft() || client.player == null) {
             return;
         }
-
-        WynnExtras.LOGGER.info("[GuildMap] Dropping to the server's guild menu");
 
         if (stage == Stage.TERRITORIES) {
             finishTerritories(!building.isEmpty());
@@ -598,12 +593,8 @@ public final class GuildProfile {
 
             detailsPending = true;
             VERSION.incrementAndGet();
-            WynnExtras.LOGGER.info("[GuildMap] Guild from Wynntils: {}", found);
-        } catch (ReflectiveOperationException | RuntimeException e) {
-            WynnExtras.LOGGER.debug("[GuildMap] Wynntils guild unavailable: {}", e.getMessage());
-        }
+        } catch (ReflectiveOperationException | RuntimeException ignored) { ; }
     }
-
 
     /** The rank Wynntils tracks; false when Wynntils is missing or does not know it, so the compass menu is read */
     private static boolean adoptWynntilsRank() {
@@ -631,14 +622,11 @@ public final class GuildProfile {
 
             return true;
         } catch (ReflectiveOperationException | RuntimeException e) {
-            WynnExtras.LOGGER.debug("[GuildMap] Wynntils guild rank unavailable: {}", e.getMessage());
-
             return false;
         }
     }
 
     private static void startIdentity() {
-        WynnExtras.LOGGER.info("[GuildMap] Opening the Character Info menu (compass) to learn the player's guild");
         start(Stage.IDENTITY);
         detailsPending = true;
         read(ContainerNavigation.fromInventoryClick(COMPASS_SLOT), GuildProfile::onIdentity);
@@ -690,13 +678,11 @@ public final class GuildProfile {
             }
 
             VERSION.incrementAndGet();
-            WynnExtras.LOGGER.info("[GuildMap] Guild: {} [{}]", foundName, foundTag);
 
             return;
         }
 
         detailsPending = false;
-        WynnExtras.LOGGER.info("[GuildMap] No guild found in '{}' ({} items)", snapshot.containerName(), items.size());
 
         if (guildItem != null) {
             synchronized (GATE) {
@@ -713,7 +699,6 @@ public final class GuildProfile {
 
     private static void startDetails() {
         detailsPending = false;
-        WynnExtras.LOGGER.info("[GuildMap] Running /gu manage to read the guild's territories");
         start(Stage.DETAILS);
         read(new ContainerNavigation("/gu manage"), GuildProfile::onDetails);
     }
@@ -786,7 +771,6 @@ public final class GuildProfile {
         }
 
         VERSION.incrementAndGet();
-        WynnExtras.LOGGER.info("[GuildMap] Guild menu: {} ({} territories, HQ {})", title.group("guild"), owned.size(), hq);
     }
 
     /** Reads "+N Wood per Hour", "(N from Tributes)" and "S/C in storage" lines, each under its resource */
@@ -833,7 +817,6 @@ public final class GuildProfile {
     }
 
     private static void startTerritories() {
-        WynnExtras.LOGGER.info("[GuildMap] Reading guild territories (/gu manage > Territories)");
         lastTerritoriesStart = System.nanoTime();
         start(Stage.TERRITORIES);
         holdHidden(true);
@@ -862,7 +845,6 @@ public final class GuildProfile {
         if (!isTerritoriesMenu(snapshot)) {
             // The click may not have landed yet, so the snapshot can still be the previous menu
             if (staleRetries++ < 6) {
-                WynnExtras.LOGGER.info("[GuildMap] Still on '{}', waiting for the Territories menu ({})", snapshot.containerName(), staleRetries);
                 retryLater(() -> read(ContainerNavigation.fromOpenContainer().leaveOpen(), GuildProfile::onTerritoryPage));
 
                 return;
@@ -892,8 +874,6 @@ public final class GuildProfile {
                 building.put(key(detail.name()), detail);
             }
         }
-
-        WynnExtras.LOGGER.info("[GuildMap] Territories page {}: {} territories so far", pageCount, building.size());
 
         if (hasNext && pageCount < MAX_PAGES) {
             read(ContainerNavigation.fromOpenContainer().activate(ContainerNavigation.Activation.itemName("Next Page")).leaveOpen(),
@@ -943,7 +923,6 @@ public final class GuildProfile {
         }
 
         if (probe == null) {
-            WynnExtras.LOGGER.info("[GuildMap] No territory to open for the resource tick");
             endTerritories();
 
             return;
@@ -973,10 +952,7 @@ public final class GuildProfile {
             return;
         }
 
-        if (!readTick(snapshot)) {
-            WynnExtras.LOGGER.info("[GuildMap] The opened territory shows no resource tick");
-        }
-
+        readTick(snapshot);
         endTerritories();
     }
 
@@ -990,13 +966,8 @@ public final class GuildProfile {
                     continue;
                 }
 
-                boolean first = tickPeriod <= 0;
                 tickPeriod = Double.parseDouble(m.group("p"));
                 tickNextAt = System.nanoTime() + (long) (Double.parseDouble(m.group("r")) * 1e9);
-
-                if (first) {
-                    WynnExtras.LOGGER.info("[GuildMap] Resource tick: every {}s, next in {}s", m.group("p"), m.group("r"));
-                }
 
                 return true;
             }
@@ -1020,18 +991,9 @@ public final class GuildProfile {
         building = new HashMap<>();
 
         if (!changed) {
-            WynnExtras.LOGGER.info("[GuildMap] Guild territories unchanged ({})", details.size());
-
             return;
         }
 
-        List<String> names = new ArrayList<>();
-
-        for (TerritoryDetail d : details.values()) {
-            names.add("'" + d.name() + "'");
-        }
-
-        WynnExtras.LOGGER.info("[GuildMap] Read {} guild territories: {}", details.size(), String.join(", ", names));
         VERSION.incrementAndGet();
     }
 

@@ -460,7 +460,6 @@ public final class EconomyPreview {
             TerritorySession.setHqOf(state.hq());
         }
 
-        WynnExtras.LOGGER.info("[GuildMap] Committed a preview of {} changes", changes.size());
         state = State.EMPTY;
         undo.clear();
         redo.clear();
