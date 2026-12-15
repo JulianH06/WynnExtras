@@ -328,6 +328,7 @@ public final class TerritorySession {
     private static final long REOPEN_NANOS = 3_000_000_000L;
     private static final long RELEASE_IDLE_NANOS = 8_000_000_000L;
     private static final int PING_LIMIT_MS = 1500;
+    private static final long LATE_MENU_MILLIS = 6000;
     private static final long PING_GRACE_NANOS = 3_000_000_000L;
     private static final int REREADS = 6;
 
@@ -355,6 +356,7 @@ public final class TerritorySession {
     private static boolean holding;
     private static long awaitingReopenSince;
     private static long highPingSince;
+    private static long stepBegan;
     private static long idleSince;
     private static boolean stalledNow;
 
@@ -1299,12 +1301,12 @@ public final class TerritorySession {
             }
 
             // The first click on the top left slot asks to confirm, the second applies
-            step(fromOpen().activate(ContainerNavigation.Activation.slot(0)), s -> true, snapshot -> head.clicks = 2);
+            clickWhenShown(0, snapshot -> head.clicks = 2);
 
             return;
         }
 
-        step(fromOpen().activate(ContainerNavigation.Activation.slot(0)), s -> true, snapshot -> {
+        clickWhenShown(0, snapshot -> {
             queue.poll();
 
             // Their levels changed on the server; they are read again when shown
@@ -1646,7 +1648,7 @@ public final class TerritorySession {
         int gen = generation;
         inFlight = true;
         stepStartedAt = System.nanoTime();
-        fromOpen().activate(item, button).timeout(STEP_TIMEOUT).read()
+        fromOpen().activate(item, button).timeout(stepTimeout()).read()
                 .whenComplete((snapshot, error) -> MinecraftClient.getInstance().execute(() -> {
                     if (gen != generation) {
                         return;
@@ -2109,7 +2111,7 @@ public final class TerritorySession {
                 int gen = generation;
                 inFlight = true;
                 stepStartedAt = System.nanoTime();
-                fromOpen().activate(ContainerNavigation.Activation.itemName("Taxes"), button).timeout(STEP_TIMEOUT).read()
+                fromOpen().activate(ContainerNavigation.Activation.itemName("Taxes"), button).timeout(stepTimeout()).read()
                         .whenComplete((snapshot, error) -> MinecraftClient.getInstance().execute(() -> {
                             if (gen != generation) {
                                 return;
@@ -2246,14 +2248,48 @@ public final class TerritorySession {
         run(navigation, done, then, 0);
     }
 
+    /** Longer with a high ping, so a slow server answers inside the step instead of after it gave up */
+    private static Duration stepTimeout() {
+        long ping = 0;
+        MinecraftClient client = MinecraftClient.getInstance();
+
+        if (client.getNetworkHandler() != null && client.player != null) {
+            PlayerListEntry self = client.getNetworkHandler().getPlayerListEntry(client.player.getUuid());
+
+            if (self != null) {
+                ping = Math.max(0, self.getLatency());
+            }
+        }
+
+        return STEP_TIMEOUT.plusMillis(Math.min(11_000, ping * 3));
+    }
+
+    /** Clicks a slot once the open menu shows an item there; a laggy server can fill it a little later */
+    private static void clickWhenShown(int slot, Consumer<ContainerSnapshot> then) {
+        ContainerSnapshot menu = lastSnapshot;
+
+        if (menu == null || menu.item(slot).isEmpty()) {
+            step(fromOpen(), s -> s.item(slot).isPresent(), snapshot -> { ; });
+
+            return;
+        }
+
+        step(fromOpen().activate(ContainerNavigation.Activation.slot(slot)), s -> true, then);
+    }
+
     private static void run(ContainerNavigation navigation, Predicate<ContainerSnapshot> done, Consumer<ContainerSnapshot> then, int rereads) {
         int gen = generation;
         inFlight = true;
+
+        if (rereads == 0) {
+            stepBegan = System.nanoTime();
+        }
+
         stepStartedAt = System.nanoTime();
         changed();
 
         try {
-            navigation.timeout(STEP_TIMEOUT).read().whenComplete((snapshot, error) -> MinecraftClient.getInstance().execute(() -> {
+            navigation.timeout(stepTimeout()).read().whenComplete((snapshot, error) -> MinecraftClient.getInstance().execute(() -> {
                 if (gen != generation) {
                     return;
                 }
@@ -2275,7 +2311,8 @@ public final class TerritorySession {
                     return;
                 }
 
-                if (rereads < REREADS) {
+                // Lag only makes the wait longer, so rereads go on for the step's whole time
+                if (rereads < REREADS || System.nanoTime() - stepBegan < stepTimeout().toNanos()) {
                     run(fromOpen(), done, then, rereads + 1);
 
                     return;
@@ -2392,6 +2429,8 @@ public final class TerritorySession {
         lastSnapshot = null;
         ContainerNavigationRuntime.forceClose();
         hold(false);
+        // A menu the server sends after a step gave up is closed instead of shown over the map
+        ContainerNavigationRuntime.swallowLate(LATE_MENU_MILLIS);
     }
 
     private static void changed() {

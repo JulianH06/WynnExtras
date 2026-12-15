@@ -19,6 +19,7 @@ import julianh06.wynnextras.features.guildmap.data.TerritoryData.TerritoryView;
 import julianh06.wynnextras.features.guildmap.data.GuildProfile;
 import julianh06.wynnextras.features.guildmap.data.TerritoryStore;
 import julianh06.wynnextras.features.guildmap.map.MapScene;
+import julianh06.wynnextras.utils.containernav.ContainerNavigationRuntime;
 import julianh06.wynnextras.features.guildmap.map.MapTiles;
 import julianh06.wynnextras.features.guildmap.map.MapTooltip;
 import julianh06.wynnextras.features.guildmap.map.TerritoryThroughput;
@@ -288,6 +289,7 @@ public class GuildMapScreen extends WEScreen {
     public void removed() {
         rememberView();
         GuildProfile.onMapClosed();
+        ContainerNavigationRuntime.swallowLate(0);
         super.removed();
     }
 

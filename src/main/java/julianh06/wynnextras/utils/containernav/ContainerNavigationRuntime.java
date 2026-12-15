@@ -31,6 +31,8 @@ public final class ContainerNavigationRuntime {
     private static Run active;
     private static volatile boolean suppression = true;
     private static volatile boolean holdAll;
+    // Until then, a server menu opening with nothing asking for it is a late answer and is closed unseen
+    private static volatile long swallowUntil;
     private static ScreenHandler retainedHandler;
     private static String retainedTitle = "";
 
@@ -48,6 +50,10 @@ public final class ContainerNavigationRuntime {
     // Turn on to suppress all server menus opened between runs for debugging
     public static void suppression(boolean enabled) {
         suppression = enabled;
+    }
+
+    public static void swallowLate(long millis) {
+        swallowUntil = System.currentTimeMillis() + millis;
     }
 
     public static void holdAll(boolean enabled) {
@@ -91,6 +97,18 @@ public final class ContainerNavigationRuntime {
         });
     }
 
+    private static void closeLate(net.minecraft.screen.ScreenHandler handler) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        ClientPlayNetworkHandler net = client.getNetworkHandler();
+
+        if (net != null) {
+            net.sendPacket(new CloseHandledScreenC2SPacket(handler.syncId));
+        }
+
+        handler.onClosed(client.player);
+        client.player.currentScreenHandler = client.player.playerScreenHandler;
+    }
+
     public static boolean suppress(HandledScreen<?> screen) {
         if (active == null) {
             var player = MinecraftClient.getInstance().player;
@@ -98,6 +116,13 @@ public final class ContainerNavigationRuntime {
             if (holdAll && suppression && player != null && screen.getScreenHandler() != player.playerScreenHandler) {
                 retainedHandler = screen.getScreenHandler();
                 retainedTitle = screen.getTitle().getString();
+
+                return true;
+            }
+
+            if (retainedHandler == null && !holdAll && suppression && player != null && System.currentTimeMillis() < swallowUntil
+                    && screen.getScreenHandler() != player.playerScreenHandler && screen.getScreenHandler() == player.currentScreenHandler) {
+                closeLate(screen.getScreenHandler());
 
                 return true;
             }
