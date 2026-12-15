@@ -4,6 +4,7 @@ import julianh06.wynnextras.config.GuildMapConfig;
 import julianh06.wynnextras.config.WynnExtrasConfig;
 import julianh06.wynnextras.features.buildplanner.gui.UiTheme;
 import julianh06.wynnextras.features.guildmap.data.GuildProfile;
+import julianh06.wynnextras.features.guildmap.data.RouteIndex;
 import julianh06.wynnextras.features.guildmap.data.GuildUsage;
 import julianh06.wynnextras.features.guildmap.data.GuildWarTimers;
 import julianh06.wynnextras.features.guildmap.data.TerritoryData.Bounds;
@@ -273,6 +274,8 @@ public final class MapScene {
         boolean show = c.showTerritories;
         TerritoryEcon.update(territories);
         TerritoryDefence.update(territories);
+        RouteIndex.update();
+        TerritoryThroughput.update();
         updateUsage(c);
 
         List<MapView.Feature> tileLayer = new ArrayList<>();
@@ -1091,8 +1094,11 @@ public final class MapScene {
                 return List.of(treasuryColor(estimate.bonus()));
             }
 
+            case "Throughput": {
+                return List.of(String.format("#%06X", TerritoryThroughput.color(t, cfg().throughputCurve) & 0xFFFFFF));
+            }
+
             default: {
-                // Throughput is not implemented yet and falls back to guild colours
                 if (t.color() == null) {
                     return List.of("#808080");
                 }

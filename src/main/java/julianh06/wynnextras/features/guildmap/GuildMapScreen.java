@@ -1,5 +1,7 @@
 package julianh06.wynnextras.features.guildmap;
 
+import julianh06.wynnextras.features.guildmap.widget.IndexDialog;
+import julianh06.wynnextras.features.guildmap.data.RouteIndex;
 import julianh06.wynnextras.config.GuildMapConfig;
 import julianh06.wynnextras.config.WynnExtrasConfig;
 import julianh06.wynnextras.features.buildplanner.gui.ThemedButton;
@@ -84,6 +86,8 @@ public class GuildMapScreen extends WEScreen {
     private ChoiceMenu usageMenu;
     private QuickPopup quickPopup;
     private StallDialog stallDialog;
+    private IndexDialog indexDialog;
+    private int builtRoutes = -1;
     private LoadoutPanel loadoutPanel;
     private ThemedButton loadoutsButton;
     private QuickPopup loadoutPopup;
@@ -303,7 +307,7 @@ public class GuildMapScreen extends WEScreen {
         modeSwitch = new IconSwitch(List.of(
                 new IconSwitch.Item(GuildMapIcons.byGuild(), "Colour by guild"),
                 new IconSwitch.Item(GuildMapIcons.byResource(), "Colour by resource produced"),
-                new IconSwitch.Item(GuildMapIcons.byThroughput(), "Colour by throughput (coming soon)", false),
+                new IconSwitch.Item(GuildMapIcons.byThroughput(), "Colour by throughput: resources crossing each territory per hour"),
                 new IconSwitch.Item(GuildMapIcons.byDefence(), "Colour by defence level"),
                 new IconSwitch.Item(GuildMapIcons.byProduction(), "Colour by production upgrades"),
                 new IconSwitch.Item(GuildMapIcons.byTreasury(), "Colour by treasury, with its bonus (* is estimated)"),
@@ -499,8 +503,11 @@ public class GuildMapScreen extends WEScreen {
         addRoot(loadoutPopup);
         selectionBar = new SelectionBar(this::pickingName, picked::size, this::applyPicked, this::clearPicked, this::stopPicking);
         addRoot(selectionBar);
+        indexDialog = new IndexDialog();
+        addRoot(indexDialog);
         stallDialog = new StallDialog();
         addRoot(stallDialog);
+        RouteIndex.askAgain();
     }
 
     private boolean ownsByName(String name) {
@@ -755,6 +762,10 @@ public class GuildMapScreen extends WEScreen {
             return true;
         }
 
+        if (indexDialog != null && indexDialog.isVisible() && indexDialog.contains((int) mx, (int) my)) {
+            return true;
+        }
+
         if (stallDialog != null && stallDialog.isVisible() && stallDialog.contains((int) mx, (int) my)) {
             return true;
         }
@@ -896,6 +907,7 @@ public class GuildMapScreen extends WEScreen {
             quickX = quickPopup.getX();
             quickY = quickPopup.getY();
             stallDialog.update(screenWidth, screenHeight);
+            indexDialog.update(screenWidth, screenHeight, stallDialog.isVisible());
             updateTerritoryUsage();
             updateRouteHighlight();
             updateLoadouts();
@@ -1027,7 +1039,8 @@ public class GuildMapScreen extends WEScreen {
 
     private void refreshScene() {
         boolean storeChanged = TerritoryStore.INSTANCE.version() != builtStore || MapTiles.INSTANCE.version() != builtTiles
-                || GuildProfile.version() != builtGuild;
+                || GuildProfile.version() != builtGuild
+                || "Throughput".equals(cfg().colorMode) && RouteIndex.revision() != builtRoutes;
         boolean settingsChanged = builtSettings != lastSettings;
         long now = System.nanoTime();
 
@@ -1078,6 +1091,7 @@ public class GuildMapScreen extends WEScreen {
         MapScene.build(map, MapTiles.INSTANCE.tiles(MapTiles.Style.of(cfg().style)), views, zoom, tagMode, MARKERS, highlight);
         builtStore = TerritoryStore.INSTANCE.version();
         builtGuild = GuildProfile.version();
+        builtRoutes = RouteIndex.revision();
         builtTiles = MapTiles.INSTANCE.version();
         lastSettings = builtSettings;
         builtLabels = MapScene.labelSignature(views, zoom, tagMode);

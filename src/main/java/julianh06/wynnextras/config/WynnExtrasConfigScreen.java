@@ -482,7 +482,9 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
                 .add(toggle("Only my guild", "Only show territories owned by your guild",
                         () -> map.onlyMyGuild, v -> map.onlyMyGuild = v))
                 .add(dropdown("Colour mode", "What the territory colours show",
-                        List.of("Guild", "Resource", "Defence", "Production", "Treasury"), () -> map.colorMode, v -> map.colorMode = v))
+                        List.of("Guild", "Resource", "Throughput", "Defence", "Production", "Treasury"), () -> map.colorMode, v -> map.colorMode = v))
+                .add(sliderF("Throughput scale", "Contrast of the throughput colours: negative is inverse logarithmic, 0 linear, positive logarithmic",
+                        -5, 5, 0.1f, () -> (float) map.throughputCurve, v -> map.throughputCurve = v))
                 .add(sliderF("Territory opacity", "Opacity of the territory fills",
                         0, 1, 0.05f, () -> map.territoryOpacity, v -> map.territoryOpacity = v))
                 .add(toggle("Show trading routes", "Draw the trading routes between territories",

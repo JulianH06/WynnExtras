@@ -1,5 +1,6 @@
 package julianh06.wynnextras.features.guildmap;
 
+import julianh06.wynnextras.features.guildmap.data.RouteIndex;
 import julianh06.wynnextras.config.WynnExtrasConfig;
 import julianh06.wynnextras.features.guildmap.data.GuildProfile;
 import julianh06.wynnextras.features.guildmap.data.TerritorySession;
@@ -20,6 +21,7 @@ public class GuildMap {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             GuildProfile.tick(client);
             TerritorySession.tick(client);
+            RouteIndex.tick(client.currentScreen instanceof GuildMapScreen);
             int key = WynnExtrasConfig.INSTANCE.guildMapKey;
             if (key == GLFW.GLFW_KEY_UNKNOWN) {
                 justpressed = false;

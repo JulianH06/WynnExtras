@@ -184,6 +184,12 @@ public final class MapTooltip {
                 new Segment(treasury, levelColor(t.treasury(), true))));
         lines.add(new Line(new Segment("Territory Defences: ", GRAY),
                 new Segment(orDash(t.defences()), levelColor(t.defences(), false))));
+        long throughput = TerritoryThroughput.of(t.name());
+
+        if (throughput > 0) {
+            lines.add(new Line(new Segment("Throughput ", GRAY), new Segment(UsagePanel.compact(throughput) + " / h", WHITE)));
+        }
+
         TerritoryDefence.Stats tower = TerritoryDefence.stats(t.name());
         TerritoryDefence.Levels towerLevels = TerritoryDefence.levels(t.name());
 

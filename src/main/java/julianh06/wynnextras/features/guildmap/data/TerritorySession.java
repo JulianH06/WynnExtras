@@ -721,6 +721,14 @@ public final class TerritorySession {
         changed();
     }
 
+    public static boolean idle() {
+        return queue.isEmpty() && !inFlight && awaitingTax == null && !awaitingReopen && !stalledNow;
+    }
+
+    public static void indexRoute(String territory) {
+        enqueue(new Entry(territory, new Load()));
+    }
+
     public static void level(QuickAction action, int delta) {
         if (!GuildProfile.canManageTerritories()) {
             return;
@@ -932,7 +940,7 @@ public final class TerritorySession {
             // An idle menu is let go so the map's own reads can run again, at once when the popup is closed
             if (place == Place.CLOSED && holding) {
                 release();
-            } else if (place != Place.CLOSED && (popupTerritory == null || now - idleSince > RELEASE_IDLE_NANOS)) {
+            } else if (place != Place.CLOSED && (popupTerritory == null && !RouteIndex.pending() || now - idleSince > RELEASE_IDLE_NANOS)) {
                 release();
             }
 
@@ -2357,6 +2365,7 @@ public final class TerritorySession {
 
         if (route != null) {
             k.route = route;
+            RouteIndex.observed(territory, route);
         }
 
         for (ItemSnapshot item : snapshot.containerItems()) {

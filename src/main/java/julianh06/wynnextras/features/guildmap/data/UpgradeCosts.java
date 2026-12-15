@@ -48,6 +48,12 @@ public final class UpgradeCosts {
         int bestLength = 0;
 
         for (Map.Entry<String, Cost> e : BY_NAME.entrySet()) {
+            if (key(e.getKey()).equals(wanted)) {
+                return e.getValue();
+            }
+        }
+
+        for (Map.Entry<String, Cost> e : BY_NAME.entrySet()) {
             String name = key(e.getKey());
 
             if (!(wanted.contains(name) || name.contains(wanted))) {
