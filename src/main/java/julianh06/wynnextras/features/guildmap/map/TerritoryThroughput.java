@@ -270,7 +270,7 @@ public final class TerritoryThroughput {
             return 0;
         }
 
-        int tax = TerritorySession.taxOf(t.name());
+        int tax = TerritorySession.knownTax(t.name(), t.prefix());
 
         if (tax < 0) {
             return UNKNOWN_TAX;

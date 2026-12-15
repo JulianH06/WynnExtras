@@ -20,6 +20,7 @@ public class GuildMapConfig {
     public double throughputCurve = 0;
     public boolean showHqStorage = true;
     public boolean throughputPerHour = false;
+    public boolean alwaysShowRoute = true;
     public String style = "Normal";
     public boolean railAtBottom = true;
     public float territoryOpacity = 0.35f;

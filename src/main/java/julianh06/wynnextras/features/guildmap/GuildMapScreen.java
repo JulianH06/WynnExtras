@@ -657,7 +657,9 @@ public class GuildMapScreen extends WEScreen {
         String opened = TerritorySession.territory();
         List<String> route = null;
 
-        if (quickPopup != null && opened != null) {
+        if (quickPopup != null && opened != null && cfg().alwaysShowRoute) {
+            route = quickPopup.shownRoute();
+        } else if (quickPopup != null && opened != null) {
             route = quickPopup.hoveredRoute();
         }
 

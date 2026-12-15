@@ -463,6 +463,8 @@ public final class RouteIndex {
                 if (read != null) {
                     if (read.memory != null) {
                         saved.memory.putAll(read.memory);
+                        saved.memory.values().removeIf(path -> path == null
+                                || path.stream().anyMatch(n -> n.contains("%)") || n.contains("[")));
                     }
 
                     if (read.decisions != null) {

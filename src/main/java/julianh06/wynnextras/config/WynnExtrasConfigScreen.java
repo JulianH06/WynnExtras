@@ -476,6 +476,8 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
                         () -> map.showPlayer, v -> map.showPlayer = v))
                 .add(toggle("HQ storage corner", "Show the headquarters' storage and when it fills or runs dry in the map's top left corner",
                         () -> map.showHqStorage, v -> map.showHqStorage = v))
+                .add(toggle("Always show trading route", "Show the open territory's route to the HQ the whole time; off shows it only while its route list is hovered",
+                        () -> map.alwaysShowRoute, v -> map.alwaysShowRoute = v))
                 .add(toggle("Throughput per hour", "Show throughput per hour; off shows it per minute",
                         () -> map.throughputPerHour, v -> map.throughputPerHour = v))
                 .add(toggle("Compact numbers", "Shorten big numbers to 12.34k and 1.2M; off shows the exact value, such as 12345",

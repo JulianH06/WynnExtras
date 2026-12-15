@@ -2633,10 +2633,17 @@ public final class TerritorySession {
                 } else if (line.startsWith("Borders:")) {
                     borders = line.substring(8).trim();
                 } else if (startsWithGlyph(raw)) {
-                    String name = stripLeading(line).replace("(HQ)", "").trim();
+                    Matcher stop = ROUTE_STOP.matcher(stripLeading(line).replace("(HQ)", "").trim());
 
-                    if (!name.isEmpty()) {
-                        path.add(name);
+                    if (!stop.matches() || stop.group("name").isBlank()) {
+                        continue;
+                    }
+
+                    String name = stop.group("name").trim();
+                    path.add(name);
+
+                    if (stop.group("tax") != null) {
+                        noteRouteTax(name, Integer.parseInt(stop.group("tax")), stop.group("tag"));
                     }
                 }
             }
@@ -2666,6 +2673,47 @@ public final class TerritorySession {
         }
 
         return false;
+    }
+
+    private record RouteTax(int tax, String tag) {}
+
+    // Taxes other guilds charge, as trading routes list them
+    private static final Map<String, RouteTax> ROUTE_TAXES = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Pattern ROUTE_STOP = Pattern.compile(
+            "^(?<name>.+?)\\s*(?:\\((?<tax>\\d+)\\s*%\\))?\\s*(?:\\[(?<tag>[^\\]]*)])?\\s*$");
+
+    private static void noteRouteTax(String territory, int tax, String tag) {
+        String owner = "";
+
+        if (tag != null) {
+            owner = tag.trim();
+        }
+
+        RouteTax read = new RouteTax(tax, owner);
+
+        if (!read.equals(ROUTE_TAXES.put(GuildProfile.key(territory), read))) {
+            taxVersion++;
+        }
+    }
+
+    /**
+     * The tax a territory charges guilds passing through: read from its own screen, else from a trading route that
+     * went through it while the same guild held it; -1 when neither is known
+     */
+    public static int knownTax(String territory, String owner) {
+        int read = taxOf(territory);
+
+        if (read >= 0) {
+            return read;
+        }
+
+        RouteTax seen = ROUTE_TAXES.get(GuildProfile.key(territory));
+
+        if (seen == null || owner != null && !seen.tag().isEmpty() && !seen.tag().equalsIgnoreCase(owner)) {
+            return -1;
+        }
+
+        return seen.tax();
     }
 
     private static String stripLeading(String text) {

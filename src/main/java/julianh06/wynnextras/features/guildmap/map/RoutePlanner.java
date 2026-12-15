@@ -1,6 +1,7 @@
 package julianh06.wynnextras.features.guildmap.map;
 
 import julianh06.wynnextras.features.guildmap.data.TerritoryData.TerritoryView;
+import julianh06.wynnextras.features.guildmap.data.TerritorySession;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -62,7 +63,13 @@ public final class RoutePlanner {
             return OWN_COST;
         }
 
-        return FOREIGN_COST;
+        int tax = TerritorySession.knownTax(to, owners.get(to));
+
+        if (tax < 0) {
+            return FOREIGN_COST;
+        }
+
+        return Math.max(OWN_COST + 1, tax);
     }
 
     /** RueaES' A* implementation */

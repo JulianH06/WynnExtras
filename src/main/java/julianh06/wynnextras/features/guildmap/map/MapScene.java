@@ -430,6 +430,10 @@ public final class MapScene {
         if (show && highlight.route != null) {
             Map<String, TerritoryView> byName = new HashMap<>();
 
+            for (TerritoryView t : TerritoryStore.INSTANCE.resolve()) {
+                byName.put(t.name(), t);
+            }
+
             for (TerritoryView t : territories) {
                 byName.put(t.name(), t);
             }

@@ -150,6 +150,14 @@ public class QuickPopup extends MovableModal {
             return null;
         }
 
+        return shownRoute();
+    }
+
+    public List<String> shownRoute() {
+        if (!visible) {
+            return null;
+        }
+
         TerritorySession.Route route = TerritorySession.route();
 
         if (route == null || route.path().isEmpty()) {
@@ -714,7 +722,15 @@ public class QuickPopup extends MovableModal {
                     ui.fill(x, rowTop, rowRight, rowTop + ROW, UiTheme.withAlpha(0xFFFFFF, 0x18));
                 }
 
-                String label = (i + 1) + ". " + renderer.trimToWidth(name, rowRight - x - 24);
+                String shown = name;
+                int tax = TerritorySession.knownTax(name, null);
+
+                // Other guilds' stops show the tax they charge, as the game's route list does
+                if (!own && tax >= 0 && i < path.size() - 1) {
+                    shown = name + " (" + tax + "%)";
+                }
+
+                String label = (i + 1) + ". " + renderer.trimToWidth(shown, rowRight - x - 24);
 
                 if (i == path.size() - 1) {
                     label = label + " (HQ)";
