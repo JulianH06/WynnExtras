@@ -1,6 +1,7 @@
 package julianh06.wynnextras.features.guildmap.map;
 
 import julianh06.wynnextras.features.buildplanner.gui.UiTheme;
+import julianh06.wynnextras.features.guildmap.widget.UsagePanel;
 import julianh06.wynnextras.features.guildmap.data.GuildProfile;
 import julianh06.wynnextras.features.guildmap.data.GuildWarTimers;
 import julianh06.wynnextras.features.guildmap.data.TerritoryData.ResourceInfo;
@@ -183,6 +184,21 @@ public final class MapTooltip {
                 new Segment(treasury, levelColor(t.treasury(), true))));
         lines.add(new Line(new Segment("Territory Defences: ", GRAY),
                 new Segment(orDash(t.defences()), levelColor(t.defences(), false))));
+        TerritoryDefence.Stats tower = TerritoryDefence.stats(t.name());
+        TerritoryDefence.Levels towerLevels = TerritoryDefence.levels(t.name());
+
+        if (tower != null && towerLevels != null) {
+            String estimated = "";
+
+            // Other guilds' towers are worked out from their defence level and storage
+            if (!towerLevels.certain()) {
+                estimated = " (est.)";
+            }
+
+            lines.add(new Line(new Segment("DPS ", GRAY), new Segment(UsagePanel.compact(Math.round(tower.dpsLow())) + " - "
+                    + UsagePanel.compact(Math.round(tower.dpsHigh())) + estimated, WHITE)));
+            lines.add(new Line(new Segment("EHP ", GRAY), new Segment(UsagePanel.compact(Math.round(tower.ehp())) + estimated, WHITE)));
+        }
 
         if (t.headquarters()) {
             lines.add(BLANK);

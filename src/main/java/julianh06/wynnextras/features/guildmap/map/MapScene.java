@@ -272,6 +272,7 @@ public final class MapScene {
         GuildMapConfig c = cfg();
         boolean show = c.showTerritories;
         TerritoryEcon.update(territories);
+        TerritoryDefence.update(territories);
         updateUsage(c);
 
         List<MapView.Feature> tileLayer = new ArrayList<>();
@@ -484,6 +485,16 @@ public final class MapScene {
 
         map.setLayer("production", production);
 
+        List<MapView.Feature> defence = new ArrayList<>();
+
+        if (show && "Defence".equals(c.colorMode)) {
+            for (TerritoryView t : territories) {
+                addDefence(defence, t);
+            }
+        }
+
+        map.setLayer("defencecodes", defence);
+
         List<MapView.Feature> treasuryLayer = new ArrayList<>();
 
         if (show && "Treasury".equals(c.colorMode)) {
@@ -600,6 +611,34 @@ public final class MapScene {
             out.add(new MapView.ItemText(line.id(), x, z, top + i * PRODUCTION_LINE, line.item(), line.itemScale(),
                     line.text(), line.color(), t.area().width(), t.area().height()));
         }
+    }
+
+    /**
+     * Defence mode: "DAHD MMAV" in the middle (damage, attack, health, defence, then stronger minions, multi-attack,
+     * aura, volley), white when read from the guild menu and grey when inferred; hidden when it does not fit
+     */
+    private static void addDefence(List<MapView.Feature> out, TerritoryView t) {
+        TerritoryDefence.Levels levels = TerritoryDefence.levels(t.name());
+
+        if (levels == null) {
+            return;
+        }
+
+        int color = 0xFFC8C8C8;
+
+        if (levels.certain()) {
+            color = 0xFFFFFFFF;
+        }
+
+        float top = 0;
+
+        // The headquarters icon sits on the centre, so the code moves below it
+        if (t.headquarters()) {
+            top = PRODUCTION_LINE + 2;
+        }
+
+        out.add(new MapView.ItemText("df:" + t.name(), t.area().centerX(), t.area().centerZ(), top, null, 1,
+                levels.code(), color, t.area().width(), t.area().height()));
     }
 
     /** Upgrades inferred for another guild's territory, starred when the inference is not certain */
