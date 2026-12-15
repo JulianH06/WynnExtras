@@ -200,7 +200,11 @@ public final class TerritoryThroughput {
 
             if (path == null) {
                 RoutePlanner planner = planners.computeIfAbsent(t.prefix().toLowerCase(), k -> new RoutePlanner(views, t.prefix()));
-                path = planner.astar(t.name(), hq, false);
+                if (own != null && own.equalsIgnoreCase(t.prefix())) {
+                    path = planner.astar(t.name(), hq, false);
+                } else {
+                    path = planner.niaPath(t.name(), hq);
+                }
             }
 
             Map<String, Long> left = new HashMap<>(flows);

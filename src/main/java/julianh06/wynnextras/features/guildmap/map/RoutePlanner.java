@@ -6,6 +6,7 @@ import julianh06.wynnextras.features.guildmap.data.TerritorySession;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -18,8 +19,11 @@ import java.util.Set;
 public final class RoutePlanner {
     public static final int MAX_ROUTES = 256;
     private static final int OWN_COST = 1, FOREIGN_COST = 65;
+    private static final double THIRD_GUILD_FACTOR = 1.7;
 
     private final Map<String, List<String>> links = new HashMap<>();
+    // Each territory's own list first, as NiaMod walks it, then links only the other side lists
+    private final Map<String, List<String>> ordered = new HashMap<>();
     private final Map<String, String> owners = new HashMap<>();
     private final String guild;
 
@@ -46,6 +50,19 @@ public final class RoutePlanner {
         for (Map.Entry<String, Set<String>> e : both.entrySet()) {
             links.put(e.getKey(), List.copyOf(e.getValue()));
         }
+
+        for (TerritoryView t : views) {
+            Set<String> order = new LinkedHashSet<>();
+
+            for (String other : t.routes()) {
+                if (owners.containsKey(other)) {
+                    order.add(other);
+                }
+            }
+
+            order.addAll(both.get(t.name()));
+            ordered.put(t.name(), List.copyOf(order));
+        }
     }
 
     public List<String> neighbours(String territory) {
@@ -70,6 +87,61 @@ public final class RoutePlanner {
         }
 
         return Math.max(OWN_COST + 1, tax);
+    }
+
+    public List<String> niaPath(String start, String target) {
+        if (!links.containsKey(start) || !links.containsKey(target)) {
+            return List.of();
+        }
+
+        if (start.equals(target)) {
+            return List.of(start);
+        }
+
+        record Entry(String name, double cost, int distance) {}
+        PriorityQueue<Entry> queue = new PriorityQueue<>(Comparator.comparingDouble(Entry::cost)
+                .thenComparingInt(Entry::distance));
+        Map<String, String> parents = new HashMap<>();
+        String startGuild = guildOf(start), endGuild = guildOf(target);
+        queue.add(new Entry(start, 1.0, 0));
+        parents.put(start, start);
+
+        while (!queue.isEmpty()) {
+            Entry next = queue.poll();
+
+            for (String conn : ordered.getOrDefault(next.name(), List.of())) {
+                if (parents.containsKey(conn)) {
+                    continue;
+                }
+
+                parents.put(conn, next.name());
+
+                if (conn.equals(target)) {
+                    return walkBack(parents, start, target);
+                }
+
+                double cost = next.cost();
+                String connGuild = guildOf(conn);
+
+                if (connGuild == null || !connGuild.equals(startGuild) && !connGuild.equals(endGuild)) {
+                    cost *= THIRD_GUILD_FACTOR;
+                }
+
+                queue.add(new Entry(conn, cost, next.distance() + 1));
+            }
+        }
+
+        return List.of();
+    }
+
+    private String guildOf(String territory) {
+        String owner = owners.get(territory);
+
+        if (owner == null || owner.isEmpty()) {
+            return null;
+        }
+
+        return owner.toLowerCase(java.util.Locale.ROOT);
     }
 
     /** RueaES' A* implementation */

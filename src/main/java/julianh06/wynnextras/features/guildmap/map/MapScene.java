@@ -44,7 +44,7 @@ public final class MapScene {
     private static final int TIMER_MIN_PIXELS = 6;
     private static final int LABEL_INSET = 4;
     private static final int PRODUCTION_LINE = 11;
-    private static final double ROUTE_MIN_ZOOM = 0.08;
+    private static final double ROUTE_MIN_ZOOM = 0.12;
     private static final int CLAIM_ADDED = 0xFF55FF55, CLAIM_REMOVED = 0xFFFF7070;
     private static final float PRODUCTION_ITEM_SCALE = 0.6f;
     private static final int STUCK_TEXT = 0xFFFF5555;

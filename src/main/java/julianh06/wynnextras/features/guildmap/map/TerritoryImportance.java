@@ -231,7 +231,11 @@ public final class TerritoryImportance {
                     planner = new RoutePlanner(views, hq.prefix());
                 }
 
-                path = planner.astar(d.name(), hq.name(), false);
+                if (ownGuild) {
+                    path = planner.astar(d.name(), hq.name(), false);
+                } else {
+                    path = planner.niaPath(d.name(), hq.name());
+                }
             }
 
             if (path == null) {

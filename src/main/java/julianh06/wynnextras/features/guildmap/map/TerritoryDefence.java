@@ -6,6 +6,7 @@ import julianh06.wynnextras.features.guildmap.data.TerritoryData.TerritoryView;
 import julianh06.wynnextras.wynncraft.state.TerritoryState;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -64,7 +65,6 @@ public final class TerritoryDefence {
     private static final double[] STORAGE = {1, 2, 4, 8, 15, 34, 80};
     private static final int[] LARGER_RESOURCE_STORAGE_COST = {0, 400, 800, 2000, 5000, 16000, 48000};
     private static final int[] LARGER_EMERALD_STORAGE_COST = {0, 200, 400, 1000, 2500, 8000, 24000};
-    private static final double[] EFFICIENT_RESOURCES = {1, 1.5, 2, 2.5, 3, 3.5, 4};
     private static final double[] RATE_SECONDS = {4, 3, 2, 1};
     private static final int[] EFFICIENT_EMERALDS_COST = {0, 2000, 8000, 32000};
     private static final int[] EMERALD_RATE_COST = {0, 2000, 8000, 32000};
@@ -72,6 +72,9 @@ public final class TerritoryDefence {
     private static final double[] HQ_EMERALD_CAPACITY = {5000, 10000, 20000, 40000, 75000, 170000, 400000};
 
     private static final int VERY_LOW = 0, LOW = 1, MEDIUM = 2, HIGH = 3, VERY_HIGH = 4;
+    private static final int FIRST_USABLE_TICK = 1, LAST_USABLE_TICK = 55;
+    private static final double LONGEST_STEP_SECONDS = 4;
+    private static final Levels DEFAULT_HQ = new Levels(11, 11, 11, 11, 0, 1, 3, 3, false);
 
     private static List<TerritoryView> cachedFor;
     private static Map<String, Levels> levels = Map.of();
@@ -92,28 +95,51 @@ public final class TerritoryDefence {
         }
 
         int mapTick = mapTick(views);
+        boolean tickUsable = mapTick >= FIRST_USABLE_TICK && mapTick <= LAST_USABLE_TICK;
+        Map<String, Levels> previous = levels;
         Map<String, Levels> nextLevels = new HashMap<>();
         Map<String, Stats> nextStats = new HashMap<>();
+        List<TerritoryView> owned = new ArrayList<>(), hqs = new ArrayList<>();
 
         for (TerritoryView t : views) {
             if (t.guild() == null || t.guild().isEmpty() || "No owner".equals(t.guild())) {
                 continue;
             }
 
+            owned.add(t);
+            Levels l = known(t);
+
+            if (l == null && t.headquarters()) {
+                hqs.add(t);
+
+                continue;
+            }
+
+            if (l == null && !tickUsable && previous.containsKey(t.name())) {
+                l = previous.get(t.name());
+            }
+
+            if (l == null) {
+                l = infer(t, mapTick);
+            }
+
+            nextLevels.put(t.name(), l);
+        }
+
+        levels = Map.copyOf(nextLevels);
+
+        for (TerritoryView hq : hqs) {
+            nextLevels.put(hq.name(), inferHq(hq, views, ownedWithin(hq, byName, 3)));
+        }
+
+        for (TerritoryView t : owned) {
             int externals = 0;
 
             if (t.headquarters()) {
                 externals = ownedWithin(t, byName, 3);
             }
 
-            Levels l = known(t);
-
-            if (l == null) {
-                l = infer(t, mapTick, externals);
-            }
-
-            nextLevels.put(t.name(), l);
-            nextStats.put(t.name(), stats(l, ownedWithin(t, byName, 1), t.headquarters(), externals));
+            nextStats.put(t.name(), stats(nextLevels.get(t.name()), ownedWithin(t, byName, 1), t.headquarters(), externals));
         }
 
         levels = nextLevels;
@@ -206,24 +232,12 @@ public final class TerritoryDefence {
     }
 
     // Other guilds: RueaES' InferDefense
-    private static Levels infer(TerritoryView t, int mapTick, int externals) {
-        if (t.headquarters()) {
-            return new Levels(11, 11, 11, 11, 0, 1, 3, 3, false);
-        }
-
-        double treasury = 1;
-        TerritoryEcon.Treasury estimate = TerritoryEcon.treasury(t.name());
-
-        if (estimate != null) {
-            treasury = 1 + estimate.bonus() / 100;
-        }
-
-        int efficient = 0, rate = 0, emeraldEfficient = 0, emeraldRate = 0;
+    private static Levels infer(TerritoryView t, int mapTick) {
+        int rate = 0, emeraldEfficient = 0, emeraldRate = 0;
         TerritoryEcon.Upgrades resource = TerritoryEcon.resourceUpgrades(t.name());
         TerritoryEcon.Upgrades emerald = TerritoryEcon.emeraldUpgrades(t.name());
 
         if (resource != null) {
-            efficient = resource.efficient();
             rate = resource.rate();
         }
 
@@ -233,14 +247,14 @@ public final class TerritoryDefence {
         }
 
         int[] budgets = new int[4];
-        boolean hasBudgets = mapTick > 0 && mapTick < 60;
+        boolean hasBudgets = mapTick >= FIRST_USABLE_TICK && mapTick <= LAST_USABLE_TICK;
 
         if (hasBudgets) {
-            double eff = value(EFFICIENT_RESOURCES, efficient, 1), seconds = value(RATE_SECONDS, rate, 4);
-            budgets[0] = hourlyCost(t, "ORE", mapTick, treasury, eff, seconds);
-            budgets[1] = hourlyCost(t, "CROPS", mapTick, treasury, eff, seconds);
-            budgets[2] = hourlyCost(t, "WOOD", mapTick, treasury, eff, seconds);
-            budgets[3] = hourlyCost(t, "FISH", mapTick, treasury, eff, seconds);
+            double seconds = value(RATE_SECONDS, rate, 4);
+            budgets[0] = hourlyCost(t, "ORE", mapTick, seconds);
+            budgets[1] = hourlyCost(t, "CROPS", mapTick, seconds);
+            budgets[2] = hourlyCost(t, "WOOD", mapTick, seconds);
+            budgets[3] = hourlyCost(t, "FISH", mapTick, seconds);
             budgets[0] -= cost(EFFICIENT_EMERALDS_COST, emeraldEfficient);
             budgets[1] -= cost(EMERALD_RATE_COST, emeraldRate);
             budgets[2] -= cost(LARGER_EMERALD_STORAGE_COST, emeraldStorageLevel(t));
@@ -249,18 +263,62 @@ public final class TerritoryDefence {
         int wanted = defenceLevel(t.defences());
 
         if (wanted < 0) {
-            int[] damage = closestPair(UPGRADE_COST, VOLLEY_COST, budgets[0]);
-            int[] attack = closestPair(UPGRADE_COST, AURA_COST, budgets[1]);
-            int[] health = closestPair(UPGRADE_COST, MINIONS_COST, budgets[2]);
-            int[] defence = closestPair(UPGRADE_COST, MULTI_COST, budgets[3]);
-
-            return new Levels(damage[0], attack[0], health[0], defence[0], health[1], defence[1], attack[1], damage[1], false);
+            return closestLevels(budgets);
         }
 
-        return bestEstimate(budgets, hasBudgets, wanted);
+        return bestEstimate(budgets, hasBudgets, wanted, 0, false);
     }
 
-    private static int hourlyCost(TerritoryView t, String type, int mapTick, double treasury, double efficient, double rate) {
+    private static Levels inferHq(TerritoryView hq, List<TerritoryView> views, int externals) {
+        Map<String, Long> made = new HashMap<>(), used = new HashMap<>();
+
+        for (TerritoryView t : views) {
+            if (!hq.guild().equalsIgnoreCase(t.guild())) {
+                continue;
+            }
+
+            TerritoryThroughput.production(t).forEach((k, v) -> made.merge(k, v, Long::sum));
+            TerritoryThroughput.upkeep(t).forEach((k, v) -> used.merge(k, v, Long::sum));
+            used.merge("WOOD", (long) cost(LARGER_EMERALD_STORAGE_COST, emeraldStorageLevel(t)), Long::sum);
+        }
+
+        String[] types = {"ORE", "CROPS", "WOOD", "FISH"};
+        int[] budgets = new int[4];
+        boolean known = false;
+
+        for (int i = 0; i < types.length; i++) {
+            long production = made.getOrDefault(types[i], 0L);
+
+            if (production > 0) {
+                known = true;
+            }
+
+            budgets[i] = (int) Math.clamp(production - used.getOrDefault(types[i], 0L), 0, Integer.MAX_VALUE);
+        }
+
+        if (!known) {
+            return DEFAULT_HQ;
+        }
+
+        int wanted = defenceLevel(hq.defences());
+
+        if (wanted < 0) {
+            return closestLevels(budgets);
+        }
+
+        return bestEstimate(budgets, true, wanted, externals * 4, true);
+    }
+
+    private static Levels closestLevels(int[] budgets) {
+        int[] damage = closestPair(UPGRADE_COST, VOLLEY_COST, budgets[0]);
+        int[] attack = closestPair(UPGRADE_COST, AURA_COST, budgets[1]);
+        int[] health = closestPair(UPGRADE_COST, MINIONS_COST, budgets[2]);
+        int[] defence = closestPair(UPGRADE_COST, MULTI_COST, budgets[3]);
+
+        return new Levels(damage[0], attack[0], health[0], defence[0], health[1], defence[1], attack[1], damage[1], false);
+    }
+
+    private static int hourlyCost(TerritoryView t, String type, int mapTick, double rate) {
         double stored = 0, shown = 0;
 
         for (ResourceInfo r : t.resources()) {
@@ -276,14 +334,21 @@ public final class TerritoryDefence {
             stored = api[0];
         }
 
-        double base = TerritoryState.baseGeneration(t.name(), type);
-        double production = 0;
+        double production = 0, tolerance = 1;
 
-        if (shown != 0 && base > 0 && rate > 0) {
-            production = (Math.floor(base * treasury * efficient / 36) / 100) * 4 * Math.floor(mapTick / rate);
+        if (shown > 0) {
+            double perSecond = shown / 3600.0;
+            production = perSecond * rate * Math.floor(mapTick / rate);
+            tolerance += perSecond * LONGEST_STEP_SECONDS;
         }
 
-        double estimated = 36 * Math.ceil((stored + 1 - production) / ((60 - mapTick) / 100.0)) - 1;
+        double leftover = stored - production;
+
+        if (leftover <= tolerance) {
+            return 0;
+        }
+
+        double estimated = 36 * Math.ceil((leftover + 1) / ((60 - mapTick) / 100.0)) - 1;
 
         if (estimated <= 0) {
             return 0;
@@ -383,7 +448,7 @@ public final class TerritoryDefence {
         }
     }
 
-    private static Levels bestEstimate(int[] budgets, boolean hasBudgets, int wanted) {
+    private static Levels bestEstimate(int[] budgets, boolean hasBudgets, int wanted, int offset, boolean hq) {
         int[][] bonusCosts = {VOLLEY_COST, AURA_COST, MINIONS_COST, MULTI_COST};
         int[] baseUpgrade = new int[4], baseBonus = new int[4];
 
@@ -399,7 +464,7 @@ public final class TerritoryDefence {
             basePoints += points(ch, baseUpgrade[ch], baseBonus[ch]);
         }
 
-        int baseLevel = levelOf(basePoints);
+        int baseLevel = shownLevel(basePoints + offset, hq);
 
         if (baseLevel == wanted) {
             return levelsOf(baseUpgrade, baseBonus);
@@ -427,12 +492,12 @@ public final class TerritoryDefence {
             states = next;
         }
 
-        int boundary = boundary(wanted, baseLevel);
+        int boundary = boundary(wanted, baseLevel) - offset;
         Candidate best = null;
         int bestDistance = Integer.MAX_VALUE, bestBoundary = Integer.MAX_VALUE;
 
         for (Map.Entry<Integer, Candidate> state : states.entrySet()) {
-            int distance = Math.abs(levelOf(state.getKey()) - wanted);
+            int distance = Math.abs(shownLevel(state.getKey() + offset, hq) - wanted);
             int boundaryDistance = Math.abs(state.getKey() - boundary);
             Candidate c = state.getValue();
             boolean take = best == null || distance < bestDistance;
@@ -503,6 +568,16 @@ public final class TerritoryDefence {
         }
 
         return upgrade;
+    }
+
+    private static int shownLevel(int points, boolean hq) {
+        int level = levelOf(points);
+
+        if (hq) {
+            level = Math.min(VERY_HIGH, level + 1);
+        }
+
+        return level;
     }
 
     private static int levelOf(int points) {
@@ -611,6 +686,12 @@ public final class TerritoryDefence {
     // The resource minute
 
     private static int mapTick(List<TerritoryView> views) {
+        double remaining = GuildProfile.resourceTickRemaining();
+
+        if (remaining >= 0) {
+            return (int) Math.round(60 - remaining) % 60;
+        }
+
         Map<Integer, Integer> counts = new HashMap<>();
         int mode = -1, modeCount = 0;
 
@@ -633,13 +714,7 @@ public final class TerritoryDefence {
             return mode;
         }
 
-        double remaining = GuildProfile.resourceTickRemaining();
-
-        if (remaining < 0) {
-            return 0;
-        }
-
-        return (int) Math.round(60 - remaining) % 60;
+        return 0;
     }
 
     private static int detectTick(TerritoryView t) {

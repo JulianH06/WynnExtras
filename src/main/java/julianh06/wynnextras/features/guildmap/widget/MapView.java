@@ -634,7 +634,7 @@ public class MapView extends Widget {
 
                     float pad = width + 3;
 
-                    if (Math.max(maxX - minX, maxY - minY) < 1.2f || offscreen(minX - pad, minY - pad, maxX + pad, maxY + pad)) {
+                    if (Math.max(maxX - minX, maxY - minY) < LINE_MIN_PIXELS || offscreen(minX - pad, minY - pad, maxX + pad, maxY + pad)) {
                         return;
                     }
 
@@ -647,7 +647,7 @@ public class MapView extends Widget {
                     float x1 = toScreenX(p[i]), y1 = toScreenY(p[i + 1]);
                     float x2 = toScreenX(p[i + 2]), y2 = toScreenY(p[i + 3]);
 
-                    if (Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1)) < 1.2f) {
+                    if (Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1)) < LINE_MIN_PIXELS) {
                         continue;
                     }
 
@@ -828,7 +828,12 @@ public class MapView extends Widget {
         return TextShadow.NONE;
     }
 
-    private static final float OUTLINE_MIN_PIXELS = 5;
+    private static final float OUTLINE_MIN_PIXELS = 8;
+    // Dashes on a small outline cost a line each and read as solid anyway
+    private static final float DASH_MIN_PIXELS = 28;
+    // Fill bands narrower than this merge into the first colour
+    private static final float BAND_MIN_PIXELS = 3;
+    private static final float LINE_MIN_PIXELS = 4;
     // How far past the territory's own size centred texts may reach before they hide
     private static final float ITEM_TEXT_OVERFLOW = 1.6f;
 
@@ -849,8 +854,14 @@ public class MapView extends Widget {
 
         if (a.fills != null && a.fills.length > 0) {
             float band = w / a.fills.length;
+            int bands = a.fills.length;
 
-            for (int i = 0; i < a.fills.length; i++) {
+            if (band < BAND_MIN_PIXELS) {
+                band = w;
+                bands = 1;
+            }
+
+            for (int i = 0; i < bands; i++) {
                 if ((a.fills[i] >>> 24) == 0) {
                     continue;
                 }
@@ -864,7 +875,7 @@ public class MapView extends Widget {
             CustomColor c = color(a.outline);
             float t = Math.max(1, a.outlineWidth);
 
-            if (a.dash <= 0) {
+            if (a.dash <= 0 || Math.min(w, h) < DASH_MIN_PIXELS) {
                 int argb = fade(a.outline);
                 ui.fill(left, top, right, top + t, argb);
                 ui.fill(left, bottom - t, right, bottom, argb);
