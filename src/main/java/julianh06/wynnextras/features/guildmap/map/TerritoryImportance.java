@@ -27,7 +27,8 @@ public final class TerritoryImportance {
     private static final double HQ_LINK_LOW = 0.75, HQ_LINK_SPAN = 0.2;
     private static final double DEFICIT_LOW = 0.55, DEFICIT_SPAN = 0.18;
     private static final double ROUTE_LOW = 0.3, ROUTE_SPAN = 0.22;
-    private static final double THROUGHPUT_SPAN = 0.28;
+    private static final double THROUGHPUT_LOW = 0.1, THROUGHPUT_SPAN = 0.18;
+    private static final double EXTERNAL_SPAN = 0.1;
     private static final int EXTERNAL_DEPTH = 3;
 
     private static long cachedFor = Long.MIN_VALUE;
@@ -140,7 +141,7 @@ public final class TerritoryImportance {
             long flow = TerritoryThroughput.of(t.name());
 
             if (flow > 0) {
-                raise(best, t.name(), THROUGHPUT_SPAN * flow / peak, "Throughput");
+                raise(best, t.name(), THROUGHPUT_LOW + THROUGHPUT_SPAN * flow / peak, "Throughput");
             }
         }
     }
@@ -303,14 +304,13 @@ public final class TerritoryImportance {
         }
     }
 
-    // HQ links and connections: what the HQ's tower bonus loses without the territory
-
     private static void hqLinks(List<TerritoryView> members, Map<String, TerritoryView> byName, Set<String> names,
                                 TerritoryView hq, Map<String, Score> best) {
         double before = hqMultiplier(hq, byName, names, null);
+        Set<String> links = reachable(hq.name(), byName, names, null, 1);
         Set<String> near = reachable(hq.name(), byName, names, null, EXTERNAL_DEPTH);
-        Map<String, Double> drops = new HashMap<>();
-        double top = 0;
+        Map<String, Double> linkDrops = new HashMap<>(), externalDrops = new HashMap<>();
+        double linkTop = 0, externalTop = 0;
 
         for (String t : near) {
             if (t.equals(hq.name())) {
@@ -319,14 +319,26 @@ public final class TerritoryImportance {
 
             double drop = (before - hqMultiplier(hq, byName, names, t)) / before;
 
-            if (drop > 0) {
-                drops.put(t, drop);
-                top = Math.max(top, drop);
+            if (drop <= 0) {
+                continue;
+            }
+
+            if (links.contains(t)) {
+                linkDrops.put(t, drop);
+                linkTop = Math.max(linkTop, drop);
+            } else {
+                externalDrops.put(t, drop);
+                externalTop = Math.max(externalTop, drop);
             }
         }
 
-        for (Map.Entry<String, Double> e : drops.entrySet()) {
-            raise(best, e.getKey(), HQ_LINK_LOW + HQ_LINK_SPAN * e.getValue() / top,
+        for (Map.Entry<String, Double> e : linkDrops.entrySet()) {
+            raise(best, e.getKey(), HQ_LINK_LOW + HQ_LINK_SPAN * e.getValue() / linkTop,
+                    String.format("HQ bonus -%.0f%% without it", e.getValue() * 100));
+        }
+
+        for (Map.Entry<String, Double> e : externalDrops.entrySet()) {
+            raise(best, e.getKey(), EXTERNAL_SPAN * e.getValue() / externalTop,
                     String.format("HQ bonus -%.0f%% without it", e.getValue() * 100));
         }
     }
