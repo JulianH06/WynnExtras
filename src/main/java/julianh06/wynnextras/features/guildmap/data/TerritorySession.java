@@ -357,6 +357,7 @@ public final class TerritorySession {
     private static long awaitingReopenSince;
     private static long highPingSince;
     private static long stepBegan;
+    private static volatile int taxVersion;
     private static long idleSince;
     private static boolean stalledNow;
 
@@ -688,6 +689,20 @@ public final class TerritorySession {
         }
 
         return route;
+    }
+
+    public static int taxVersion() {
+        return taxVersion;
+    }
+
+    public static int taxOf(String territory) {
+        Known k = known.get(GuildProfile.key(territory));
+
+        if (k == null || k.taxes == null) {
+            return -1;
+        }
+
+        return k.taxes.tax();
     }
 
     public static Taxes taxes() {
@@ -2225,6 +2240,7 @@ public final class TerritorySession {
 
         Known k = knownFor(entry.territory);
         k.taxes = applyTax(k.taxes, t);
+        taxVersion++;
         hold(true);
         awaitingReopen = true;
         awaitingReopenSince = System.nanoTime();
@@ -2534,7 +2550,13 @@ public final class TerritorySession {
                     }
                 }
 
-                k.taxes = new Taxes(tax, ally);
+                Taxes read = new Taxes(tax, ally);
+
+                if (!read.equals(k.taxes)) {
+                    taxVersion++;
+                }
+
+                k.taxes = read;
             }
         }
     }

@@ -8,6 +8,7 @@ import julianh06.wynnextras.features.guildmap.data.GuildUsage;
 import julianh06.wynnextras.features.guildmap.data.RouteIndex;
 import julianh06.wynnextras.features.guildmap.data.TerritoryData.ResourceInfo;
 import julianh06.wynnextras.features.guildmap.data.TerritoryData.TerritoryView;
+import julianh06.wynnextras.features.guildmap.data.TerritorySession;
 import julianh06.wynnextras.features.guildmap.data.TerritoryStore;
 import julianh06.wynnextras.features.guildmap.data.UpgradeCosts;
 
@@ -132,7 +133,8 @@ public final class TerritoryThroughput {
     }
 
     public static synchronized void update() {
-        long version = ((long) TerritoryStore.INSTANCE.version() * 31 + GuildProfile.version()) * 31 + RouteIndex.revision();
+        long version = (((long) TerritoryStore.INSTANCE.version() * 31 + GuildProfile.version()) * 31 + RouteIndex.revision()) * 31
+                + TerritorySession.taxVersion();
 
         if (version == cachedFor) {
             return;
@@ -201,15 +203,29 @@ public final class TerritoryThroughput {
                 path = planner.astar(t.name(), hq, false);
             }
 
+            Map<String, Long> left = new HashMap<>(flows);
+
             for (int i = 1; i < path.size() - 1; i++) {
-                next.merge(path.get(i), flow, Long::sum);
+                long carried = 0;
+
+                for (long f : left.values()) {
+                    carried += f;
+                }
+
+                if (carried <= 0) {
+                    break;
+                }
+
+                next.merge(path.get(i), carried, Long::sum);
                 Map<String, Long> into = nextByGuild.computeIfAbsent(path.get(i), k -> new HashMap<>())
                         .computeIfAbsent(t.prefix(), k -> new HashMap<>());
-                flows.forEach((type, f) -> into.merge(type, f, Long::sum));
+                left.forEach((type, f) -> into.merge(type, f, Long::sum));
                 TerritoryView crossed = byName.get(path.get(i));
 
                 if (crossed != null && !t.prefix().equalsIgnoreCase(crossed.prefix())) {
-                    nextForeign.merge(path.get(i), flow, Long::sum);
+                    nextForeign.merge(path.get(i), carried, Long::sum);
+                    double kept = 1 - taxOf(crossed) / 100.0;
+                    left.replaceAll((type, f) -> Math.round(f * kept));
                 }
             }
         }
@@ -245,6 +261,22 @@ public final class TerritoryThroughput {
         }
 
         return tag;
+    }
+
+    private static final int UNKNOWN_TAX = 70;
+
+    private static int taxOf(TerritoryView t) {
+        if (t.prefix() == null || t.prefix().isEmpty()) {
+            return 0;
+        }
+
+        int tax = TerritorySession.taxOf(t.name());
+
+        if (tax < 0) {
+            return UNKNOWN_TAX;
+        }
+
+        return Math.clamp(tax, 0, 100);
     }
 
     private static Map<String, Long> flows(TerritoryView t) {
