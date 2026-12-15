@@ -12,8 +12,6 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
-import net.minecraft.client.input.MouseInput;
-import net.minecraft.client.util.InputUtil;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.LoreComponent;
 import net.minecraft.item.ItemStack;
@@ -24,7 +22,6 @@ import net.minecraft.text.MutableText;
 import net.minecraft.text.Style;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
-import org.lwjgl.glfw.GLFW;
 
 import java.util.List;
 
@@ -43,14 +40,12 @@ public class GuildAttackOverlay extends WEHandledScreen {
     private final HandledScreen<?> screen;
     private final AttackButton attackButton = new AttackButton();
     private final ToggleButton overlayToggleButton = new ToggleButton();
-    private final KeybindHint keybindHint = new KeybindHint();
     private Click overlayClick;
 
     public GuildAttackOverlay(HandledScreen<?> screen) {
         this.screen = screen;
         rootWidgets.add(attackButton);
         rootWidgets.add(overlayToggleButton);
-        rootWidgets.add(keybindHint);
     }
 
     public static boolean isGuildAttackScreen(HandledScreen<?> screen) {
@@ -113,15 +108,10 @@ public class GuildAttackOverlay extends WEHandledScreen {
         }
 
         float buttonX = panelX + 24;
-        float buttonY = panelY + panelHeight - (isUnbound() ? 48 : 42);
+        float buttonY = panelY + panelHeight - 42;
         attackButton.setBounds(Math.round(buttonX), Math.round(buttonY), Math.round(PANEL_WIDTH - 48), 30);
         attackButton.setEnabled(!attackItem.isEmpty());
-        keybindHint.setBounds(Math.round(buttonX), Math.round(buttonY + 31), Math.round(PANEL_WIDTH - 48), 12);
         layoutOverlayToggleButton();
-    }
-
-    private static boolean isUnbound() {
-        return WynnExtrasConfig.INSTANCE.guildAttackKey == GLFW.GLFW_KEY_UNKNOWN;
     }
 
     private static float panelHeight(int loreLines) {
@@ -167,7 +157,7 @@ public class GuildAttackOverlay extends WEHandledScreen {
 
     private void clickAttackItem() {
         MinecraftClient client = MinecraftClient.getInstance();
-        if (client.currentScreen != screen || !isGuildAttackScreen(screen)
+        if (overlayClick == null || client.currentScreen != screen || !isGuildAttackScreen(screen)
                 || client.player == null || getAttackItem().isEmpty()) return;
 
         ScreenHandler handler = screen.getScreenHandler();
@@ -177,7 +167,7 @@ public class GuildAttackOverlay extends WEHandledScreen {
         Click slotClick = new Click(
                 HandledScreenAccess.x(screen) + slot.x + 8,
                 HandledScreenAccess.y(screen) + slot.y + 8,
-                overlayClick == null ? new MouseInput(0, 0) : overlayClick.buttonInfo());
+                overlayClick.buttonInfo());
 
         forwardingSlotClick = true;
         accessor.setFocusedSlot(slot);
@@ -197,15 +187,6 @@ public class GuildAttackOverlay extends WEHandledScreen {
         } finally {
             overlayClick = null;
         }
-    }
-
-    @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (!isUnbound() && keyCode == WynnExtrasConfig.INSTANCE.guildAttackKey) {
-            clickAttackItem();
-            return true;
-        }
-        return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
     public static boolean isForwardingSlotClick() {
@@ -335,9 +316,7 @@ public class GuildAttackOverlay extends WEHandledScreen {
         @Override
         protected void drawContent(DrawContext ctx, int mouseX, int mouseY, float tickDelta) {
             ui.drawVanillaPanelButton(x, y, width, height, 5, 2, hovered && enabled);
-            String key = isUnbound() ? "not bound" : InputUtil.Type.KEYSYM.createFromCode(
-                    WynnExtrasConfig.INSTANCE.guildAttackKey).getLocalizedText().getString();
-            ui.drawCenteredText(enabled ? "Attack " + territoryName() + " [" + key + "]" : "Waiting for attack information...",
+            ui.drawCenteredText(enabled ? "Attack " + territoryName() : "Waiting for attack information...",
                     x + width / 2f, y + height / 2f,
                     enabled ? CustomColor.fromHexString("FFFFFF") : CustomColor.fromHexString("777777"), 1.5f);
         }
@@ -346,16 +325,6 @@ public class GuildAttackOverlay extends WEHandledScreen {
         protected boolean onClick(int button) {
             if (button == 0) clickAttackItem();
             return true;
-        }
-    }
-
-    private static class KeybindHint extends Widget {
-        @Override
-        protected void drawContent(DrawContext ctx, int mouseX, int mouseY, float tickDelta) {
-            if (isUnbound()) {
-                ui.drawCenteredText("Set an attack keybind in the WynnExtras config", x + width / 2f,
-                        y + height / 2f, CustomColor.fromHexString("AAAAAA"), 0.9f);
-            }
         }
     }
 

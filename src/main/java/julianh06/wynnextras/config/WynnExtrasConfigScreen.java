@@ -956,9 +956,6 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
         // ===== KEYBINDS =====
         category("Keybinds", 0xFF0496C9)
             .sub("Wars / Territory")
-                .add(keybind("Attack Territory", "Attack the selected territory while the guild attack overlay is open",
-                        () -> config.guildAttackKey, v -> config.guildAttackKey = v,
-                        DEFAULT_CONFIG.guildAttackKey))
                 .add(toggle("Territory/Eco Menu Keybind", "Press a key to open /gu manage > Territories directly",
                         () -> config.territoryMenuKeyEnabled, v -> config.territoryMenuKeyEnabled = v))
                 .add(visibleWhen(keybind("Territory Key", "Key to open the territory/eco menu",
@@ -1088,7 +1085,6 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
         .endSub()
         .sub("Guild Attack Overlay")
             .add(toggle("Guild Attack Overlay", "Replace the guild attack menu with a screen where you see everything relevant at once", () -> config.guildAttackOverlayEnabled, v -> config.guildAttackOverlayEnabled = v))
-            .add(keybind("Attack Territory", "Attack the selected territory while the guild attack overlay is open", () -> config.guildAttackKey, v -> config.guildAttackKey = v, DEFAULT_CONFIG.guildAttackKey))
         .endSub()
         .sub("Bank Overlay")
             .add(toggle("Allow dropping items", "Allow dropping held items outside of the bank area", () -> config.bankOverlayAllowItemDropping, v -> config.bankOverlayAllowItemDropping = v))

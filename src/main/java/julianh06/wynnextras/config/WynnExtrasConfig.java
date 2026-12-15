@@ -580,7 +580,6 @@ public class WynnExtrasConfig {
     public int warDpsX = 5;
     public int warDpsY = 50;
     public boolean guildAttackOverlayEnabled = false;
-    public int guildAttackKey = GLFW.GLFW_KEY_UNKNOWN;
     public boolean attackTimerMenuEnabled = false;
     public boolean attackTimerAutoBroadcast = false;
     public int attackTimerX = 5;

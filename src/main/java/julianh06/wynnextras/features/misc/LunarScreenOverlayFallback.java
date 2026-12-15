@@ -163,8 +163,6 @@ public final class LunarScreenOverlayFallback {
     private static boolean keyPressed(Screen screen, int keyCode, int scanCode, int modifiers) {
         if (!shouldRender(screen)) return false;
         State state = state(screen);
-        if (state.guildAttackOverlay != null && WynnExtrasConfig.INSTANCE.guildAttackOverlayEnabled
-                && state.guildAttackOverlay.keyPressed(keyCode, scanCode, modifiers)) return true;
         return state.craftingHelperOverlay != null && WynnExtrasConfig.INSTANCE.craftingHelperOverlay
                 && WynncraftMenuService.isCurrent(MenuType.CRAFTING_STATION)
                 && state.craftingHelperOverlay.keyPressed(keyCode, scanCode, modifiers);
