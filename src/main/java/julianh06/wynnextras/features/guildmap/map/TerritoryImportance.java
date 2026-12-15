@@ -1,5 +1,7 @@
 package julianh06.wynnextras.features.guildmap.map;
 
+import julianh06.wynnextras.config.GuildMapConfig;
+import julianh06.wynnextras.config.WynnExtrasConfig;
 import julianh06.wynnextras.features.guildmap.data.GuildProfile;
 import julianh06.wynnextras.features.guildmap.data.GuildUsage;
 import julianh06.wynnextras.features.guildmap.data.RouteIndex;
@@ -39,8 +41,10 @@ public final class TerritoryImportance {
 
     /** Green for the least important territories of a guild through yellow to red for the most */
     public static synchronized int color(TerritoryView t) {
+        GuildMapConfig c = WynnExtrasConfig.INSTANCE.guildMap;
+
         if (t.prefix() == null || t.prefix().isEmpty()) {
-            return 0xFF505050;
+            return GuildMapConfig.argb(c.colorUnclaimed);
         }
 
         Score s = scores.get(t.name());
@@ -50,25 +54,7 @@ public final class TerritoryImportance {
             v = Math.clamp(s.value(), 0, 1);
         }
 
-        int r, g, b;
-
-        if (v < 0.5) {
-            double k = v * 2;
-            r = mix(60, 240, k);
-            g = mix(200, 220, k);
-            b = mix(80, 60, k);
-        } else {
-            double k = (v - 0.5) * 2;
-            r = mix(240, 230, k);
-            g = mix(220, 45, k);
-            b = mix(60, 40, k);
-        }
-
-        return 0xFF000000 | r << 16 | g << 8 | b;
-    }
-
-    private static int mix(int from, int to, double k) {
-        return (int) Math.round(from + (to - from) * k);
+        return GuildMapConfig.gradient(c.colorImportanceLow, c.colorImportanceMid, c.colorImportanceHigh, v);
     }
 
     public static synchronized void update() {

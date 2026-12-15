@@ -32,10 +32,6 @@ public final class MapScene {
     private MapScene() {}
 
     public static final String[] COLOR_MODES = {"Guild", "Resource", "Throughput", "Defence", "Production", "Treasury", "Usage", "Importance"};
-    // Usage mode gradient, from the smallest user to the biggest one
-    private static final int USAGE_LIGHT = 0xFFFFE4F1;
-    private static final int USAGE_MID = 0xFFFF4FA3;
-    private static final int USAGE_DARK = 0xFF7A0040;
     // Upkeep of the Usage mode's resource per territory, from the last build
     private static Map<String, Long> usage = Map.of();
     // Territories whose upkeep is estimated, being another guild's, and each guild's biggest user for its own scale
@@ -51,9 +47,6 @@ public final class MapScene {
     private static final double ROUTE_MIN_ZOOM = 0.08;
     private static final int CLAIM_ADDED = 0xFF55FF55, CLAIM_REMOVED = 0xFFFF7070;
     private static final float PRODUCTION_ITEM_SCALE = 0.6f;
-    private static final String PRODUCTION_EMERALD = "#55FF55", PRODUCTION_RESOURCE = "#5555FF",
-            PRODUCTION_BOTH = "#55FFFF", PRODUCTION_NONE = "#808080", PRODUCTION_ALERT = "#FFFF55",
-            PRODUCTION_STUCK = "#FF5555";
     private static final int STUCK_TEXT = 0xFFFF5555;
 
     private static final double[] EFFICIENT_RESOURCES = {1, 1.5, 2, 2.5, 3, 3.5, 4};
@@ -739,8 +732,8 @@ public final class MapScene {
 
     /** Treasury fill by bonus: green at 0%, yellow halfway, red from 20% up */
     private static String treasuryColor(double bonus) {
-        double t = Math.clamp(bonus / TREASURY_RED, 0, 1);
-        int rgb = java.awt.Color.HSBtoRGB((float) ((1 - t) / 3), 0.75f, 0.95f) & 0xFFFFFF;
+        GuildMapConfig c = cfg();
+        int rgb = GuildMapConfig.gradient(c.colorTreasuryLow, c.colorTreasuryMid, c.colorTreasuryHigh, bonus / TREASURY_RED) & 0xFFFFFF;
 
         return String.format("#%06X", rgb);
     }
@@ -885,7 +878,7 @@ public final class MapScene {
         }
 
         if (used <= 0 || max <= 0) {
-            return PRODUCTION_NONE;
+            return cfg().colorProductionNone;
         }
 
         // Linear in the share of the guild's biggest user, so 200 next to 10k reads as nearly the lightest
@@ -893,9 +886,9 @@ public final class MapScene {
         int rgb;
 
         if (share < 0.5f) {
-            rgb = UiTheme.lerpColor(USAGE_LIGHT, USAGE_MID, share * 2) & 0xFFFFFF;
+            rgb = UiTheme.lerpColor(GuildMapConfig.argb(cfg().colorUsageLow), GuildMapConfig.argb(cfg().colorUsageMid), share * 2) & 0xFFFFFF;
         } else {
-            rgb = UiTheme.lerpColor(USAGE_MID, USAGE_DARK, (share - 0.5f) * 2) & 0xFFFFFF;
+            rgb = UiTheme.lerpColor(GuildMapConfig.argb(cfg().colorUsageMid), GuildMapConfig.argb(cfg().colorUsageHigh), (share - 0.5f) * 2) & 0xFFFFFF;
         }
 
         return String.format("#%06X", rgb);
@@ -908,14 +901,14 @@ public final class MapScene {
 
         if (detail != null) {
             if (detail.hasAlerts()) {
-                return PRODUCTION_ALERT;
+                return cfg().colorProductionAlert;
             }
 
             resource = resourceProduction(t.name(), detail);
             emerald = emeraldProduction(t.name(), detail);
         } else {
             if (TerritoryEcon.overflowing(t)) {
-                return PRODUCTION_ALERT;
+                return cfg().colorProductionAlert;
             }
 
             resource = estimated(TerritoryEcon.resourceUpgrades(t.name()));
@@ -923,22 +916,22 @@ public final class MapScene {
         }
 
         if (resource != null && resource.stuck() || emerald != null && emerald.stuck()) {
-            return PRODUCTION_STUCK;
+            return cfg().colorProductionStuck;
         }
 
         if (resource != null && emerald != null) {
-            return PRODUCTION_BOTH;
+            return cfg().colorProductionBoth;
         }
 
         if (resource != null) {
-            return PRODUCTION_RESOURCE;
+            return cfg().colorProductionResource;
         }
 
         if (emerald != null) {
-            return PRODUCTION_EMERALD;
+            return cfg().colorProductionEmerald;
         }
 
-        return PRODUCTION_NONE;
+        return cfg().colorProductionNone;
     }
 
     private static ItemStack resourceItem(TerritoryView t) {
@@ -1195,7 +1188,7 @@ public final class MapScene {
                 TerritoryEcon.Treasury estimate = TerritoryEcon.treasury(t.name());
 
                 if (estimate == null) {
-                    return List.of(PRODUCTION_NONE);
+                    return List.of(cfg().colorProductionNone);
                 }
 
                 return List.of(treasuryColor(estimate.bonus()));

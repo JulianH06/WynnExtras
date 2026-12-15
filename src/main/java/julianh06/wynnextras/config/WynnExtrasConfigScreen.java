@@ -530,6 +530,52 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
                         () -> map.colorDefenceVeryHigh, v -> map.colorDefenceVeryHigh = v, "#e02020"))
                 .add(hexColor("Unknown", "Fill colour when the defences are unknown",
                         () -> map.colorDefenceUnknown, v -> map.colorDefenceUnknown = v, "#808080"))
+            .sub("Throughput Colours")
+                .add(hexColor("Low", "Little passes through",
+                        () -> map.colorThroughputLow, v -> map.colorThroughputLow = v, "#324670"))
+                .add(hexColor("Own guild", "Busy with the owner's own resources",
+                        () -> map.colorThroughputOwn, v -> map.colorThroughputOwn = v, "#ff281e"))
+                .add(hexColor("Mixed", "Busy with a mix of own and other guilds' resources",
+                        () -> map.colorThroughputMixed, v -> map.colorThroughputMixed = v, "#ffdc28"))
+                .add(hexColor("Other guilds", "Busy with other guilds' resources",
+                        () -> map.colorThroughputForeign, v -> map.colorThroughputForeign = v, "#28dc3c"))
+            .sub("Production Colours")
+                .add(hexColor("Emerald", "Emerald upgrades",
+                        () -> map.colorProductionEmerald, v -> map.colorProductionEmerald = v, "#55ff55"))
+                .add(hexColor("Resource", "Resource upgrades",
+                        () -> map.colorProductionResource, v -> map.colorProductionResource = v, "#5555ff"))
+                .add(hexColor("Both", "Emerald and resource upgrades",
+                        () -> map.colorProductionBoth, v -> map.colorProductionBoth = v, "#55ffff"))
+                .add(hexColor("None", "No production upgrades",
+                        () -> map.colorProductionNone, v -> map.colorProductionNone = v, "#808080"))
+                .add(hexColor("Alert", "Storage full or an alert",
+                        () -> map.colorProductionAlert, v -> map.colorProductionAlert = v, "#ffff55"))
+                .add(hexColor("Not producing", "Upgrades bought but not producing",
+                        () -> map.colorProductionStuck, v -> map.colorProductionStuck = v, "#ff5555"))
+            .sub("Treasury Colours")
+                .add(hexColor("Low", "No treasury bonus yet",
+                        () -> map.colorTreasuryLow, v -> map.colorTreasuryLow = v, "#3cf23c"))
+                .add(hexColor("Mid", "About 10% bonus",
+                        () -> map.colorTreasuryMid, v -> map.colorTreasuryMid = v, "#f2f23c"))
+                .add(hexColor("High", "20% bonus or more",
+                        () -> map.colorTreasuryHigh, v -> map.colorTreasuryHigh = v, "#f23c3c"))
+            .sub("Usage Colours")
+                .add(hexColor("Low", "Small upkeep",
+                        () -> map.colorUsageLow, v -> map.colorUsageLow = v, "#ffe4f1"))
+                .add(hexColor("Mid", "Medium upkeep",
+                        () -> map.colorUsageMid, v -> map.colorUsageMid = v, "#ff4fa3"))
+                .add(hexColor("High", "Biggest upkeep in its guild",
+                        () -> map.colorUsageHigh, v -> map.colorUsageHigh = v, "#7a0040"))
+            .sub("Importance Colours")
+                .add(hexColor("Low", "Safe to lose",
+                        () -> map.colorImportanceLow, v -> map.colorImportanceLow = v, "#3cc850"))
+                .add(hexColor("Mid", "Matters",
+                        () -> map.colorImportanceMid, v -> map.colorImportanceMid = v, "#f0dc3c"))
+                .add(hexColor("High", "Most important, such as the HQ",
+                        () -> map.colorImportanceHigh, v -> map.colorImportanceHigh = v, "#e62d28"))
+            .sub("Other Colours")
+                .add(hexColor("Unclaimed", "Territories with no guild",
+                        () -> map.colorUnclaimed, v -> map.colorUnclaimed = v, "#505050"))
             .endSub();
 
         // ===== OVERLAYS =====

@@ -1,6 +1,7 @@
 package julianh06.wynnextras.features.guildmap;
 
 import julianh06.wynnextras.features.guildmap.widget.CalculatorPopup;
+import julianh06.wynnextras.features.guildmap.widget.ColourGuidePanel;
 import julianh06.wynnextras.features.guildmap.widget.HqStorageBox;
 import julianh06.wynnextras.features.guildmap.widget.PreviewPanel;
 import julianh06.wynnextras.features.guildmap.widget.StashPanel;
@@ -101,6 +102,10 @@ public class GuildMapScreen extends WEScreen {
     private static int previewX = 80, previewY = 50;
     private HqStorageBox hqStorage;
     private StashPanel stashPanel;
+    private ColourGuidePanel guidePanel;
+    private ThemedButton guideButton;
+    private static boolean guideShown;
+    private static int guideX = 120, guideY = 60;
     private static boolean stashShown;
     private static int stashX = 100, stashY = 60;
     private ThemedButton previewButton, usageButton, calculatorButton;
@@ -399,6 +404,8 @@ public class GuildMapScreen extends WEScreen {
         rail.add(reloadButton());
         rail.add(railButton(GuildMapIcons.serverMenu(), "Drop to /gu manage",
                 true, this::dropToServerMenu));
+        guideButton = railButton(GuildMapIcons.info(), "Colour guide: what each colour means", true, this::toggleGuide);
+        rail.add(guideButton.setSelectedBorderHighlight());
         addRoot(rail);
         layoutRail();
     }
@@ -548,6 +555,12 @@ public class GuildMapScreen extends WEScreen {
         previewPanel.clampTo(screenWidth, screenHeight);
     }
 
+    private void toggleGuide() {
+        guideShown = !guideShown;
+        guidePanel.setVisible(guideShown);
+        guidePanel.clampTo(screenWidth, screenHeight);
+    }
+
     private void toggleStash() {
         stashShown = !stashShown;
         stashPanel.setVisible(stashShown);
@@ -607,6 +620,10 @@ public class GuildMapScreen extends WEScreen {
         stashPanel.onClose(() -> stashShown = false);
         stashPanel.setVisible(stashShown);
         addRoot(stashPanel);
+        guidePanel = new ColourGuidePanel(Math.max(0, guideX), Math.max(0, guideY));
+        guidePanel.onClose(() -> guideShown = false);
+        guidePanel.setVisible(guideShown);
+        addRoot(guidePanel);
         layoutRail();
         hqStorage = new HqStorageBox(i -> usagePanel.colorOf(GuildUsage.RESOURCES.get(i)));
         addRoot(hqStorage);
@@ -877,6 +894,10 @@ public class GuildMapScreen extends WEScreen {
             return true;
         }
 
+        if (guidePanel != null && guidePanel.isVisible() && guidePanel.contains((int) mx, (int) my)) {
+            return true;
+        }
+
         if (stashPanel != null && stashPanel.isVisible() && stashPanel.contains((int) mx, (int) my)) {
             return true;
         }
@@ -1090,6 +1111,14 @@ public class GuildMapScreen extends WEScreen {
         boolean previewActive = EconomyPreview.active();
         previewButton.setSelected(previewShown || previewActive);
         stashButton.setSelected(stashShown);
+
+        if (guidePanel.isVisible()) {
+            guidePanel.clampTo(screenWidth, screenHeight);
+            guideX = guidePanel.getX();
+            guideY = guidePanel.getY();
+        }
+
+        guideButton.setSelected(guideShown);
         loadoutsButton.setSelected(loadoutsShown && loadoutsButton.isEnabled());
         usageButton.setSelected(usageShown);
         calculatorButton.setSelected(calculatorShown);

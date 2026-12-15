@@ -1,5 +1,7 @@
 package julianh06.wynnextras.features.guildmap.map;
 
+import julianh06.wynnextras.config.GuildMapConfig;
+import julianh06.wynnextras.config.WynnExtrasConfig;
 import julianh06.wynnextras.features.guildmap.widget.UsagePanel;
 import julianh06.wynnextras.features.guildmap.data.GuildProfile;
 import julianh06.wynnextras.features.guildmap.data.GuildUsage;
@@ -95,14 +97,16 @@ public final class TerritoryThroughput {
 
     /** RueaES' throughput colour */
     public static synchronized int color(TerritoryView t, double curve) {
+        GuildMapConfig c = WynnExtrasConfig.INSTANCE.guildMap;
+
         if (t.prefix() == null || t.prefix().isEmpty()) {
-            return 0xFF505050;
+            return GuildMapConfig.argb(c.colorUnclaimed);
         }
 
         long peak = peaks.getOrDefault(t.prefix(), 0L);
 
         if (peak <= 0) {
-            return 0xFF3C3C3C;
+            return GuildMapConfig.argb(c.colorThroughputLow);
         }
 
         double ratio = Math.clamp((double) of(t.name()) / peak, 0, 1);
@@ -121,27 +125,10 @@ public final class TerritoryThroughput {
             share = (double) foreignOf(t.name()) / of(t.name());
         }
 
-        int[] hot = hotColor(share);
+        // Own resources, a mix or other guilds' make the busy end; the quiet end is the same for all
+        int hot = GuildMapConfig.gradient(c.colorThroughputOwn, c.colorThroughputMixed, c.colorThroughputForeign, share);
 
-        return 0xFF000000 | mix(50, hot[0], ratio) << 16 | mix(70, hot[1], ratio) << 8 | mix(110, hot[2], ratio);
-    }
-
-    private static final int[] LOCAL = {255, 40, 30}, MIXED = {255, 220, 40}, FOREIGN = {40, 220, 60};
-
-    private static int[] hotColor(double share) {
-        if (share <= 0.5) {
-            return blend(LOCAL, MIXED, share * 2);
-        }
-
-        return blend(MIXED, FOREIGN, (share - 0.5) * 2);
-    }
-
-    private static int[] blend(int[] from, int[] to, double t) {
-        return new int[]{mix(from[0], to[0], t), mix(from[1], to[1], t), mix(from[2], to[2], t)};
-    }
-
-    private static int mix(int base, int peak, double ratio) {
-        return (int) Math.round(base + (peak - base) * ratio);
+        return GuildMapConfig.lerp(GuildMapConfig.argb(c.colorThroughputLow), hot, ratio);
     }
 
     public static synchronized void update() {
