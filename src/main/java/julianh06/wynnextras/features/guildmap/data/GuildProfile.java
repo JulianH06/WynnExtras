@@ -190,23 +190,15 @@ public final class GuildProfile {
     }
 
     /**
-     * The headquarters' stored amount and capacity of a resource, from the Guild Output item, else the HQ's own
-     * territory entry; null when neither was read
+     * The headquarters' stored amount and capacity of a resource, from the HQ's own territory entry; null until it
+     * was read
      */
     public static long[] hqStorage(String type) {
         synchronized (GATE) {
-            ResourceOutput out = output.get(type);
+            TerritoryDetail hq = hqDetail();
 
-            if (out != null && out.capacity() > 0) {
-                return new long[]{out.stored(), out.capacity()};
-            }
-
-            for (TerritoryDetail detail : details.values()) {
-                if (!detail.headquarters()) {
-                    continue;
-                }
-
-                for (ResourceInfo r : detail.resources()) {
+            if (hq != null) {
+                for (ResourceInfo r : hq.resources()) {
                     if (r.type().equals(type) && r.limit() > 0) {
                         return new long[]{r.stored(), r.limit()};
                     }
@@ -215,6 +207,29 @@ public final class GuildProfile {
 
             return null;
         }
+    }
+
+    /** When the storage hqStorage(...) gives was read, null before */
+    public static Instant hqStorageReadAt() {
+        synchronized (GATE) {
+            TerritoryDetail hq = hqDetail();
+
+            if (hq == null) {
+                return null;
+            }
+
+            return hq.readAt();
+        }
+    }
+
+    private static TerritoryDetail hqDetail() {
+        for (TerritoryDetail detail : details.values()) {
+            if (detail.headquarters() && !detail.resources().isEmpty()) {
+                return detail;
+            }
+        }
+
+        return null;
     }
 
     /** A guild menu read is running */

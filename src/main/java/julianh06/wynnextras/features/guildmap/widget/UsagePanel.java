@@ -193,7 +193,7 @@ public class UsagePanel extends MovableModal {
 
     /**
      * Hours until the headquarters' storage of a resource fills (net above zero) or runs dry (below zero), counting
-     * from the last read of the Guild Output item; null when the storage is unknown or the net is zero
+     * from when that storage was read; null when the storage is unknown or the net is zero
      */
     static Double hoursToLimit(String type, long net) {
         long[] storage = GuildProfile.hqStorage(type);
@@ -212,7 +212,7 @@ public class UsagePanel extends MovableModal {
         }
 
         double stored = storage[0];
-        Instant readAt = GuildProfile.outputReadAt();
+        Instant readAt = GuildProfile.hqStorageReadAt();
 
         if (readAt != null) {
             double hours = Duration.between(readAt, Instant.now()).toMillis() / 3_600_000.0;
