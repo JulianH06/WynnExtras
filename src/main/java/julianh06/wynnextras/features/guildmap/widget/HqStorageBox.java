@@ -82,7 +82,7 @@ public class HqStorageBox extends Widget {
                 timer = "full in " + UsagePanel.duration(hours);
                 color = UiTheme.TEXT;
 
-                if (hours <= 0) {
+                if (hours <= UsagePanel.FULL_SOON_HOURS) {
                     timer = "full";
                 }
             } else if (hours != null) {

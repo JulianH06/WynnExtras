@@ -29,6 +29,8 @@ public class UsagePanel extends MovableModal {
     private static final long REFRESH_NANOS = 500_000_000L;
     private static final int RED = 0xFFFF5555;
     private static final int LIGHT_RED = 0xFFFF9090;
+    // Storage that fills sooner than this is shown as already full
+    static final double FULL_SOON_HOURS = 5 / 60.0;
     private static final int EMERALD_COLOR = 0xFF55FF55;
     private static final String[] NAMES = {"Emerald", "Ore", "Crop", "Wood", "Fish"};
 
@@ -40,7 +42,7 @@ public class UsagePanel extends MovableModal {
     private long refreshedAt;
 
     public UsagePanel(int x, int y, Supplier<GuildMapConfig> config) {
-        super("Usage and production", x, y, 470, 170, LayoutBox.row().gap(10).align(LayoutBox.Align.STRETCH));
+        super("Usage and production", x, y, 560, 170, LayoutBox.row().gap(10).align(LayoutBox.Align.STRETCH));
         this.config = config;
         body().add(table, Table.WIDTH, 0);
         body().add(rings, 0, 1);
@@ -334,7 +336,7 @@ public class UsagePanel extends MovableModal {
                     timer = duration(hours);
                     timerLine = "HQ storage full in " + timer;
 
-                    if (hours <= 0) {
+                    if (hours <= FULL_SOON_HOURS) {
                         timer = "Full";
                         timerLine = "HQ storage is full";
                     }
