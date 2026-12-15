@@ -188,6 +188,12 @@ public final class MapTooltip {
 
         if (throughput > 0) {
             lines.add(new Line(new Segment("Throughput ", GRAY), new Segment(UsagePanel.compact(throughput) + " / h", WHITE)));
+            long foreignFlow = TerritoryThroughput.foreignOf(t.name());
+
+            if (foreignFlow > 0) {
+                lines.add(new Line(new Segment("  from other guilds ", GRAY),
+                        new Segment(UsagePanel.compact(foreignFlow) + " / h", 0xFF55FF55)));
+            }
         }
 
         TerritoryDefence.Stats tower = TerritoryDefence.stats(t.name());

@@ -13,8 +13,9 @@ public final class GuildMapIcons {
     public static ItemStack filter() { return new ItemStack(Items.HOPPER); }
     public static ItemStack loadouts() { return new ItemStack(Items.ARMOR_STAND); }
     public static ItemStack usage() { return new ItemStack(Items.CLOCK); }
-    public static ItemStack analysis() { return new ItemStack(Items.SPYGLASS); }
-    public static ItemStack settings() { return new ItemStack(Items.COMPARATOR); }
+    public static ItemStack calculator() { return new ItemStack(Items.COMPARATOR); }
+    public static ItemStack preview() { return new ItemStack(Items.WRITABLE_BOOK); }
+    public static ItemStack stash() { return new ItemStack(Items.CHEST); }
     public static ItemStack reload() { return new ItemStack(Items.RECOVERY_COMPASS); }
 
     // Label switch

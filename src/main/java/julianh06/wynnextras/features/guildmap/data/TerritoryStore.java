@@ -21,6 +21,9 @@ public final class TerritoryStore {
     private final Map<String, Map<String, Snapshot>> snapshots = new HashMap<>();
     private final Map<String, String> guildColors = new ConcurrentHashMap<>();
     private final AtomicInteger version = new AtomicInteger();
+    // The last resolve, kept until the store changes; the same list each time lets callers cache by identity
+    private List<TerritoryView> resolved;
+    private int resolvedVersion = -1;
 
     /** Version is incremented whenever store content is changed, version() is thread safe */
     public int version() {
@@ -103,6 +106,19 @@ public final class TerritoryStore {
     }
 
     public synchronized List<TerritoryView> resolve() {
+        int v = version.get();
+
+        if (resolved != null && resolvedVersion == v) {
+            return resolved;
+        }
+
+        resolved = List.copyOf(resolveFresh());
+        resolvedVersion = v;
+
+        return resolved;
+    }
+
+    private List<TerritoryView> resolveFresh() {
         List<TerritoryView> result = new ArrayList<>(areas.size());
         Comparator<Snapshot> byObserved = Comparator.comparing(Snapshot::observedAt);
         Comparator<Snapshot> byClaim = Comparator.comparing(Snapshot::claimedAt, Comparator.nullsFirst(Comparator.<Instant>naturalOrder())).thenComparing(byObserved);

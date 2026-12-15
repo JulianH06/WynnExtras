@@ -65,7 +65,11 @@ public final class TerritorySession {
     private enum Place { CLOSED, TERRITORIES, TERRITORY, TOWER, BONUS, LOADOUTS, SELECT, LOADOUT_EDIT, LOADOUT_TOWER, LOADOUT_BONUS }
 
     private sealed interface Op permits Load, Level, Style, Borders, SetTax, ReadLoadouts, ApplyLoadout, LoadLoadout, EditLoadout,
-            LoadoutChat, DeleteLoadout, SetHq {}
+            LoadoutChat, DeleteLoadout, SetHq, SetLevel {}
+
+    private record SetLevel(QuickAction action, int target) implements Op {}
+
+    private static final int SET_LEVEL_CLICKS = 16;
 
     private record SetHq() implements Op {}
 
@@ -606,15 +610,45 @@ public final class TerritorySession {
             return 0;
         }
 
-        int level = knownLevel(popupTerritory, action);
+        if (EconomyPreview.active()) {
+            return EconomyPreview.level(popupTerritory, action);
+        }
+
+        return queuedLevel(popupTerritory, action);
+    }
+
+    /** A territory's level as last read, with the queued changes on top */
+    public static int queuedLevel(String territory, QuickAction action) {
+        int level = knownLevel(territory, action);
 
         for (Entry e : queue) {
-            if (e.territory.equals(popupTerritory) && e.op instanceof Level l && l.action() == action) {
+            if (!e.territory.equals(territory)) {
+                continue;
+            }
+
+            if (e.op instanceof Level l && l.action() == action) {
                 level = Math.clamp(level + l.delta(), 0, maxLevel(action));
+            } else if (e.op instanceof SetLevel l && l.action() == action) {
+                level = Math.clamp(l.target(), 0, maxLevel(action));
             }
         }
 
         return level;
+    }
+
+    /** Queues clicks that bring a territory's upgrade to {@code target}, for a committed preview */
+    public static void setLevel(String territory, QuickAction action, int target) {
+        if (!GuildProfile.canManageTerritories()) {
+            return;
+        }
+
+        enqueue(new Entry(territory, new SetLevel(action, target)));
+    }
+
+    /** Opens the popup on a territory the preview added, which has no menu in game to read */
+    public static void openPreview(String territory) {
+        popupTerritory = territory;
+        changed();
     }
 
     public static int maxLevel(QuickAction action) {
@@ -730,6 +764,12 @@ public final class TerritorySession {
     }
 
     public static void level(QuickAction action, int delta) {
+        if (popupTerritory != null && EconomyPreview.active()) {
+            EconomyPreview.set(popupTerritory, action, EconomyPreview.level(popupTerritory, action) + delta);
+
+            return;
+        }
+
         if (!GuildProfile.canManageTerritories()) {
             return;
         }
@@ -748,6 +788,11 @@ public final class TerritorySession {
     }
 
     public static void style(boolean fastest, boolean global) {
+        // A preview only plans upgrades, and nothing reaches the game until it is committed
+        if (EconomyPreview.active()) {
+            return;
+        }
+
         if (!GuildProfile.canManageTerritories()) {
             return;
         }
@@ -762,6 +807,11 @@ public final class TerritorySession {
     }
 
     public static void borders(boolean closed, boolean global) {
+        // A preview only plans upgrades, and nothing reaches the game until it is committed
+        if (EconomyPreview.active()) {
+            return;
+        }
+
         if (!GuildProfile.canManageTerritories()) {
             return;
         }
@@ -776,6 +826,11 @@ public final class TerritorySession {
     }
 
     public static void tax(boolean ally, int value, boolean all) {
+        // A preview only plans upgrades, and nothing reaches the game until it is committed
+        if (EconomyPreview.active()) {
+            return;
+        }
+
         if (!GuildProfile.canManageTerritories()) {
             return;
         }
@@ -793,11 +848,15 @@ public final class TerritorySession {
             return null;
         }
 
+        if (EconomyPreview.active()) {
+            return popupTerritory.equals(EconomyPreview.hq());
+        }
+
         return knownFor(popupTerritory).hq;
     }
 
     public static boolean hqQueued() {
-        if (popupTerritory == null) {
+        if (popupTerritory == null || EconomyPreview.active()) {
             return false;
         }
 
@@ -812,6 +871,13 @@ public final class TerritorySession {
 
     /** Clicks "Set as HQ" twice, waiting for the server after each click */
     public static void setHq() {
+        // A preview moves its own HQ, at any rank; nothing reaches the game until it is committed
+        if (EconomyPreview.active()) {
+            EconomyPreview.setHq(popupTerritory);
+
+            return;
+        }
+
         if (!GuildProfile.canSetHq()) {
             return;
         }
@@ -821,6 +887,15 @@ public final class TerritorySession {
         }
 
         enqueue(new Entry(popupTerritory, new SetHq()));
+    }
+
+    /** Queues "Set as HQ" on any territory, for a committed preview */
+    public static void setHqOf(String territory) {
+        if (!GuildProfile.canSetHq()) {
+            return;
+        }
+
+        enqueue(new Entry(territory, new SetHq()));
     }
 
     public static void retry() {
@@ -1000,6 +1075,14 @@ public final class TerritorySession {
     }
 
     private static Place placeFor(Op op) {
+        if (op instanceof SetLevel l) {
+            if (l.action().bonus()) {
+                return Place.BONUS;
+            }
+
+            return Place.TOWER;
+        }
+
         if (op instanceof Level l) {
             if (l.action().bonus()) {
                 return Place.BONUS;
@@ -1990,6 +2073,30 @@ public final class TerritorySession {
                         });
             }
 
+            case SetLevel l -> {
+                int before = knownLevel(territory, l.action());
+                int target = Math.clamp(l.target(), 0, maxLevel(l.action()));
+
+                if (before == target || head.clicks >= SET_LEVEL_CLICKS) {
+                    queue.poll();
+                    changed();
+
+                    return;
+                }
+
+                ContainerNavigation.MouseButton button = ContainerNavigation.MouseButton.PRIMARY;
+
+                if (target < before) {
+                    button = ContainerNavigation.MouseButton.SECONDARY;
+                }
+
+                step(fromOpen().activate(ContainerNavigation.Activation.item(i -> bestAction(GuildProfile.clean(i.name())) == l.action()), button),
+                        s -> levelOf(s, l.action()) != before, snapshot -> {
+                            head.clicks++;
+                            readLevels(territory, snapshot, l.action().bonus());
+                        });
+            }
+
             case Style s -> routeClick(head, s.fastest(), s.global(), true);
 
             case Borders b -> routeClick(head, b.closed(), b.global(), false);
@@ -2362,6 +2469,8 @@ public final class TerritorySession {
 
         Known k = knownFor(territory);
         Route route = parseRoute(snapshot);
+        // Any territory screen opened from the map can set the resource tick, which the guild menu read may have missed
+        GuildProfile.readTick(snapshot);
 
         if (route != null) {
             k.route = route;
@@ -2527,7 +2636,14 @@ public final class TerritorySession {
         return text.substring(start);
     }
 
+    // Item and upgrade names repeat endlessly, and levels are looked up every frame
+    private static final Map<String, java.util.Optional<QuickAction>> BEST_ACTIONS = new java.util.concurrent.ConcurrentHashMap<>();
+
     static QuickAction bestAction(String name) {
+        return BEST_ACTIONS.computeIfAbsent(name, n -> java.util.Optional.ofNullable(findAction(n))).orElse(null);
+    }
+
+    private static QuickAction findAction(String name) {
         String lower = name.toLowerCase(Locale.ROOT);
         QuickAction best = null;
 

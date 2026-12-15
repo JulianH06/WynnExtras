@@ -19,12 +19,19 @@ public final class TerritoryThroughput {
 
     private static long cachedFor = -1;
     private static Map<String, Long> values = Map.of();
+    // The part of each territory's throughput that belongs to other guilds passing through it
+    private static Map<String, Long> foreign = Map.of();
     private static Map<String, Long> peaks = Map.of();
 
     private TerritoryThroughput() {}
 
     public static synchronized long of(String territory) {
         return values.getOrDefault(territory, 0L);
+    }
+
+    /** Other guilds' resources crossing the territory per hour */
+    public static synchronized long foreignOf(String territory) {
+        return foreign.getOrDefault(territory, 0L);
     }
 
     /** RueaES' throughput colour */
@@ -48,7 +55,30 @@ public final class TerritoryThroughput {
 
         ratio = Math.pow(ratio, gamma);
 
-        return 0xFF000000 | mix(50, 255, ratio) << 16 | mix(70, 40, ratio) << 8 | mix(110, 30, ratio);
+        // RueaES' red for the guild's own resources; other guilds' turn it green, with yellow for a mix
+        double share = 0;
+
+        if (of(t.name()) > 0) {
+            share = (double) foreignOf(t.name()) / of(t.name());
+        }
+
+        int[] hot = hotColor(share);
+
+        return 0xFF000000 | mix(50, hot[0], ratio) << 16 | mix(70, hot[1], ratio) << 8 | mix(110, hot[2], ratio);
+    }
+
+    private static final int[] LOCAL = {255, 40, 30}, MIXED = {255, 220, 40}, FOREIGN = {40, 220, 60};
+
+    private static int[] hotColor(double share) {
+        if (share <= 0.5) {
+            return blend(LOCAL, MIXED, share * 2);
+        }
+
+        return blend(MIXED, FOREIGN, (share - 0.5) * 2);
+    }
+
+    private static int[] blend(int[] from, int[] to, double t) {
+        return new int[]{mix(from[0], to[0], t), mix(from[1], to[1], t), mix(from[2], to[2], t)};
     }
 
     private static int mix(int base, int peak, double ratio) {
@@ -77,6 +107,7 @@ public final class TerritoryThroughput {
 
         String own = ownTag(views);
         Map<String, Long> next = new HashMap<>();
+        Map<String, Long> nextForeign = new HashMap<>();
         Map<String, RoutePlanner> planners = new HashMap<>();
 
         for (TerritoryView t : views) {
@@ -113,6 +144,11 @@ public final class TerritoryThroughput {
 
             for (int i = 1; i < path.size() - 1; i++) {
                 next.merge(path.get(i), flow, Long::sum);
+                TerritoryView crossed = byName.get(path.get(i));
+
+                if (crossed != null && !t.prefix().equalsIgnoreCase(crossed.prefix())) {
+                    nextForeign.merge(path.get(i), flow, Long::sum);
+                }
             }
         }
 
@@ -127,6 +163,7 @@ public final class TerritoryThroughput {
         }
 
         values = next;
+        foreign = nextForeign;
         peaks = nextPeaks;
     }
 

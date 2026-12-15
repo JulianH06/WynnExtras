@@ -5,6 +5,7 @@ import julianh06.wynnextras.features.buildplanner.gui.PlannerSlider;
 import julianh06.wynnextras.features.buildplanner.gui.ThemedButton;
 import julianh06.wynnextras.features.buildplanner.gui.UiTheme;
 import julianh06.wynnextras.features.guildmap.data.GuildUsage;
+import julianh06.wynnextras.features.guildmap.data.EconomyPreview;
 import julianh06.wynnextras.features.guildmap.data.GuildProfile;
 import julianh06.wynnextras.features.guildmap.data.TerritorySession;
 import julianh06.wynnextras.features.guildmap.data.TerritorySession.QuickAction;
@@ -198,7 +199,9 @@ public class QuickPopup extends MovableModal {
         TerritorySession.Status s = TerritorySession.status();
         int pending = TerritorySession.pending();
 
-        if (s == TerritorySession.Status.STALLED) {
+        if (EconomyPreview.active() && !loadoutMode) {
+            status.text("Preview: changes stay in memory").color(0xFF55FFFF);
+        } else if (s == TerritorySession.Status.STALLED) {
             status.text("Stopped: server not responding").color(ERROR_COLOR);
         } else if (s == TerritorySession.Status.WORKING && pending > 0) {
             status.text("Saving " + pending + " change" + plural(pending) + "...").color(WARN_COLOR);
@@ -302,7 +305,7 @@ public class QuickPopup extends MovableModal {
 
         /** Below Strategist the game refuses every change, so the pages only show what is there */
         private boolean blocked() {
-            return !GuildProfile.canManageTerritories();
+            return !GuildProfile.canManageTerritories() && !EconomyPreview.active();
         }
 
         @Override
@@ -927,6 +930,10 @@ public class QuickPopup extends MovableModal {
                 hqButton.setItemIcon(new ItemStack(Items.BARRIER));
                 hqButton.setHoverText(Text.literal("This territory is set as your guild's headquarters"));
                 hqButton.setEnabled(false);
+            } else if (EconomyPreview.active()) {
+                hqButton.setItemIcon(new ItemStack(Items.BEACON));
+                hqButton.setHoverText(Text.literal("Set as HQ in the preview"));
+                hqButton.setEnabled(true);
             } else if (!GuildProfile.canSetHq()) {
                 hqButton.setItemIcon(new ItemStack(Items.BARRIER));
                 hqButton.setHoverText(Text.literal("Only a Chief or the Owner can set the HQ"));

@@ -1,5 +1,10 @@
 package julianh06.wynnextras.features.guildmap;
 
+import julianh06.wynnextras.features.guildmap.widget.CalculatorPopup;
+import julianh06.wynnextras.features.guildmap.widget.HqStorageBox;
+import julianh06.wynnextras.features.guildmap.widget.PreviewPanel;
+import julianh06.wynnextras.features.guildmap.widget.StashPanel;
+import julianh06.wynnextras.features.guildmap.data.EconomyPreview;
 import julianh06.wynnextras.features.guildmap.widget.IndexDialog;
 import julianh06.wynnextras.features.guildmap.data.RouteIndex;
 import julianh06.wynnextras.config.GuildMapConfig;
@@ -87,6 +92,23 @@ public class GuildMapScreen extends WEScreen {
     private QuickPopup quickPopup;
     private StallDialog stallDialog;
     private IndexDialog indexDialog;
+    private CalculatorPopup calculator;
+    private static boolean calculatorShown;
+    private static int calculatorX = 60, calculatorY = 40;
+    private PreviewPanel previewPanel;
+    private static boolean previewShown;
+    private static int previewX = 80, previewY = 50;
+    private HqStorageBox hqStorage;
+    private StashPanel stashPanel;
+    private static boolean stashShown;
+    private static int stashX = 100, stashY = 60;
+    private ThemedButton previewButton, usageButton, calculatorButton;
+    // Whether the preview was on last frame, to tidy up when it is turned off
+    private boolean previewWasActive;
+    private String previewMap = "";
+    private long previewKeySeen = Long.MIN_VALUE;
+    private ThemedButton stashButton;
+    private boolean claimViews;
     private int builtRoutes = -1;
     private LoadoutPanel loadoutPanel;
     private ThemedButton loadoutsButton;
@@ -171,6 +193,8 @@ public class GuildMapScreen extends WEScreen {
         }
 
         addRoot(map);
+        // Just above the map, so panels and the rail still take their own clicks first
+        addRoot(new AreaSelect());
 
         buildRail();
         buildTickTimer();
@@ -265,6 +289,33 @@ public class GuildMapScreen extends WEScreen {
     public boolean keyPressed(KeyInput input) {
         int key = WynnExtrasConfig.INSTANCE.guildMapKey;
 
+        if (stashPanel != null && stashPanel.typing()) {
+            if (input.key() == GLFW.GLFW_KEY_ESCAPE) {
+                stashPanel.stopTyping();
+
+                return true;
+            }
+
+            return super.keyPressed(input);
+        }
+
+        boolean ctrl = (input.modifiers() & GLFW.GLFW_MOD_CONTROL) != 0;
+        boolean shift = (input.modifiers() & GLFW.GLFW_MOD_SHIFT) != 0;
+
+        if (ctrl && EconomyPreview.active() && (loadoutPopup == null || !loadoutPopup.typing())) {
+            if (input.key() == GLFW.GLFW_KEY_Z && shift || input.key() == GLFW.GLFW_KEY_Y) {
+                EconomyPreview.redo();
+
+                return true;
+            }
+
+            if (input.key() == GLFW.GLFW_KEY_Z) {
+                EconomyPreview.undo();
+
+                return true;
+            }
+        }
+
         if (loadoutPopup != null && loadoutPopup.typing()) {
             if (input.key() == GLFW.GLFW_KEY_ESCAPE) {
                 loadoutPopup.stopTyping();
@@ -310,7 +361,7 @@ public class GuildMapScreen extends WEScreen {
                 new IconSwitch.Item(GuildMapIcons.byThroughput(), "Colour by throughput: resources crossing each territory per hour"),
                 new IconSwitch.Item(GuildMapIcons.byDefence(), "Colour by defence level"),
                 new IconSwitch.Item(GuildMapIcons.byProduction(), "Colour by production upgrades"),
-                new IconSwitch.Item(GuildMapIcons.byTreasury(), "Colour by treasury, with its bonus (* is estimated)"),
+                new IconSwitch.Item(GuildMapIcons.byTreasury(), "Colour by treasury, with its bonus"),
                 new IconSwitch.Item(GuildMapIcons.byUsage(), "Colour by upkeep of a resource")),
                 MapScene.colorModeIndex(), index -> {
                     cfg().colorMode = MapScene.COLOR_MODES[index];
@@ -332,12 +383,19 @@ public class GuildMapScreen extends WEScreen {
         filterButton.setSelectedBorderHighlight().setSelected(cfg().onlyMyGuild);
         rail.add(filterButton);
         loadoutsButton = railButton(GuildMapIcons.loadouts(), "Territory loadouts", true, this::toggleLoadouts);
+        loadoutsButton.setSelectedBorderHighlight();
         rail.add(loadoutsButton);
-        rail.add(railButton(GuildMapIcons.usage(), "Usage and production", true, this::toggleUsage));
-        rail.add(railButton(GuildMapIcons.analysis(), "Analysis (coming soon)", false, null));
-        rail.add(railButton(GuildMapIcons.settings(), "Guild map settings (coming soon)", false, null));
+        usageButton = railButton(GuildMapIcons.usage(), "Usage and production", true, this::toggleUsage);
+        rail.add(usageButton.setSelectedBorderHighlight());
+        calculatorButton = railButton(GuildMapIcons.calculator(), "Calculator", true, this::toggleCalculator);
+        rail.add(calculatorButton.setSelectedBorderHighlight());
+        previewButton = railButton(GuildMapIcons.preview(), "Economy preview", true,
+                this::togglePreview);
+        rail.add(previewButton.setSelectedBorderHighlight());
+        stashButton = railButton(GuildMapIcons.stash(), "Stash: saved previews to load, edit or delete", true, this::toggleStash);
+        rail.add(stashButton.setSelectedBorderHighlight());
         rail.add(reloadButton());
-        rail.add(railButton(GuildMapIcons.serverMenu(), "Drop to server menu: closes the map and opens /gu manage as Wynncraft shows it",
+        rail.add(railButton(GuildMapIcons.serverMenu(), "Drop to /gu manage",
                 true, this::dropToServerMenu));
         addRoot(rail);
         layoutRail();
@@ -468,6 +526,33 @@ public class GuildMapScreen extends WEScreen {
         usagePanel.clampTo(screenWidth, screenHeight);
     }
 
+    private void toggleCalculator() {
+        calculatorShown = !calculatorShown;
+        calculator.setVisible(calculatorShown);
+        calculator.clampTo(screenWidth, screenHeight);
+    }
+
+    /** The rail button starts the preview with its panel, and a second click ends both */
+    private void togglePreview() {
+        previewShown = !previewShown;
+        EconomyPreview.active(previewShown);
+
+        if (!previewShown) {
+            previewPanel.stopEditingClaim();
+        }
+
+        previewPanel.setVisible(previewShown);
+        previewPanel.update();
+        previewPanel.clampTo(screenWidth, screenHeight);
+    }
+
+    private void toggleStash() {
+        stashShown = !stashShown;
+        stashPanel.setVisible(stashShown);
+        stashPanel.update();
+        stashPanel.clampTo(screenWidth, screenHeight);
+    }
+
     private void toggleUsage() {
         usageShown = !usageShown;
         usagePanel.setVisible(usageShown);
@@ -503,6 +588,26 @@ public class GuildMapScreen extends WEScreen {
         addRoot(loadoutPopup);
         selectionBar = new SelectionBar(this::pickingName, picked::size, this::applyPicked, this::clearPicked, this::stopPicking);
         addRoot(selectionBar);
+        calculator = new CalculatorPopup(Math.max(0, calculatorX), Math.max(0, calculatorY));
+        calculator.onClose(() -> calculatorShown = false);
+        calculator.setVisible(calculatorShown);
+        addRoot(calculator);
+        previewPanel = new PreviewPanel(Math.max(0, previewX), Math.max(0, previewY),
+                i -> usagePanel.colorOf(GuildUsage.RESOURCES.get(i)));
+        previewPanel.onClose(() -> {
+            previewShown = false;
+            EconomyPreview.active(false);
+            previewPanel.stopEditingClaim();
+        });
+        previewPanel.setVisible(previewShown);
+        addRoot(previewPanel);
+        stashPanel = new StashPanel(Math.max(0, stashX), Math.max(0, stashY));
+        stashPanel.onClose(() -> stashShown = false);
+        stashPanel.setVisible(stashShown);
+        addRoot(stashPanel);
+        layoutRail();
+        hqStorage = new HqStorageBox(i -> usagePanel.colorOf(GuildUsage.RESOURCES.get(i)));
+        addRoot(hqStorage);
         indexDialog = new IndexDialog();
         addRoot(indexDialog);
         stallDialog = new StallDialog();
@@ -608,6 +713,13 @@ public class GuildMapScreen extends WEScreen {
     }
 
     private void onMapSelect(String id) {
+        if (previewPanel != null && previewPanel.editingClaim() && id != null) {
+            MinecraftUtils.playSoundUI(SoundEvents.UI_BUTTON_CLICK.value());
+            EconomyPreview.toggleClaim(id);
+
+            return;
+        }
+
         if (picking == null || id == null || !ownsByName(id)) {
             return;
         }
@@ -672,14 +784,15 @@ public class GuildMapScreen extends WEScreen {
 
         selectionBar.update(screenWidth, screenHeight, inset);
 
-        if (!highlight.selected.equals(picked) || highlight.picking != (picking != null)) {
-            if (highlight.picking != (picking != null)) {
-                views = resolveVisible();
-            }
-
+        if (highlight.picking != (picking != null)) {
+            views = resolveVisible();
             highlight.selected = Set.copyOf(picked);
             highlight.picking = picking != null;
             rebuild();
+        } else if (picked.size() != highlight.selected.size() || !highlight.selected.containsAll(picked)) {
+            // A pick only changes the selection and the picking fill
+            highlight.selected = Set.copyOf(picked);
+            MapScene.rebuildSelection(map, views, highlight);
         }
     }
 
@@ -691,7 +804,10 @@ public class GuildMapScreen extends WEScreen {
 
         TerritoryView t = territoryAt(map.toWorldX(lastMouseX), map.toWorldZ(lastMouseY));
 
-        if (t == null || !GuildProfile.isKnown() || !GuildProfile.owns(t)) {
+        // A preview can also edit territories it added to the claim, which have no menu in game
+        boolean previewOnly = t != null && EconomyPreview.active() && EconomyPreview.added().contains(t.name());
+
+        if (t == null || !previewOnly && (!GuildProfile.isKnown() || !GuildProfile.owns(t))) {
             return;
         }
 
@@ -701,7 +817,12 @@ public class GuildMapScreen extends WEScreen {
             quickPopup.setBounds(x, y, quickPopup.getWidth(), quickPopup.getHeight());
         }
 
-        TerritorySession.open(t.name());
+        if (previewOnly) {
+            TerritorySession.openPreview(t.name());
+        } else {
+            TerritorySession.open(t.name());
+        }
+
         quickPopup.update();
         quickPopup.setVisible(true);
         quickPopup.clampTo(screenWidth, screenHeight);
@@ -745,6 +866,19 @@ public class GuildMapScreen extends WEScreen {
         if (loadoutPanel != null && loadoutPanel.isVisible() && loadoutPanel.contains((int) mx, (int) my)) {
             return true;
         }
+
+        if (calculator != null && calculator.isVisible() && calculator.contains((int) mx, (int) my)) {
+            return true;
+        }
+
+        if (previewPanel != null && previewPanel.isVisible() && previewPanel.contains((int) mx, (int) my)) {
+            return true;
+        }
+
+        if (stashPanel != null && stashPanel.isVisible() && stashPanel.contains((int) mx, (int) my)) {
+            return true;
+        }
+
 
         if (loadoutPopup != null && loadoutPopup.isVisible() && loadoutPopup.contains((int) mx, (int) my)) {
             return true;
@@ -907,6 +1041,15 @@ public class GuildMapScreen extends WEScreen {
             quickX = quickPopup.getX();
             quickY = quickPopup.getY();
             stallDialog.update(screenWidth, screenHeight);
+
+            if (calculator.isVisible()) {
+                calculator.bounds(screenWidth, screenHeight);
+                calculator.clampTo(screenWidth, screenHeight);
+                calculatorX = calculator.getX();
+                calculatorY = calculator.getY();
+            }
+
+            updatePreview();
             indexDialog.update(screenWidth, screenHeight, stallDialog.isVisible());
             updateTerritoryUsage();
             updateRouteHighlight();
@@ -922,6 +1065,83 @@ public class GuildMapScreen extends WEScreen {
             usageY = usagePanel.getY();
             usageWidth = usagePanel.getWidth();
             usageHeight = usagePanel.getHeight();
+        }
+    }
+
+    private void updatePreview() {
+        if (previewPanel.isVisible()) {
+            previewPanel.update();
+            previewPanel.bounds(screenWidth, screenHeight);
+            previewPanel.clampTo(screenWidth, screenHeight);
+            previewX = previewPanel.getX();
+            previewY = previewPanel.getY();
+        }
+
+        if (stashPanel.isVisible()) {
+            stashPanel.update();
+            stashPanel.bounds(screenWidth, screenHeight);
+            stashPanel.clampTo(screenWidth, screenHeight);
+            stashX = stashPanel.getX();
+            stashY = stashPanel.getY();
+        }
+
+        boolean previewActive = EconomyPreview.active();
+        previewButton.setSelected(previewShown || previewActive);
+        stashButton.setSelected(stashShown);
+        loadoutsButton.setSelected(loadoutsShown && loadoutsButton.isEnabled());
+        usageButton.setSelected(usageShown);
+        calculatorButton.setSelected(calculatorShown);
+
+        if (previewWasActive && !previewActive) {
+            String open = TerritorySession.territory();
+
+            if (open != null && !EconomyPreview.owned(open) && quickPopup.isVisible()) {
+                quickPopup.close();
+            }
+
+            views = resolveVisible();
+            rebuild();
+        }
+
+        previewWasActive = previewActive;
+        int top = RAIL_SLOT + 4;
+
+        if (cfg().railAtBottom) {
+            top = 8;
+        }
+
+        hqStorage.update(8, top, cfg().showHqStorage);
+        boolean wantAll = previewPanel.editingClaim();
+
+        if (wantAll != claimViews) {
+            claimViews = wantAll;
+            views = resolveVisible();
+            rebuild();
+        }
+
+        long previewKey = ((long) EconomyPreview.version() * 31 + GuildProfile.version()) * 2 + (previewActive ? 1 : 0);
+
+        if (previewKey == previewKeySeen) {
+            return;
+        }
+
+        previewKeySeen = previewKey;
+        Set<String> added = Set.of();
+        Set<String> removed = Set.of();
+
+        if (EconomyPreview.active()) {
+            added = Set.copyOf(EconomyPreview.added());
+            removed = Set.copyOf(EconomyPreview.removed());
+        }
+
+        String signature = EconomyPreview.mapSignature();
+
+        if (!added.equals(highlight.claimAdded) || !removed.equals(highlight.claimRemoved) || !signature.equals(previewMap)) {
+            highlight.claimAdded = added;
+            highlight.claimRemoved = removed;
+            previewMap = signature;
+            views = resolveVisible();
+            rebuild();
         }
     }
 
@@ -959,6 +1179,18 @@ public class GuildMapScreen extends WEScreen {
 
             if (buttonTooltip == null && loadoutPanel != null) {
                 buttonTooltip = loadoutPanel.hoveredTooltip();
+            }
+
+            if (buttonTooltip == null && calculator != null) {
+                buttonTooltip = calculator.hoveredTooltip();
+            }
+
+            if (buttonTooltip == null && previewPanel != null) {
+                buttonTooltip = previewPanel.hoveredTooltip();
+            }
+
+            if (buttonTooltip == null && stashPanel != null) {
+                buttonTooltip = stashPanel.hoveredTooltip();
             }
 
             if (tooltip == null && buttonTooltip != null) {
@@ -1078,11 +1310,17 @@ public class GuildMapScreen extends WEScreen {
             return;
         }
 
-        if (MapScene.labelSignature(views, zoom, MapScene.tagMode(flipLabels)) == builtLabels) {
+        boolean tagMode = MapScene.tagMode(flipLabels);
+        int signature = MapScene.labelSignature(views, zoom, tagMode);
+
+        if (signature == builtLabels) {
             return;
         }
 
-        rebuild();
+        MapScene.rebuildLabels(map, views, zoom, tagMode);
+        builtLabels = signature;
+        builtZoom = zoom;
+        lastBuild = System.nanoTime();
     }
 
     private void rebuild() {
@@ -1102,16 +1340,207 @@ public class GuildMapScreen extends WEScreen {
         timersDrawn = !cooldownSig.isEmpty() || !GuildWarTimers.activeAttacks(Instant.now()).isEmpty();
     }
 
+    private enum AreaMode { NONE, LOADOUT, CLAIM }
+
+    private static final double AREA_COVERAGE = 0.5;
+    private static final int AREA_SELECT = 0xFF64FF64, AREA_DESELECT = 0xFFFF6464;
+
+    private AreaMode areaMode() {
+        if (previewPanel != null && previewPanel.editingClaim()) {
+            return AreaMode.CLAIM;
+        }
+
+        if (picking != null) {
+            return AreaMode.LOADOUT;
+        }
+
+        return AreaMode.NONE;
+    }
+
+    private boolean areaChanges(AreaMode mode, String name, boolean deselect) {
+        boolean in;
+
+        if (mode == AreaMode.CLAIM) {
+            in = EconomyPreview.inClaim(name);
+        } else {
+            if (!ownsByName(name)) {
+                return false;
+            }
+
+            in = picked.contains(name);
+        }
+
+        return in == deselect;
+    }
+
+    private final class AreaSelect extends julianh06.wynnextras.utils.UI.Widget {
+        private boolean dragging, deselect;
+        private AreaMode mode = AreaMode.NONE;
+        private double startX, startY, endX, endY;
+        private List<TerritoryView> covered = List.of();
+
+        AreaSelect() {
+            super(0, 0, 0, 0);
+        }
+
+        @Override
+        public boolean mouseClicked(double mx, double my, int button) {
+            AreaMode current = areaMode();
+
+            if (current == AreaMode.NONE || !MinecraftUtils.isControlDown() || overRail(my)
+                    || button != GLFW.GLFW_MOUSE_BUTTON_LEFT && button != GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
+                return false;
+            }
+
+            dragging = true;
+            mode = current;
+            deselect = button == GLFW.GLFW_MOUSE_BUTTON_RIGHT;
+            startX = endX = mx;
+            startY = endY = my;
+            covered = List.of();
+
+            return true;
+        }
+
+        @Override
+        public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
+            if (!dragging) {
+                return false;
+            }
+
+            endX = mx;
+            endY = my;
+            covered = cover();
+
+            return true;
+        }
+
+        @Override
+        public boolean mouseReleased(double mx, double my, int button) {
+            if (!dragging) {
+                return false;
+            }
+
+            dragging = false;
+            endX = mx;
+            endY = my;
+            List<String> names = new ArrayList<>();
+
+            for (TerritoryView t : cover()) {
+                names.add(t.name());
+            }
+
+            covered = List.of();
+
+            if (names.isEmpty() || areaMode() != mode || !MinecraftUtils.isControlDown()) {
+                return true;
+            }
+
+            MinecraftUtils.playSoundUI(SoundEvents.UI_BUTTON_CLICK.value());
+
+            if (mode == AreaMode.CLAIM) {
+                EconomyPreview.setClaim(names, !deselect);
+            } else if (deselect) {
+                names.forEach(picked::remove);
+            } else {
+                picked.addAll(names);
+            }
+
+            return true;
+        }
+
+        /** Territories mostly inside the box that the drag would change */
+        private List<TerritoryView> cover() {
+            double left = Math.min(startX, endX), right = Math.max(startX, endX);
+            double top = Math.min(startY, endY), bottom = Math.max(startY, endY);
+            List<TerritoryView> out = new ArrayList<>();
+
+            if (right - left < 2 || bottom - top < 2) {
+                return out;
+            }
+
+            for (TerritoryView t : views) {
+                Bounds b = t.area();
+                double x1 = map.toScreenX(Math.min(b.x1(), b.x2())), x2 = map.toScreenX(Math.max(b.x1(), b.x2()));
+                double y1 = map.toScreenY(Math.min(b.z1(), b.z2())), y2 = map.toScreenY(Math.max(b.z1(), b.z2()));
+                double size = (x2 - x1) * (y2 - y1);
+                double overlap = Math.max(0, Math.min(x2, right) - Math.max(x1, left))
+                        * Math.max(0, Math.min(y2, bottom) - Math.max(y1, top));
+
+                if (size > 0 && overlap / size >= AREA_COVERAGE && areaChanges(mode, t.name(), deselect)) {
+                    out.add(t);
+                }
+            }
+
+            return out;
+        }
+
+        @Override
+        public boolean contains(int mouseX, int mouseY) {
+            return false;
+        }
+
+        @Override
+        protected void drawContent(DrawContext ctx, int mouseX, int mouseY, float tickDelta) {
+            if (!dragging) {
+                return;
+            }
+
+            // The drag ends if Ctrl is let go or the mode it started in goes away
+            if (areaMode() != mode || !MinecraftUtils.isControlDown()) {
+                dragging = false;
+                covered = List.of();
+
+                return;
+            }
+
+            int color = AREA_SELECT;
+
+            if (deselect) {
+                color = AREA_DESELECT;
+            }
+
+            for (TerritoryView t : covered) {
+                Bounds b = t.area();
+                float x1 = map.toScreenX(Math.min(b.x1(), b.x2())), x2 = map.toScreenX(Math.max(b.x1(), b.x2()));
+                float y1 = map.toScreenY(Math.min(b.z1(), b.z2())), y2 = map.toScreenY(Math.max(b.z1(), b.z2()));
+                ui.fill(x1, y1, x2, y2, UiTheme.withAlpha(color, 0x60));
+            }
+
+            float left = (float) Math.min(startX, endX), right = (float) Math.max(startX, endX);
+            float top = (float) Math.min(startY, endY), bottom = (float) Math.max(startY, endY);
+            ui.fill(left, top, right, bottom, UiTheme.withAlpha(color, 0x32));
+            ui.fill(left, top, right, top + 2, UiTheme.withAlpha(color, 0xC8));
+            ui.fill(left, bottom - 2, right, bottom, UiTheme.withAlpha(color, 0xC8));
+            ui.fill(left, top + 2, left + 2, bottom - 2, UiTheme.withAlpha(color, 0xC8));
+            ui.fill(right - 2, top + 2, right, bottom - 2, UiTheme.withAlpha(color, 0xC8));
+        }
+    }
+
     /** All territories, or (filter on, guild known) only the player's guild's */
     private List<TerritoryView> resolveVisible() {
         List<TerritoryView> all = TerritoryStore.INSTANCE.resolve();
+        boolean preview = EconomyPreview.active();
+
+        // A running preview shows its claim under the player's guild until it is turned off
+        if (preview) {
+            all = EconomyPreview.simulate(all);
+        }
 
         // While picking territories for a loadout only the guild's own are shown
-        if (!cfg().onlyMyGuild && picking == null || !GuildProfile.isKnown()) {
+        if (!cfg().onlyMyGuild && picking == null || !GuildProfile.isKnown() || claimViews) {
             return all;
         }
 
-        return all.stream().filter(GuildProfile::owns).toList();
+        Set<String> dropped = Set.of();
+
+        if (preview) {
+            dropped = EconomyPreview.removed();
+        }
+
+        Set<String> gone = dropped;
+
+        return all.stream().filter(t -> GuildProfile.owns(t) && !gone.contains(t.name())).toList();
     }
 
     /** Own territories, or any territory while the guild is still unknown so the hover highlight keeps working */

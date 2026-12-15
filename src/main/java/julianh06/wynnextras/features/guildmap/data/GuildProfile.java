@@ -79,6 +79,7 @@ public final class GuildProfile {
     private static Map<String, TerritoryDetail> details = new HashMap<>();
     private static Map<String, TerritoryDetail> building = new HashMap<>();
     private static Map<String, ResourceOutput> output = Map.of();
+    private static Instant outputReadAt;
     // The player's own open Territories menu, watched for changes
     private static int watchedSync = -1, watchedRevision = -1;
     private static long watchedAt;
@@ -178,6 +179,41 @@ public final class GuildProfile {
     public static Map<String, ResourceOutput> output() {
         synchronized (GATE) {
             return output;
+        }
+    }
+
+    /** When the Guild Output item was last read, null before */
+    public static Instant outputReadAt() {
+        synchronized (GATE) {
+            return outputReadAt;
+        }
+    }
+
+    /**
+     * The headquarters' stored amount and capacity of a resource, from the Guild Output item, else the HQ's own
+     * territory entry; null when neither was read
+     */
+    public static long[] hqStorage(String type) {
+        synchronized (GATE) {
+            ResourceOutput out = output.get(type);
+
+            if (out != null && out.capacity() > 0) {
+                return new long[]{out.stored(), out.capacity()};
+            }
+
+            for (TerritoryDetail detail : details.values()) {
+                if (!detail.headquarters()) {
+                    continue;
+                }
+
+                for (ResourceInfo r : detail.resources()) {
+                    if (r.type().equals(type) && r.limit() > 0) {
+                        return new long[]{r.stored(), r.limit()};
+                    }
+                }
+            }
+
+            return null;
         }
     }
 
@@ -745,6 +781,7 @@ public final class GuildProfile {
 
             if (readOutput != null) {
                 output = readOutput;
+                outputReadAt = Instant.now();
             }
         }
 
@@ -894,6 +931,17 @@ public final class GuildProfile {
             }
         }
 
+        // A guild holding only its headquarters still has it to try
+        if (probe == null) {
+            for (TerritoryDetail d : read) {
+                if (d.page() == lastPage && d.slot() >= 0) {
+                    probe = d;
+
+                    break;
+                }
+            }
+        }
+
         if (probe == null) {
             WynnExtras.LOGGER.info("[GuildMap] No territory to open for the resource tick");
             endTerritories();
@@ -925,6 +973,15 @@ public final class GuildProfile {
             return;
         }
 
+        if (!readTick(snapshot)) {
+            WynnExtras.LOGGER.info("[GuildMap] The opened territory shows no resource tick");
+        }
+
+        endTerritories();
+    }
+
+    /** Reads "Resources move every Ns (Ms)" from a territory's screen; true when it was there */
+    public static boolean readTick(ContainerSnapshot snapshot) {
         for (ItemSnapshot item : snapshot.containerItems()) {
             for (String line : item.lore()) {
                 Matcher m = RESOURCE_TICK_LINE.matcher(clean(line));
@@ -933,13 +990,19 @@ public final class GuildProfile {
                     continue;
                 }
 
+                boolean first = tickPeriod <= 0;
                 tickPeriod = Double.parseDouble(m.group("p"));
                 tickNextAt = System.nanoTime() + (long) (Double.parseDouble(m.group("r")) * 1e9);
-                WynnExtras.LOGGER.info("[GuildMap] Resource tick: every {}s, next in {}s", m.group("p"), m.group("r"));
+
+                if (first) {
+                    WynnExtras.LOGGER.info("[GuildMap] Resource tick: every {}s, next in {}s", m.group("p"), m.group("r"));
+                }
+
+                return true;
             }
         }
 
-        endTerritories();
+        return false;
     }
 
     private static void finishTerritories(boolean commit) {

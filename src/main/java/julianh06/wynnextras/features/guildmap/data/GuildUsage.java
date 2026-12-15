@@ -28,6 +28,19 @@ public final class GuildUsage {
             territory = TerritorySession.upkeep();
         }
 
+        // A preview shows its own outcome, worked out by the static engine
+        if (EconomyPreview.active()) {
+            EconomyPreview.Outcome after = EconomyPreview.after();
+            Map<String, Long> tributes = zeros();
+
+            for (Map.Entry<String, GuildProfile.ResourceOutput> e : GuildProfile.output().entrySet()) {
+                tributes.computeIfPresent(e.getKey(), (k, v) -> v + e.getValue().tribute());
+            }
+
+            return new Totals(new LinkedHashMap<>(after.production()), tributes, new LinkedHashMap<>(after.usage()),
+                    after.territories(), territory, open);
+        }
+
         for (GuildProfile.TerritoryDetail detail : details) {
             for (ResourceInfo r : detail.resources()) {
                 production.computeIfPresent(r.type(), (k, v) -> v + r.generation());

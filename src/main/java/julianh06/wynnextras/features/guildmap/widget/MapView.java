@@ -83,6 +83,7 @@ public class MapView extends Widget {
 
     // SlateUI's view model: pan is the screen offset of world origin from the viewport centre
     private float panX, panY, zoom = 0.3f, minZoom = 0.03f, maxZoom = 6;
+    private final Map<String, Float> layerMinZoom = new java.util.HashMap<>();
     private float targetPanX, targetPanY, targetZoom = 0.3f, panVelocityX, panVelocityY, zoomVelocity;
     private long lastFrame;
     private boolean animate = true;
@@ -195,6 +196,11 @@ public class MapView extends Widget {
     public void setLayer(String name, List<? extends Feature> features) {
         Layer old = layers.get(name);
         layers.put(name, new Layer(List.copyOf(features), old == null || old.visible));
+    }
+
+    /** The layer is skipped while zoomed out further than this */
+    public void setLayerMinZoom(String name, double minZoom) {
+        layerMinZoom.put(name, (float) minZoom);
     }
 
     public void setLayerVisible(String name, boolean visible) {
@@ -562,6 +568,12 @@ public class MapView extends Widget {
                     continue;
                 }
 
+                Float layerMin = layerMinZoom.get(entry.getKey());
+
+                if (layerMin != null && zoom < layerMin) {
+                    continue;
+                }
+
                 for (Feature feature : layer.features) {
                     draw(feature);
                 }
@@ -745,13 +757,31 @@ public class MapView extends Widget {
             gap = 2;
         }
 
-        int textWidth = MinecraftClient.getInstance().textRenderer.getWidth(it.text);
-        float total = itemSize + gap + textWidth;
-        float left = toScreenX(it.x) - total / 2, mid = toScreenY(it.z) + it.offsetY;
+        float centreX = toScreenX(it.x), centreY = toScreenY(it.z) + it.offsetY;
+        float reach = (float) (it.fitWidth * zoom * ITEM_TEXT_OVERFLOW) / 2 + 24;
+
+        // Off screen, before anything is measured
+        if (offscreen(centreX - reach, centreY - 16, centreX + reach, centreY + 16)) {
+            return;
+        }
+
+        int colon = it.id.indexOf(':');
+        boolean hoveredTerritory = hoveredId != null && colon >= 0 && it.id.length() - colon - 1 == hoveredId.length()
+                && it.id.startsWith(hoveredId, colon + 1);
         float lineHeight = Math.max(itemSize, 9);
 
-        // Culled like labels: the line and its distance from the centre must fit inside the territory
-        if (it.fitWidth * zoom < total + 6 || it.fitHeight * zoom < (Math.abs(it.offsetY) + lineHeight) * 2 + 4) {
+        // Too tall needs no text width, so most zoomed out texts end here
+        if (!hoveredTerritory && it.fitHeight * zoom * ITEM_TEXT_OVERFLOW < (Math.abs(it.offsetY) + lineHeight) * 2) {
+            return;
+        }
+
+        int textWidth = textWidth(it.text);
+        float total = itemSize + gap + textWidth;
+        float left = centreX - total / 2, mid = centreY;
+
+        // Culled once the territory is well smaller than the line, so the text may spill over its edges a little;
+        // the hovered territory always shows its text
+        if (!hoveredTerritory && it.fitWidth * zoom * ITEM_TEXT_OVERFLOW < total) {
             return;
         }
 
@@ -771,6 +801,25 @@ public class MapView extends Widget {
                 TextShadow.NORMAL, ui.getScaleFactorF());
     }
 
+    private final Map<String, Integer> textWidths = new java.util.HashMap<>();
+
+    private int textWidth(String text) {
+        Integer cached = textWidths.get(text);
+
+        if (cached != null) {
+            return cached;
+        }
+
+        if (textWidths.size() > 4096) {
+            textWidths.clear();
+        }
+
+        int width = MinecraftClient.getInstance().textRenderer.getWidth(text);
+        textWidths.put(text, width);
+
+        return width;
+    }
+
     private static TextShadow shadow(boolean shadow) {
         if (shadow) {
             return TextShadow.NORMAL;
@@ -778,6 +827,10 @@ public class MapView extends Widget {
 
         return TextShadow.NONE;
     }
+
+    private static final float OUTLINE_MIN_PIXELS = 5;
+    // How far past the territory's own size centred texts may reach before they hide
+    private static final float ITEM_TEXT_OVERFLOW = 1.6f;
 
     private void drawArea(Area a) {
         float left = toScreenX(Math.min(a.x1, a.x2)), top = toScreenY(Math.min(a.z1, a.z2));
@@ -802,19 +855,21 @@ public class MapView extends Widget {
                     continue;
                 }
 
-                ui.drawRect(left + band * i, top, band, h, color(a.fills[i]));
+                ui.fill(left + band * i, top, left + band * (i + 1), bottom, fade(a.fills[i]));
             }
         }
 
-        if ((a.outline >>> 24) != 0 && a.outlineWidth > 0) {
+        // Outlines of territories a few pixels across only darken the fill, at four rectangles each
+        if ((a.outline >>> 24) != 0 && a.outlineWidth > 0 && Math.min(w, h) >= OUTLINE_MIN_PIXELS) {
             CustomColor c = color(a.outline);
             float t = Math.max(1, a.outlineWidth);
 
             if (a.dash <= 0) {
-                ui.drawRect(left, top, w, t, c);
-                ui.drawRect(left, bottom - t, w, t, c);
-                ui.drawRect(left, top + t, t, h - 2 * t, c);
-                ui.drawRect(right - t, top + t, t, h - 2 * t, c);
+                int argb = fade(a.outline);
+                ui.fill(left, top, right, top + t, argb);
+                ui.fill(left, bottom - t, right, bottom, argb);
+                ui.fill(left, top + t, left + t, bottom - t, argb);
+                ui.fill(right - t, top + t, right, bottom - t, argb);
             } else {
                 float half = t / 2;
                 segment(left, top + half, right, top + half, t, a.dash, c);

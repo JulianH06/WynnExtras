@@ -4,6 +4,7 @@ import julianh06.wynnextras.config.GuildMapConfig;
 import julianh06.wynnextras.config.WynnExtrasConfig;
 import julianh06.wynnextras.features.buildplanner.gui.UiTheme;
 import julianh06.wynnextras.features.guildmap.data.GuildProfile;
+import julianh06.wynnextras.features.guildmap.data.TerritoryStore;
 import julianh06.wynnextras.features.guildmap.data.RouteIndex;
 import julianh06.wynnextras.features.guildmap.data.GuildUsage;
 import julianh06.wynnextras.features.guildmap.data.GuildWarTimers;
@@ -43,6 +44,8 @@ public final class MapScene {
     public static final int LINE_HEIGHT = 10;
     private static final int LABEL_INSET = 4;
     private static final int PRODUCTION_LINE = 11;
+    private static final double ROUTE_MIN_ZOOM = 0.08;
+    private static final int CLAIM_ADDED = 0xFF55FF55, CLAIM_REMOVED = 0xFFFF7070;
     private static final float PRODUCTION_ITEM_SCALE = 0.6f;
     private static final String PRODUCTION_EMERALD = "#55FF55", PRODUCTION_RESOURCE = "#5555FF",
             PRODUCTION_BOTH = "#55FFFF", PRODUCTION_NONE = "#808080", PRODUCTION_ALERT = "#FFFF55",
@@ -89,6 +92,9 @@ public final class MapScene {
         public Set<String> selected = Set.of();
         // While picking, the fill shows only what can be picked: own territories light grey, picked ones green
         public boolean picking;
+        // The economy preview's claim changes
+        public Set<String> claimAdded = Set.of();
+        public Set<String> claimRemoved = Set.of();
     }
 
     private static GuildMapConfig cfg() {
@@ -268,26 +274,15 @@ public final class MapScene {
         return sb.toString();
     }
 
-    public static void build(MapView map, List<MapTiles.Tile> tiles, List<TerritoryView> territories, double zoom,
-                             boolean tagMode, List<Marker> markers, Highlight highlight) {
+    /** Only the layers picking and selecting change, for a quick redraw after a pick */
+    public static void rebuildSelection(MapView map, List<TerritoryView> territories, Highlight highlight) {
+        buildFill(map, territories, highlight);
+        buildSelection(map, territories, highlight);
+    }
+
+    private static void buildFill(MapView map, List<TerritoryView> territories, Highlight highlight) {
         GuildMapConfig c = cfg();
         boolean show = c.showTerritories;
-        TerritoryEcon.update(territories);
-        TerritoryDefence.update(territories);
-        RouteIndex.update();
-        TerritoryThroughput.update();
-        updateUsage(c);
-
-        List<MapView.Feature> tileLayer = new ArrayList<>();
-
-        if (c.showTiles) {
-            for (MapTiles.Tile tile : tiles) {
-                tileLayer.add(new MapView.Tile(tile.name(), tile.texture(), tile.x(), tile.z(), tile.width(), tile.height(), c.tileOpacity));
-            }
-        }
-
-        map.setLayer("tiles", tileLayer);
-
         List<MapView.Feature> fill = new ArrayList<>();
         String opened = highlight.opened;
 
@@ -321,6 +316,75 @@ public final class MapScene {
         }
 
         map.setLayer("fill", fill);
+    }
+
+    private static void buildSelection(MapView map, List<TerritoryView> territories, Highlight highlight) {
+        boolean show = cfg().showTerritories;
+        List<MapView.Feature> selection = new ArrayList<>();
+
+        if (show && !highlight.selected.isEmpty()) {
+            for (TerritoryView t : territories) {
+                if (!highlight.selected.contains(t.name())) {
+                    continue;
+                }
+
+                Bounds a = t.area();
+                selection.add(new MapView.Area("sel:" + t.name(), a.x1(), a.z1(), a.x2(), a.z2(),
+                        new int[]{0}, SELECT_COLOR, 2.5f, 0, false));
+                selection.add(new MapView.ItemText("selt:" + t.name(), a.centerX(), a.centerZ(), 0, null, 1, "\u2714",
+                        SELECT_COLOR, a.width(), a.height()));
+            }
+        }
+
+        for (TerritoryView t : territories) {
+            boolean added = highlight.claimAdded.contains(t.name());
+
+            if (!show || !added && !highlight.claimRemoved.contains(t.name())) {
+                continue;
+            }
+
+            Bounds a = t.area();
+            int color = CLAIM_REMOVED;
+            String mark = "-";
+
+            if (added) {
+                color = CLAIM_ADDED;
+                mark = "+";
+            }
+
+            selection.add(new MapView.Area("claim:" + t.name(), a.x1(), a.z1(), a.x2(), a.z2(),
+                    new int[]{color & 0x40FFFFFF}, color, 2.5f, 0, false));
+            selection.add(new MapView.ItemText("claimt:" + t.name(), a.centerX(), a.centerZ(), 0, null, 1, mark,
+                    color, a.width(), a.height()));
+        }
+
+        map.setLayer("selection", selection);
+    }
+
+    public static void build(MapView map, List<MapTiles.Tile> tiles, List<TerritoryView> territories, double zoom,
+                             boolean tagMode, List<Marker> markers, Highlight highlight) {
+        GuildMapConfig c = cfg();
+        boolean show = c.showTerritories;
+        // Estimated from the real map, the same list until the store changes, so filters and previews cost nothing
+        List<TerritoryView> real = TerritoryStore.INSTANCE.resolve();
+        TerritoryEcon.update(real);
+        TerritoryDefence.update(real);
+        RouteIndex.update();
+        TerritoryThroughput.update();
+        updateUsage(c);
+
+        List<MapView.Feature> tileLayer = new ArrayList<>();
+
+        if (c.showTiles) {
+            for (MapTiles.Tile tile : tiles) {
+                tileLayer.add(new MapView.Tile(tile.name(), tile.texture(), tile.x(), tile.z(), tile.width(), tile.height(), c.tileOpacity));
+            }
+        }
+
+        map.setLayer("tiles", tileLayer);
+
+        buildFill(map, territories, highlight);
+        String opened = highlight.opened;
 
         List<MapView.Feature> routes = new ArrayList<>();
 
@@ -360,6 +424,8 @@ public final class MapScene {
         }
 
         map.setLayer("routes", routes);
+        // Zoomed out, a trading route is a few pixels long and the web of them only costs frames
+        map.setLayerMinZoom("routes", ROUTE_MIN_ZOOM);
 
         List<MapView.Feature> myRoute = new ArrayList<>();
 
@@ -401,23 +467,7 @@ public final class MapScene {
 
         map.setLayer("myroute", myRoute);
 
-        List<MapView.Feature> selection = new ArrayList<>();
-
-        if (show && !highlight.selected.isEmpty()) {
-            for (TerritoryView t : territories) {
-                if (!highlight.selected.contains(t.name())) {
-                    continue;
-                }
-
-                Bounds a = t.area();
-                selection.add(new MapView.Area("sel:" + t.name(), a.x1(), a.z1(), a.x2(), a.z2(),
-                        new int[]{0}, SELECT_COLOR, 2.5f, 0, false));
-                selection.add(new MapView.ItemText("selt:" + t.name(), a.centerX(), a.centerZ(), 0, null, 1, "\u2714",
-                        SELECT_COLOR, a.width(), a.height()));
-            }
-        }
-
-        map.setLayer("selection", selection);
+        buildSelection(map, territories, highlight);
 
         buildOutlines(map, territories);
 
@@ -920,6 +970,11 @@ public final class MapScene {
 
         map.setLayer("outline", outline);
         map.setLayer("cooldown", cooldown);
+    }
+
+    /** Only the labels, which are all that a zoom changes */
+    public static void rebuildLabels(MapView map, List<TerritoryView> territories, double zoom, boolean tagMode) {
+        buildLabels(map, territories, zoom, tagMode);
     }
 
     private static void buildLabels(MapView map, List<TerritoryView> territories, double zoom, boolean tagMode) {

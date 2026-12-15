@@ -130,6 +130,11 @@ public final class TerritoryDefence {
 
     // Stats
 
+    /** Tower stats at these levels with {@code direct} linked territories and, for an HQ, {@code externals} */
+    public static Stats towerStats(Levels l, int direct, boolean hq, int externals) {
+        return stats(l, direct, hq, externals);
+    }
+
     private static Stats stats(Levels l, int direct, boolean hq, int externals) {
         double link = 1 + 0.3 * direct;
         double external = 1;
