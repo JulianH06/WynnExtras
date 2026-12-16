@@ -40,9 +40,11 @@ import julianh06.wynnextras.features.guildmap.widget.MapView;
 import julianh06.wynnextras.features.guildmap.widget.TextLabel;
 import julianh06.wynnextras.features.guildmap.widget.WynnPackIcons;
 import julianh06.wynnextras.utils.UI.WEScreen;
+import julianh06.wynnextras.utils.UI.Widget;
 import julianh06.wynnextras.wynncraft.state.TerritoryState;
 import net.minecraft.client.MinecraftClient;
 import julianh06.wynnextras.utils.MinecraftUtils;
+import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.input.KeyInput;
 import net.minecraft.client.sound.PositionedSoundInstance;
@@ -222,6 +224,45 @@ public class GuildMapScreen extends WEScreen {
         MapTiles.INSTANCE.want(MapTiles.Style.of(cfg().style));
         views = resolveVisible();
         rebuild();
+    }
+
+    private Widget pressedRoot;
+
+    @Override
+    public boolean mouseClicked(Click click, boolean doubleClick) {
+        pressedRoot = null;
+        boolean taken = super.mouseClicked(click, doubleClick);
+
+        if (taken) {
+            pressedRoot = focusedWidget;
+        }
+
+        return taken;
+    }
+
+    @Override
+    public boolean mouseDragged(Click click, double dx, double dy) {
+        if (pressedRoot == null) {
+            return super.mouseDragged(click, dx, dy);
+        }
+
+        pressedRoot.mouseDragged(click.x() / matrixScale, click.y() / matrixScale, click.button(), dx / matrixScale,
+                dy / matrixScale);
+
+        return true;
+    }
+
+    @Override
+    public boolean mouseReleased(Click click) {
+        if (pressedRoot == null) {
+            return super.mouseReleased(click);
+        }
+
+        julianh06.wynnextras.utils.UI.Widget root = pressedRoot;
+        pressedRoot = null;
+        root.mouseReleased(click.x() / matrixScale, click.y() / matrixScale, click.button());
+
+        return true;
     }
 
     private void addRoot(julianh06.wynnextras.utils.UI.Widget w) {

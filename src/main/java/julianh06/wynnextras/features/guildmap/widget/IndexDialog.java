@@ -53,6 +53,13 @@ public class IndexDialog extends Widget {
             return false;
         }
 
-        return super.mouseClicked(mx, my, button) || contains((int) mx, (int) my);
+        super.mouseClicked(mx, my, button);
+
+        return true;
+    }
+
+    @Override
+    public boolean mouseScrolled(double mx, double my, double delta) {
+        return visible;
     }
 }
