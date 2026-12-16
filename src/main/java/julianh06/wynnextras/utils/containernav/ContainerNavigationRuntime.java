@@ -52,6 +52,10 @@ public final class ContainerNavigationRuntime {
         suppression = enabled;
     }
 
+    public static boolean busy() {
+        return active != null || !QUEUE.isEmpty();
+    }
+
     public static void swallowLate(long millis) {
         swallowUntil = System.currentTimeMillis() + millis;
     }

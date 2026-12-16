@@ -84,6 +84,8 @@ public final class GuildProfile {
     private static int watchedSync = -1, watchedRevision = -1;
     private static long watchedAt;
     private static boolean mapOpen;
+    private static final long ORPHAN_NANOS = 2_000_000_000L;
+    private static long orphanSince;
     private static long lastTerritoriesStart = Long.MIN_VALUE / 2;
 
     private static Stage stage = Stage.IDLE;
@@ -272,6 +274,7 @@ public final class GuildProfile {
         adoptWynntilsGuild();
         watchOpenTerritories(client);
         long now = System.nanoTime();
+        closeOrphanMenu(client, now);
 
         if (retry != null && now >= retryAt) {
             Runnable due = retry;
@@ -502,6 +505,40 @@ public final class GuildProfile {
         });
     }
 
+    public static boolean mapOpen() {
+        return mapOpen;
+    }
+
+    /**
+     * With the map closed, a server menu still open with nothing showing it leaves the player stuck; once nothing of
+     * ours is using it for a moment it is closed
+     */
+    private static void closeOrphanMenu(MinecraftClient client, long now) {
+        boolean orphan = !mapOpen && hiddenMenuOpen(client) && stage == Stage.IDLE && TerritorySession.idle()
+                && !ContainerNavigationRuntime.busy();
+
+        if (!orphan) {
+            orphanSince = 0;
+
+            return;
+        }
+
+        if (orphanSince == 0) {
+            orphanSince = now;
+
+            return;
+        }
+
+        if (now - orphanSince < ORPHAN_NANOS) {
+            return;
+        }
+
+        orphanSince = 0;
+        WynnExtras.LOGGER.warn("[GuildMap] Closed a server menu left open without a screen after the map closed");
+        ContainerNavigationRuntime.holdAll(false);
+        closeForeignMenu(client);
+    }
+
     /** Closes a container left open without a screen that ContainerNavigation does not manage */
     private static void closeForeignMenu(MinecraftClient client) {
         if (client.player == null || client.player.currentScreenHandler == client.player.playerScreenHandler) {
@@ -519,6 +556,7 @@ public final class GuildProfile {
     public static void onMapClosed() {
         mapOpen = false;
         TerritorySession.close();
+        TerritorySession.mapClosed();
 
         // Queued territory changes still finish after the map closes; their menu is left alone
         if (TerritorySession.holdsMenu()) {

@@ -330,6 +330,7 @@ public final class TerritorySession {
     private static final int PING_LIMIT_MS = 1500;
     private static final long LATE_MENU_MILLIS = 6000;
     private static final long PING_GRACE_NANOS = 3_000_000_000L;
+    private static final long SLOW_STEP_NANOS = 2_000_000_000L;
     private static final int REREADS = 6;
 
     private static final AtomicInteger VERSION = new AtomicInteger();
@@ -769,6 +770,15 @@ public final class TerritorySession {
         changed();
     }
 
+    public static void mapClosed() {
+        long now = System.nanoTime();
+        boolean slow = highPingSince != 0 || inFlight && now - stepStartedAt > SLOW_STEP_NANOS;
+
+        if (stalledNow || slow) {
+            reset("map closed while the server is slow");
+        }
+    }
+
     public static boolean idle() {
         return queue.isEmpty() && !inFlight && awaitingTax == null && !awaitingReopen && !stalledNow;
     }
@@ -961,6 +971,11 @@ public final class TerritorySession {
         long now = System.nanoTime();
 
         if (stalledNow) {
+            // With the map closed there is no dialog to retry or cancel from
+            if (!GuildProfile.mapOpen()) {
+                reset("stalled with the map closed");
+            }
+
             return;
         }
 
