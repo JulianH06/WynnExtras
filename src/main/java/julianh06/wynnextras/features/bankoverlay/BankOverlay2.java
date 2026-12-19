@@ -527,7 +527,7 @@ public class BankOverlay2 extends WEHandledScreen {
     }
 
     public Slot getTouchHoveredSlot() {
-        return touchHoveredSlot;
+        return screen == bridgeScreen ? hoveredBackingSlot : null;
     }
 
     public boolean handleDropKeyPressed(int keyCode, int scanCode, int modifiers) {
@@ -537,7 +537,7 @@ public class BankOverlay2 extends WEHandledScreen {
 
         Minecraft mc = Minecraft.getInstance();
         AbstractContainerMenu handler = getLiveScreenHandlerForClick();
-        Slot slot = touchHoveredSlot;
+        Slot slot = getTouchHoveredSlot();
         if (slot == null || handler == null || mc.player == null || mc.gameMode == null
                 || isJumpInProgress() || !handler.getCarried().isEmpty() || !slot.hasItem()
                 || slot.index < 0 || slot.index >= handler.slots.size() || handler.slots.get(slot.index) != slot
@@ -1402,7 +1402,6 @@ public class BankOverlay2 extends WEHandledScreen {
         renderHoveredTooltip(context, screen, mouseX, mouseY);
         if (!readOnlyViewer) renderHeldItemOverlay(context, mouseX, mouseY);
 
-        touchHoveredSlot = hoveredBackingSlot;
         BankOverlaySlotBridge.endFrame();
     }
 
@@ -3703,6 +3702,15 @@ public class BankOverlay2 extends WEHandledScreen {
         HandledScreenAccess.setFocusedSlot(screen, tooltipSource);
     }
 
+    public static void queueHoveredTooltip(GuiGraphicsExtractor context, int mouseX, int mouseY) {
+        if (hoveredTooltipData == null) return;
+        var image = hoveredSlot.getTooltipImage();
+        if (hasHeldItem() && !image.map(ClientTooltipComponent::create)
+                .map(ClientTooltipComponent::showTooltipWithItemInHand).orElse(false)) return;
+        context.setTooltipForNextFrame(Minecraft.getInstance().font, hoveredTooltipData.tooltip(),
+                image, mouseX, mouseY, hoveredSlot.get(DataComponents.TOOLTIP_STYLE));
+    }
+
     public static void renderLunarFallbackTooltip(GuiGraphicsExtractor context, int mouseX, int mouseY) {
         if (hoveredTooltipData == null) return;
         drawTooltip(Minecraft.getInstance().font, hoveredTooltipData.components(), mouseX + 14, mouseY, context);
@@ -4720,11 +4728,6 @@ public class BankOverlay2 extends WEHandledScreen {
             this.icon = icon;
         }
     }
-
-    //Weight display stuff
-
-    // Hovered Slot
-    private Slot touchHoveredSlot;
 
     @Override
     protected void drawBackground(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {}

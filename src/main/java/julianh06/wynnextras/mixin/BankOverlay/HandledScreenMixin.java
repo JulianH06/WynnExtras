@@ -88,7 +88,10 @@ public abstract class HandledScreenMixin implements ContainerSlotAccess {
 
     @Inject(method = "getHoveredSlot", at = @At("HEAD"), cancellable = true)
     private void wynnextras$overlaySlot(CallbackInfoReturnable<SlotWidget> cir) {
-        if (wynnextras$focusedSlot == null) return;
+        if (wynnextras$focusedSlot == null) {
+            if (wynnextras$replacesBackground()) cir.setReturnValue(null);
+            return;
+        }
         for (SlotGroup group : slotGroups) {
             for (SlotWidget widget : group.children()) {
                 if (widget.slot() == wynnextras$focusedSlot) {
@@ -98,6 +101,11 @@ public abstract class HandledScreenMixin implements ContainerSlotAccess {
             }
         }
         cir.setReturnValue(null);
+    }
+
+    @Inject(method = "getFocusedSlotWidget", at = @At("HEAD"), cancellable = true)
+    private void wynnextras$hideVanillaSlotFocus(CallbackInfoReturnable<SlotWidget> cir) {
+        if (wynnextras$replacesBackground()) cir.setReturnValue(null);
     }
 
     @Shadow protected int leftPos;
@@ -207,6 +215,7 @@ public abstract class HandledScreenMixin implements ContainerSlotAccess {
             if (isCustomBankOverlayReplacingVanilla() && ci.isCancelled()) {
                 renderShoppingListMenu(context, mouseX, mouseY, delta, ShoppingListScreenContext.BANK_OVERLAY, true);
                 renderShoppingListMenuLauncherButton(context, mouseX, mouseY, delta, true);
+                BankOverlay2.queueHoveredTooltip(context, mouseX, mouseY);
             }
         }
 
