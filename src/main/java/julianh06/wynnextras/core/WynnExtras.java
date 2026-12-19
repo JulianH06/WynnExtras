@@ -348,14 +348,20 @@ public class WynnExtras implements ClientModInitializer {
 	private static final Duration COOLDOWN = Duration.ofMinutes(60);
 
 	public static void tryNotifyVersionUpdate(String currentVersion, String latestVersion) {
-		if (WynnExtrasConfig.INSTANCE.updateReminderDisabled || latestVersion == null || currentVersion.equals(latestVersion)) return;
+		//TODO: revert once tests are done
+		//if (WynnExtrasConfig.INSTANCE.updateReminderDisabled || latestVersion == null || currentVersion.equals(latestVersion)) return;
+		if (WynnExtrasConfig.INSTANCE.updateReminderDisabled) return;
 
 		Instant now = Instant.now();
 		if (lastNotificationTime == null || Duration.between(lastNotificationTime, now).compareTo(COOLDOWN) >= 0) {
 			lastNotificationTime = now;
+
 			MinecraftUtils.sendMessageToClient(
-				addWynnExtrasPrefix(Component.nullToEmpty("§aA new version of WynnExtras is available: §b" + latestVersion + "§a! You're currently using version §b" + currentVersion + "§a. You can download it now on Modrinth!"))
+					addWynnExtrasPrefix(Component.nullToEmpty("You are using a test version for 26.4 (and 26.4.1). Some bugs might still occur. Please report any bugs you find on our Discord. You can join it with \"/we discord\". Thank you very much!"))
 			);
+//			MinecraftUtils.sendMessageToClient(
+//				addWynnExtrasPrefix(Component.nullToEmpty("§aA new version of WynnExtras is available: §b" + latestVersion + "§a! You're currently using version §b" + currentVersion + "§a. You can download it now on Modrinth!"))
+//			);
 
 			if(isLunarClient()) {
 				MinecraftUtils.sendMessageToClient(
