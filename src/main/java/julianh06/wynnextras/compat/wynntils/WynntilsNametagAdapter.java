@@ -1,6 +1,6 @@
 package julianh06.wynnextras.compat.wynntils;
 
-import net.minecraft.client.render.entity.state.EntityRenderState;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
 
 import java.lang.reflect.Method;
 import java.util.Optional;

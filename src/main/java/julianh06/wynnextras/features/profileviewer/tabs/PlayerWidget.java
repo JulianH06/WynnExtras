@@ -5,19 +5,19 @@ import julianh06.wynnextras.utils.render.RenderUtils;
 import julianh06.wynnextras.features.profileviewer.PV;
 import julianh06.wynnextras.features.profileviewer.PVScreen;
 import julianh06.wynnextras.utils.UI.Widget;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 
 import static julianh06.wynnextras.features.profileviewer.PVScreen.*;
 
 public class PlayerWidget extends Widget {
-    static Identifier playerTabTexture = Identifier.of("wynnextras", "textures/gui/profileviewer/playertab.png");
-    static Identifier longPlayerTabTexture = Identifier.of("wynnextras", "textures/gui/profileviewer/playertab_long.png");
+    static Identifier playerTabTexture = Identifier.fromNamespaceAndPath("wynnextras", "textures/gui/profileviewer/playertab.png");
+    static Identifier longPlayerTabTexture = Identifier.fromNamespaceAndPath("wynnextras", "textures/gui/profileviewer/playertab_long.png");
 
-    static Identifier playerTabTextureDark = Identifier.of("wynnextras", "textures/gui/profileviewer/playertab_dark.png");
-    static Identifier longPlayerTabTextureDark = Identifier.of("wynnextras", "textures/gui/profileviewer/playertab_long_dark.png");
+    static Identifier playerTabTextureDark = Identifier.fromNamespaceAndPath("wynnextras", "textures/gui/profileviewer/playertab_dark.png");
+    static Identifier longPlayerTabTextureDark = Identifier.fromNamespaceAndPath("wynnextras", "textures/gui/profileviewer/playertab_long_dark.png");
 
     public int index;
     private final Runnable action;
@@ -32,7 +32,7 @@ public class PlayerWidget extends Widget {
     }
 
     @Override
-    protected void drawContent(DrawContext ctx, int mouseX, int mouseY, float tickDelta) {
+    protected void drawContent(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float tickDelta) {
         if(hovered) {
             PVScreen.DarkModeToggleWidget.drawImageWithFade(longPlayerTabTextureDark, longPlayerTabTexture, x - 3, y, 110, 80, ui);
         } else {
@@ -55,7 +55,7 @@ public class PlayerWidget extends Widget {
         if(hovered) {
             int tx = (int)(mouseX * PVScreen.currentMatrixScale);
             int ty = (int)(mouseY * PVScreen.currentMatrixScale);
-            ctx.drawTooltip(MinecraftUtils.mc().textRenderer, Text.of(lastViewedPlayers.get(index)), tx, ty);
+            ctx.setTooltipForNextFrame(MinecraftUtils.mc().font, Component.nullToEmpty(lastViewedPlayers.get(index)), tx, ty);
         }
     }
 

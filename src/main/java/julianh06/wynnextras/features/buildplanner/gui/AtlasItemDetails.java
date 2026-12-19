@@ -1,5 +1,6 @@
 package julianh06.wynnextras.features.buildplanner.gui;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import julianh06.wynnextras.features.buildplanner.data.Identification;
 import julianh06.wynnextras.features.buildplanner.data.IdentificationUnits;
 import julianh06.wynnextras.features.buildplanner.data.ItemInspection;
@@ -19,16 +20,15 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.MutableText;
-import net.minecraft.text.OrderedText;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import org.lwjgl.glfw.GLFW;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.network.chat.Component;
+import net.minecraft.ChatFormatting;
 
 final class AtlasItemDetails extends Widget {
     private static final float TOOLTIP_SCALE = 1.25F;
@@ -55,9 +55,9 @@ final class AtlasItemDetails extends Widget {
     AtlasItemDetails(WynnItem item, int width, int height, boolean showLore, Runnable close) {
         super(0, 0, width, height);
         this.item = item;
-        closeButton = new ThemedButton(0, 0, 110, 28, Text.literal("Close"), close)
+        closeButton = new ThemedButton(0, 0, 110, 28, Component.literal("Close"), close)
                 .setTextScale(TEXT_SCALE);
-        tooltip = WynnItemTooltip.itemCard(MinecraftClient.getInstance().textRenderer, item, showLore);
+        tooltip = WynnItemTooltip.itemCard(Minecraft.getInstance().font, item, showLore);
         for (int tier = 0; tier <= 4; tier++) amplifierButtons.add(new AmplifierButton(tier));
         for (Map.Entry<String, Identification> entry : item.identifications().entrySet().stream()
                 .sorted(Map.Entry.comparingByKey()).toList()) {
@@ -78,7 +78,7 @@ final class AtlasItemDetails extends Widget {
     }
 
     @Override
-    protected void drawContent(DrawContext context, int mouseX, int mouseY, float delta) {
+    protected void drawContent(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         int viewportHeight = Math.max(1, height - VIEWPORT_MARGIN * 2);
         int contentWidth = Math.min(1500, width - VIEWPORT_MARGIN * 2);
         int contentLeft = (width - contentWidth) / 2;
@@ -91,7 +91,7 @@ final class AtlasItemDetails extends Widget {
                 Math.max(1, (rightWidth - 14) / (COST_CARD_MIN_WIDTH + 10))));
         int costRows = Math.max(1, (costs.size() + costColumns - 1) / costColumns);
         int costsHeight = costs.isEmpty() ? 76 : 48 + costRows * (COST_CARD_HEIGHT + 10);
-        List<OrderedText> dropDetails = wrappedDropDetails(tooltipWidth);
+        List<FormattedCharSequence> dropDetails = wrappedDropDetails(tooltipWidth);
         int additionalHeight = 56 + dropDetails.size() * 18;
         int probabilityHeight = probabilityRows.isEmpty() ? 86
                 : 142 + probabilityRows.size() * PROBABILITY_ROW_HEIGHT;
@@ -132,7 +132,7 @@ final class AtlasItemDetails extends Widget {
     }
 
     private void renderAdditionalInfo(
-            DrawContext context, int x, int y, int width, int height, List<OrderedText> dropDetails) {
+            GuiGraphicsExtractor context, int x, int y, int width, int height, List<FormattedCharSequence> dropDetails) {
         UiTheme.drawPanel(context, ui, x, y, width, height);
         heading("Additional Info", x + width / 2, y + 12);
         for (int i = 0; i < dropDetails.size(); i++) {
@@ -140,11 +140,11 @@ final class AtlasItemDetails extends Widget {
         }
     }
 
-    private List<OrderedText> wrappedDropDetails(int width) {
+    private List<FormattedCharSequence> wrappedDropDetails(int width) {
         int textWidth = Math.max(1, (int) ((width - 28) / TEXT_SCALE));
-        List<OrderedText> lines = new ArrayList<>();
+        List<FormattedCharSequence> lines = new ArrayList<>();
         for (String detail : dropDetails()) {
-            lines.addAll(textRenderer().wrapLines(Text.literal(detail), textWidth));
+            lines.addAll(textRenderer().split(Component.literal(detail), textWidth));
         }
         return List.copyOf(lines);
     }
@@ -179,7 +179,7 @@ final class AtlasItemDetails extends Widget {
         return List.copyOf(details);
     }
 
-    private void renderIdentificationCosts(DrawContext context, int x, int y, int width, int height,
+    private void renderIdentificationCosts(GuiGraphicsExtractor context, int x, int y, int width, int height,
             List<IdentificationCost> costs, int columns) {
         UiTheme.drawPanel(context, ui, x, y, width, height);
         heading("Identification Costs", x + width / 2, y + 12);
@@ -224,7 +224,7 @@ final class AtlasItemDetails extends Widget {
         return y + 18;
     }
 
-    private void renderProbabilities(DrawContext context, int x, int y, int width, int height,
+    private void renderProbabilities(GuiGraphicsExtractor context, int x, int y, int width, int height,
             int mouseX, int mouseY, float delta) {
         UiTheme.drawPanel(context, ui, x, y, width, height);
         heading("Identification Probabilities", x + width / 2, y + 12);
@@ -249,7 +249,7 @@ final class AtlasItemDetails extends Widget {
         }
     }
 
-    private void renderProbabilityRow(DrawContext context, ProbabilityRow row, int x, int y, int width,
+    private void renderProbabilityRow(GuiGraphicsExtractor context, ProbabilityRow row, int x, int y, int width,
             int mouseX, int mouseY, float delta) {
         Distribution distribution = row.distribution;
         UiTheme.drawRoundedBox(context, ui, x, y, width, PROBABILITY_ROW_HEIGHT - 8,
@@ -257,16 +257,16 @@ final class AtlasItemDetails extends Widget {
         CharacterClass spellClass = "weapon".equals(item.type())
                 ? CharacterClass.fromWeaponSubtype(item.subType()) : CharacterClass.UNKNOWN;
         text(ItemInspection.identificationLabel(row.key, spellClass), x + 10, y + 8, UiTheme.TEXT);
-        Formatting rollColor = distribution.positive ? Formatting.GREEN : Formatting.RED;
-        MutableText baseAndRange = Text.literal("Base ").formatted(Formatting.WHITE)
-                .append(Text.literal(IdentificationUnits.format(row.key, row.base)).formatted(rollColor))
-                .append(Text.literal("  [").formatted(Formatting.WHITE))
-                .append(Text.literal(IdentificationUnits.format(row.key, distribution.values.getFirst()))
-                        .formatted(rollColor))
-                .append(Text.literal(", ").formatted(Formatting.WHITE))
-                .append(Text.literal(IdentificationUnits.format(row.key, distribution.values.getLast()))
-                        .formatted(rollColor))
-                .append(Text.literal("]").formatted(Formatting.WHITE));
+        ChatFormatting rollColor = distribution.positive ? ChatFormatting.GREEN : ChatFormatting.RED;
+        MutableComponent baseAndRange = Component.literal("Base ").withStyle(ChatFormatting.WHITE)
+                .append(Component.literal(IdentificationUnits.format(row.key, row.base)).withStyle(rollColor))
+                .append(Component.literal("  [").withStyle(ChatFormatting.WHITE))
+                .append(Component.literal(IdentificationUnits.format(row.key, distribution.values.getFirst()))
+                        .withStyle(rollColor))
+                .append(Component.literal(", ").withStyle(ChatFormatting.WHITE))
+                .append(Component.literal(IdentificationUnits.format(row.key, distribution.values.getLast()))
+                        .withStyle(rollColor))
+                .append(Component.literal("]").withStyle(ChatFormatting.WHITE));
         richText(baseAndRange, x + 10, y + 27);
         int selected = distribution.values.get(row.selectedIndex);
         int count = distribution.counts.getOrDefault(selected, 0);
@@ -291,7 +291,7 @@ final class AtlasItemDetails extends Widget {
         enableViewportScissor();
     }
 
-    private void renderOverallProbabilities(DrawContext context, int right, int y) {
+    private void renderOverallProbabilities(GuiGraphicsExtractor context, int right, int y) {
         int boxWidth = 280;
         int boxHeight = 80;
         int x = right - boxWidth;
@@ -304,15 +304,15 @@ final class AtlasItemDetails extends Widget {
         }
         String overall = overallPercent(selectedOverall);
         centeredText("Overall Roll: " + overall, x + boxWidth / 2, y + 8, UiTheme.TEXT);
-        richText(Text.literal("Roll exactly ").formatted(Formatting.WHITE)
-                .append(Text.literal(overall).formatted(Formatting.GREEN))
-                .append(Text.literal(": ").formatted(Formatting.WHITE))
-                .append(Text.literal(readableProbability(exactChance)).formatted(Formatting.AQUA)),
+        richText(Component.literal("Roll exactly ").withStyle(ChatFormatting.WHITE)
+                .append(Component.literal(overall).withStyle(ChatFormatting.GREEN))
+                .append(Component.literal(": ").withStyle(ChatFormatting.WHITE))
+                .append(Component.literal(readableProbability(exactChance)).withStyle(ChatFormatting.AQUA)),
                 x + 12, y + 31);
-        richText(Text.literal("Roll ").formatted(Formatting.WHITE)
-                .append(Text.literal(overall).formatted(Formatting.GREEN))
-                .append(Text.literal(" or better: ").formatted(Formatting.WHITE))
-                .append(Text.literal(readableProbability(orBetterChance)).formatted(Formatting.AQUA)),
+        richText(Component.literal("Roll ").withStyle(ChatFormatting.WHITE)
+                .append(Component.literal(overall).withStyle(ChatFormatting.GREEN))
+                .append(Component.literal(" or better: ").withStyle(ChatFormatting.WHITE))
+                .append(Component.literal(readableProbability(orBetterChance)).withStyle(ChatFormatting.AQUA)),
                 x + 12, y + 52);
     }
 
@@ -324,17 +324,17 @@ final class AtlasItemDetails extends Widget {
         return Math.clamp((int) Math.round(sum / (double) probabilityRows.size()), 0, 100 * OVERALL_SCALE);
     }
 
-    private static Text probabilityText(String prefix, ProbabilityRow row, int selected, double chance) {
+    private static Component probabilityText(String prefix, ProbabilityRow row, int selected, double chance) {
         return probabilityText(prefix, row, selected, chance, ": ");
     }
 
-    private static Text probabilityText(
+    private static Component probabilityText(
             String prefix, ProbabilityRow row, int selected, double chance, String separator) {
-        Formatting rollColor = row.distribution.positive ? Formatting.GREEN : Formatting.RED;
-        return Text.literal(prefix).formatted(Formatting.WHITE)
-                .append(Text.literal(IdentificationUnits.format(row.key, selected)).formatted(rollColor))
-                .append(Text.literal(separator).formatted(Formatting.WHITE))
-                .append(Text.literal(percent(chance)).formatted(Formatting.AQUA));
+        ChatFormatting rollColor = row.distribution.positive ? ChatFormatting.GREEN : ChatFormatting.RED;
+        return Component.literal(prefix).withStyle(ChatFormatting.WHITE)
+                .append(Component.literal(IdentificationUnits.format(row.key, selected)).withStyle(rollColor))
+                .append(Component.literal(separator).withStyle(ChatFormatting.WHITE))
+                .append(Component.literal(percent(chance)).withStyle(ChatFormatting.AQUA));
     }
 
     private void enableViewportScissor() {
@@ -381,7 +381,7 @@ final class AtlasItemDetails extends Widget {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
+        if (keyCode == InputConstants.KEY_RETURN || keyCode == InputConstants.KEY_NUMPADENTER) {
             for (ProbabilityRow row : probabilityRows) {
                 if (row.input.isFocused()) {
                     row.commitInput();
@@ -550,7 +550,7 @@ final class AtlasItemDetails extends Widget {
         ui.pushMatrix();
         ui.translate(centerX, y);
         ui.scale(HEADING_SCALE, HEADING_SCALE);
-        ui.drawCenteredTextWithShadow(textRenderer(), Text.literal(value), 0, 0, UiTheme.TEXT);
+        ui.drawCenteredTextWithShadow(textRenderer(), Component.literal(value), 0, 0, UiTheme.TEXT);
         ui.popMatrix();
     }
 
@@ -558,7 +558,7 @@ final class AtlasItemDetails extends Widget {
         ui.pushMatrix();
         ui.translate(centerX, y);
         ui.scale(TEXT_SCALE, TEXT_SCALE);
-        ui.drawCenteredTextWithShadow(textRenderer(), Text.literal(value), 0, 0, color);
+        ui.drawCenteredTextWithShadow(textRenderer(), Component.literal(value), 0, 0, color);
         ui.popMatrix();
     }
 
@@ -566,7 +566,7 @@ final class AtlasItemDetails extends Widget {
         text(value, x, y, color, false);
     }
 
-    private void text(OrderedText value, int x, int y, int color) {
+    private void text(FormattedCharSequence value, int x, int y, int color) {
         ui.pushMatrix();
         ui.translate(x, y);
         ui.scale(TEXT_SCALE, TEXT_SCALE);
@@ -578,12 +578,12 @@ final class AtlasItemDetails extends Widget {
         ui.pushMatrix();
         ui.translate(x, y);
         ui.scale(TEXT_SCALE, TEXT_SCALE);
-        int textX = rightAligned ? -textRenderer().getWidth(value) : 0;
+        int textX = rightAligned ? -textRenderer().width(value) : 0;
         ui.drawTextWithShadow(textRenderer(), value, textX, 0, color);
         ui.popMatrix();
     }
 
-    private void richText(Text value, int x, int y) {
+    private void richText(Component value, int x, int y) {
         ui.pushMatrix();
         ui.translate(x, y);
         ui.scale(TEXT_SCALE, TEXT_SCALE);
@@ -614,8 +614,8 @@ final class AtlasItemDetails extends Widget {
                 .stripTrailingZeros().toPlainString() + "%";
     }
 
-    private static net.minecraft.client.font.TextRenderer textRenderer() {
-        return MinecraftClient.getInstance().textRenderer;
+    private static net.minecraft.client.gui.Font textRenderer() {
+        return Minecraft.getInstance().font;
     }
 
     private final class ProbabilityRow {
@@ -669,7 +669,7 @@ final class AtlasItemDetails extends Widget {
 
         @Override
         protected boolean onKeyPressed(int keyCode, int scanCode, int modifiers) {
-            if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
+            if (keyCode == InputConstants.KEY_RETURN || keyCode == InputConstants.KEY_NUMPADENTER) {
                 row.commitInput();
                 return true;
             }
@@ -692,7 +692,7 @@ final class AtlasItemDetails extends Widget {
         }
 
         @Override
-        protected void drawContent(DrawContext context, int mouseX, int mouseY, float delta) {
+        protected void drawContent(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
             boolean selected = amplifierTier == tier;
             UiTheme.drawRoundedBox(context, ui, x, y, width, height,
                     selected ? UiTheme.hoverBackground() : hovered ? UiTheme.hoverBackground() : UiTheme.SURFACE,
@@ -703,7 +703,7 @@ final class AtlasItemDetails extends Widget {
 
         @Override
         protected boolean onClick(int button) {
-            if (button != GLFW.GLFW_MOUSE_BUTTON_LEFT) return false;
+            if (button != 0) return false;
             MinecraftUtils.playSoundUI(SoundEvents.UI_BUTTON_CLICK.value());
             setAmplifierTier(tier);
             return true;

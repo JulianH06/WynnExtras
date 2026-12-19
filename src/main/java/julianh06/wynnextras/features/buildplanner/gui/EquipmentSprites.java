@@ -2,14 +2,14 @@ package julianh06.wynnextras.features.buildplanner.gui;
 
 import julianh06.wynnextras.utils.UI.UIUtils;
 import java.util.List;
-import net.minecraft.client.gl.RenderPipelines;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.resources.Identifier;
 
 final class EquipmentSprites {
-    private static final Identifier TEXTURE = Identifier.of("wynnextras", "textures/gui/buildplanner/equipment.png");
+    private static final Identifier TEXTURE = Identifier.fromNamespaceAndPath("wynnextras", "textures/gui/buildplanner/equipment.png");
     private static final List<String> TYPES = List.of("bow", "spear", "wand", "dagger", "relik", "helmet",
             "chestplate", "leggings", "boots", "ring", "bracelet", "necklace");
     private EquipmentSprites() {}
@@ -27,16 +27,16 @@ final class EquipmentSprites {
             default -> null;
         };
         if (profession == null) return null;
-        Identifier texture = Identifier.of("wynnextras",
+        Identifier texture = Identifier.fromNamespaceAndPath("wynnextras",
                 "textures/gui/profileviewer/rankingicons/" + profession + ".png");
         return new CraftingChoiceScreen.ChoiceIcon(texture, 0, 0, 500, 500, 500, 500);
     }
 
-    static void draw(DrawContext context, String type, int x, int y, int size) {
+    static void draw(GuiGraphicsExtractor context, String type, int x, int y, int size) {
         UIUtils ui = new UIUtils(context, 1.0, 0, 0);
         int index = TYPES.indexOf(type);
         if (index >= 0) {
-            ui.drawTexture(RenderPipelines.GUI_TEXTURED, TEXTURE, x, y, index * 120, 0,
+            ui.drawTexture(GuiPipeline.TEXTURED, TEXTURE, x, y, index * 120, 0,
                     size, size, 120, 120, 1440, 120);
             return;
         }

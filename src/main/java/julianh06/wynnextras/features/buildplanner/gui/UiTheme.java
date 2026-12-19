@@ -1,8 +1,8 @@
 package julianh06.wynnextras.features.buildplanner.gui;
 
 import julianh06.wynnextras.utils.UI.UIUtils;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 final class UiTheme {
     static final int BACKGROUND = 0xFF09090B;
@@ -41,7 +41,7 @@ final class UiTheme {
         return Math.max(0, Math.min(255, alpha)) << 24 | color & 0xFFFFFF;
     }
 
-    static void drawPanel(DrawContext context, UIUtils ui, int x, int y, int width, int height) {
+    static void drawPanel(GuiGraphicsExtractor context, UIUtils ui, int x, int y, int width, int height) {
         fillRounded(ui, x + 2, y + 3, width, height, SHADOW);
         drawRoundedBox(context, ui, x, y, width, height, PANEL, BORDER);
     }
@@ -56,20 +56,20 @@ final class UiTheme {
     }
 
     static void drawRoundedBox(
-            DrawContext context, UIUtils ui, int x, int y, int width, int height, int background, int border) {
+            GuiGraphicsExtractor context, UIUtils ui, int x, int y, int width, int height, int background, int border) {
         drawRoundedBox(context, ui, x, y, width, height, background, border, false);
     }
 
     static void drawCompactRoundedBox(
-            DrawContext context, UIUtils ui, int x, int y, int width, int height, int background, int border) {
+            GuiGraphicsExtractor context, UIUtils ui, int x, int y, int width, int height, int background, int border) {
         drawRoundedBox(context, ui, x, y, width, height, background, border, true);
     }
 
-    private static void drawRoundedBox(DrawContext context, UIUtils ui, int x, int y, int width, int height,
+    private static void drawRoundedBox(GuiGraphicsExtractor context, UIUtils ui, int x, int y, int width, int height,
             int background, int border, boolean compact) {
         if (width <= 0 || height <= 0) return;
-        var matrices = context.getMatrices();
-        float guiScale = MinecraftClient.getInstance().getWindow().getScaleFactor();
+        var matrices = context.pose();
+        float guiScale = Minecraft.getInstance().getWindow().getGuiScale();
         float scaleX = matrices.m00() * guiScale;
         float scaleY = matrices.m11() * guiScale;
         int left = Math.round((matrices.m00() * ui.sx(x) + matrices.m20()) * guiScale);
@@ -130,8 +130,8 @@ final class UiTheme {
         ui.fill(x + 2 * stepX, y + height - stepY, x + width - 2 * stepX, y + height, color);
     }
 
-    static void enableScissor(DrawContext context, UIUtils ui, int left, int top, int right, int bottom) {
-        var matrices = context.getMatrices();
+    static void enableScissor(GuiGraphicsExtractor context, UIUtils ui, int left, int top, int right, int bottom) {
+        var matrices = context.pose();
         int x = Math.round(ui.sx(left));
         int y = Math.round(ui.sy(top));
         context.enableScissor(x, y,

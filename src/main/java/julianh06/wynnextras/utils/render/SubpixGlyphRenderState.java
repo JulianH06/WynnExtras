@@ -1,24 +1,24 @@
 package julianh06.wynnextras.utils.render;
 
-import com.mojang.blaze3d.pipeline.RenderPipeline;
+import net.minecraft.client.gui.GuiPipeline;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.textures.FilterMode;
-import com.mojang.blaze3d.textures.GpuTextureView;
-import net.minecraft.client.font.TextDrawable;
-import net.minecraft.client.gui.ScreenRect;
-import net.minecraft.client.gui.render.state.SimpleGuiElementRenderState;
-import net.minecraft.client.render.VertexConsumer;
-import net.minecraft.client.texture.TextureSetup;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
+import net.minecraft.client.gui.font.TextRenderable;
+import net.minecraft.client.gui.navigation.ScreenRectangle;
+import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.gui.render.TextureSetup;
 import org.joml.Matrix3x2fc;
 import org.joml.Matrix4f;
 
 // Render state
-record SubpixGlyphRenderState(Matrix3x2fc pose, TextDrawable renderable, ScreenRect scissorArea, int glyphRect, boolean subpixel) implements SimpleGuiElementRenderState {
+record SubpixGlyphRenderState(Matrix3x2fc pose, TextRenderable renderable, ScreenRectangle scissorArea, int glyphRect, boolean subpixel) implements GuiElementRenderState {
     private static final int FULL_BRIGHT = 0xF000F0;
 
-    static SubpixGlyphRenderState of(Matrix3x2fc pose, TextDrawable renderable, ScreenRect scissorArea, boolean useSubpixel) {
+    static SubpixGlyphRenderState of(Matrix3x2fc pose, TextRenderable renderable, ScreenRectangle scissorArea, boolean useSubpixel) {
         int rect = 0;
-        boolean subpixel = useSubpixel && SubpixTextRenderer.supports(renderable.getPipeline());
+        boolean subpixel = useSubpixel && SubpixTextRenderer.supports(renderable.guiPipeline());
         
         if (subpixel) {
             rect = packGlyphRect(renderable);
@@ -28,7 +28,7 @@ record SubpixGlyphRenderState(Matrix3x2fc pose, TextDrawable renderable, ScreenR
     }
 
     @Override
-    public void setupVertices(VertexConsumer verts) {
+    public void buildVertices(VertexConsumer verts) {
         if (subpixel()) {
             renderable.render(new Matrix4f().mul(pose), verts, glyphRect, true);
         } else {
@@ -37,32 +37,32 @@ record SubpixGlyphRenderState(Matrix3x2fc pose, TextDrawable renderable, ScreenR
     }
 
     @Override
-    public RenderPipeline pipeline() {
+    public GuiPipeline pipeline() {
         if (subpixel()) {
             return SubpixTextRenderer.PIPELINE;
         } else {
-            return renderable.getPipeline();
+            return renderable.guiPipeline();
         }
     }
 
     @Override
     public TextureSetup textureSetup() {
-        var sampler = RenderSystem.getSamplerCache().get(FilterMode.NEAREST);
+        var sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
 
         if (subpixel()) {
-            return TextureSetup.of(renderable.textureView(), sampler);
+            return TextureSetup.singleTexture(renderable.textureView(), sampler);
         } else {
-            return TextureSetup.withLightmap(renderable.textureView(), sampler);
+            return TextureSetup.singleTextureWithLightmap(renderable.textureView(), sampler);
         }
     }
 
     @Override
-    public ScreenRect bounds() {
+    public ScreenRectangle bounds() {
         return null;
     }
 
     // Find atlas textel bounds to prevent sampling outside of glyph texture
-    private static int packGlyphRect(TextDrawable renderable) {
+    private static int packGlyphRect(TextRenderable renderable) {
         UvBounds uv = new UvBounds();
         renderable.render(new Matrix4f(), uv, 0, true);
 
@@ -101,7 +101,7 @@ record SubpixGlyphRenderState(Matrix3x2fc pose, TextDrawable renderable, ScreenR
         float maxV = Float.NEGATIVE_INFINITY;
 
         @Override
-        public VertexConsumer texture(float u, float v) {
+        public VertexConsumer setUv(float u, float v) {
             minU = Math.min(minU, u);
             minV = Math.min(minV, v);
             maxU = Math.max(maxU, u);
@@ -110,37 +110,42 @@ record SubpixGlyphRenderState(Matrix3x2fc pose, TextDrawable renderable, ScreenR
         }
 
         @Override
-        public VertexConsumer vertex(float x, float y, float z) {
+        public VertexConsumer addVertex(float x, float y, float z) {
             return this;
         }
 
         @Override
-        public VertexConsumer color(int r, int g, int b, int a) {
+        public VertexConsumer setColor(int r, int g, int b, int a) {
             return this;
         }
 
         @Override
-        public VertexConsumer color(int argb) {
+        public VertexConsumer setColor(int argb) {
             return this;
         }
 
         @Override
-        public VertexConsumer overlay(int u, int v) {
+        public VertexConsumer setUv1(int u, int v) {
             return this;
         }
 
         @Override
-        public VertexConsumer light(int u, int v) {
+        public VertexConsumer setUv2(int u, int v) {
             return this;
         }
 
         @Override
-        public VertexConsumer normal(float x, float y, float z) {
+        public VertexConsumer setUv3(float u, float v) {
             return this;
         }
 
         @Override
-        public VertexConsumer lineWidth(float width) {
+        public VertexConsumer setNormal(float x, float y, float z) {
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setLineWidth(float width) {
             return this;
         }
     }

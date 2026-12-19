@@ -1,29 +1,29 @@
 package julianh06.wynnextras.utils;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.network.ClientPlayNetworkHandler;
-import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.client.sound.PositionedSoundInstance;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.world.ClientWorld;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.screen.ScreenHandler;
-import net.minecraft.sound.SoundEvent;
-import net.minecraft.text.Text;
-import org.lwjgl.glfw.GLFW;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.network.chat.Component;
 
 public class MinecraftUtils {
-    public static ClientPlayerEntity localPlayer() {
-        ClientPlayerEntity localPlayer = localPlayerOrNull();
+    public static LocalPlayer localPlayer() {
+        LocalPlayer localPlayer = localPlayerOrNull();
         if (localPlayer == null) {
             throw new IllegalStateException("Local player is null, this should not happen!");
         }
         return localPlayer;
     }
 
-    public static ClientPlayerEntity localPlayerOrNull() {
-        return MinecraftClient.getInstance().player;
+    public static LocalPlayer localPlayerOrNull() {
+        return Minecraft.getInstance().player;
     }
 
     public static boolean isLocalPlayer(Entity entity) {
@@ -34,16 +34,16 @@ public class MinecraftUtils {
         return localPlayerOrNull() != null;
     }
 
-    public static ClientWorld localWorld() {
-        ClientWorld localWorld = localWorldOrNull();
+    public static ClientLevel localWorld() {
+        ClientLevel localWorld = localWorldOrNull();
         if (localWorld == null) {
             throw new IllegalStateException("Local world is null, this should not happen!");
         }
         return localWorld;
     }
 
-    public static ClientWorld localWorldOrNull() {
-        return MinecraftClient.getInstance().world;
+    public static ClientLevel localWorldOrNull() {
+        return Minecraft.getInstance().level;
     }
 
     public static boolean localWorldExists() {
@@ -51,9 +51,9 @@ public class MinecraftUtils {
     }
 
     public static boolean isOnWynncraft() {
-        MinecraftClient client = mc();
-        if (client.player == null || client.world == null || client.getCurrentServerEntry() == null) return false;
-        String address = client.getCurrentServerEntry().address;
+        Minecraft client = mc();
+        if (client.player == null || client.level == null || client.getCurrentServer() == null) return false;
+        String address = client.getCurrentServer().ip;
         int portSeparator = address.indexOf(':');
         if (portSeparator >= 0) address = address.substring(0, portSeparator);
         String host = address.toLowerCase(java.util.Locale.ROOT);
@@ -61,30 +61,29 @@ public class MinecraftUtils {
     }
 
     public static boolean isControlDown() {
-        long window = mc().getWindow().getHandle();
-        return GLFW.glfwGetKey(window, GLFW.GLFW_KEY_LEFT_CONTROL) == GLFW.GLFW_PRESS
-                || GLFW.glfwGetKey(window, GLFW.GLFW_KEY_RIGHT_CONTROL) == GLFW.GLFW_PRESS;
+        return InputConstants.isKeyDown(InputConstants.KEY_LCONTROL)
+                || InputConstants.isKeyDown(InputConstants.KEY_RCONTROL);
     }
 
     // TODO: This is temporary and should be replaced with a wrapper around the network handler
-    public static ClientPlayNetworkHandler localNetworkHandler() {
-        ClientPlayNetworkHandler localNetworkHandler = localNetworkHandlerOrNull();
+    public static ClientPacketListener localNetworkHandler() {
+        ClientPacketListener localNetworkHandler = localNetworkHandlerOrNull();
         if (localNetworkHandler == null) {
             throw new IllegalStateException("Local network handler is null, this should not happen!");
         }
         return localNetworkHandler;
     }
 
-    public static ClientPlayNetworkHandler localNetworkHandlerOrNull() {
-        return MinecraftClient.getInstance().getNetworkHandler();
+    public static ClientPacketListener localNetworkHandlerOrNull() {
+        return Minecraft.getInstance().getConnection();
     }
 
     // TODO: This is temporary and should be replaced with a wrapper around the MinecraftClient instance
-    public static MinecraftClient mc() {
-        return MinecraftClient.getInstance();
+    public static Minecraft mc() {
+        return Minecraft.getInstance();
     }
 
-    public static ClientPlayerEntity player() {
+    public static LocalPlayer player() {
         return localPlayer();
     }
 
@@ -92,34 +91,34 @@ public class MinecraftUtils {
         return player().getGameProfile().name();
     }
 
-    public static ScreenHandler containerMenu() {
-        return player().currentScreenHandler;
+    public static AbstractContainerMenu containerMenu() {
+        return player().containerMenu;
     }
 
-    public static PlayerInventory inventory() {
+    public static Inventory inventory() {
         return player().getInventory();
     }
 
     public static Screen screen() {
-        return mc().currentScreen;
+        return mc().gui.screen();
     }
 
     public static void setScreen(Screen screen) {
-        mc().setScreen(screen);
+        mc().gui.setScreen(screen);
     }
 
     public static double guiScale() {
-        return mc().getWindow().getScaleFactor();
+        return mc().getWindow().getGuiScale();
     }
 
-    public static void sendMessageToClient(Text message) {
-        ClientPlayerEntity player = localPlayerOrNull();
-        if (player != null) player.sendMessage(message, false);
+    public static void sendMessageToClient(Component message) {
+        LocalPlayer player = localPlayerOrNull();
+        if (player != null) player.sendSystemMessage(message);
     }
 
     public static void sendChat(String message) {
-        ClientPlayNetworkHandler handler = localNetworkHandlerOrNull();
-        if (handler != null) handler.sendChatMessage(message);
+        ClientPacketListener handler = localNetworkHandlerOrNull();
+        if (handler != null) handler.sendChat(message);
     }
 
     public static void playSoundUI(SoundEvent sound) {
@@ -131,7 +130,7 @@ public class MinecraftUtils {
     }
 
     public static void playSoundUI(SoundEvent sound, float volume, float pitch) {
-        mc().getSoundManager().play(PositionedSoundInstance.ui(sound, pitch, volume));
+        mc().getSoundManager().play(SimpleSoundInstance.forUI(net.minecraft.core.Holder.direct(sound), pitch, volume));
     }
 
     public static void playSoundAmbient(SoundEvent sound) {
@@ -139,7 +138,7 @@ public class MinecraftUtils {
     }
 
     public static void playSoundAmbient(SoundEvent sound, float volume, float pitch) {
-        ClientPlayerEntity player = localPlayerOrNull();
+        LocalPlayer player = localPlayerOrNull();
         if (player != null) player.playSound(sound, volume, pitch);
     }
 }

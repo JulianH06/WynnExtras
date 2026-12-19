@@ -1,10 +1,11 @@
 package julianh06.wynnextras.compat.wynntils;
 
 import julianh06.wynnextras.utils.render.Texture;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.ingame.HandledScreen;
-import net.minecraft.item.ItemStack;
-import net.minecraft.text.Text;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemStackTemplate;
+import net.minecraft.network.chat.Component;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Field;
@@ -23,7 +24,7 @@ public final class WynntilsBankAdapter {
     public record AnnotationHandle(Object value) {}
     private record ModelsBinding(Object bank, Method getCurrentPage, Object emerald, Method getAmount) {}
     private record FeaturesBinding(Object manager, Method getFeatureInstance) {}
-    private record EmeraldBinding(Object[] units, Method symbol, Method stack) {}
+    private record EmeraldBinding(Object[] units, Method symbol, Method template) {}
     private record ColorBinding(Method red, Method green, Method blue, Method alpha, Object none) {}
     private record FeatureMethodKey(Class<?> type, String name, int parameters) {}
 
@@ -45,7 +46,7 @@ public final class WynntilsBankAdapter {
     private static final WynntilsCapability<EmeraldBinding> EMERALD_UNITS = new WynntilsCapability<>("emerald-units", () -> {
         Class<? extends Enum> type = WynntilsCompat.requireClass(
                 "com.wynntils.models.emeralds.type.EmeraldUnits").asSubclass(Enum.class);
-        return new EmeraldBinding(type.getEnumConstants(), type.getMethod("getSymbol"), type.getMethod("getItemStack"));
+        return new EmeraldBinding(type.getEnumConstants(), type.getMethod("getSymbol"), type.getMethod("getItemStackTemplate"));
     });
     private static final WynntilsCapability<ColorBinding> COLORS = new WynntilsCapability<>("bank-highlight-colors", () -> {
         Class<?> type = WynntilsCompat.requireClass("com.wynntils.utils.colors.CustomColor");
@@ -80,7 +81,7 @@ public final class WynntilsBankAdapter {
                 switch (simpleClassName) {
                     case "ItemHighlightFeature" -> cacheFeatureMethod(feature.getClass(), "getHighlightColor", 2);
                     case "ItemTextOverlayFeature" -> cacheFeatureMethod(feature.getClass(), "drawTextOverlay", 5);
-                    case "UnidentifiedItemIconFeature" -> cacheFeatureMethod(feature.getClass(), "drawIcon", 5);
+                    case "UnidentifiedItemIconFeature" -> cacheFeatureMethod(feature.getClass(), "drawIcon", 4);
                     case "ItemFavoriteFeature" -> cacheFeatureMethod(feature.getClass(), "isFavorited", 1);
                     case "DurabilityOverlayFeature" -> {
                         cacheFeatureMethod(feature.getClass(), "drawDurability", 4);
@@ -139,7 +140,7 @@ public final class WynntilsBankAdapter {
         return value instanceof Enum<?> enumValue ? enumValue.name() : fallback;
     }
 
-    public static boolean drawFeature(FeatureHandle feature, String method, DrawContext context, ItemStack stack,
+    public static boolean drawFeature(FeatureHandle feature, String method, GuiGraphicsExtractor context, ItemStack stack,
                                       int x, int y, Object... extra) {
         List<Object> args = new ArrayList<>(List.of(context, stack, x, y));
         for (Object value : extra) args.add(value);
@@ -191,7 +192,7 @@ public final class WynntilsBankAdapter {
         return EMERALD_UNITS.invoke(binding -> {
             List<EmeraldUnit> result = new ArrayList<>(binding.units.length);
             for (Object unit : binding.units) result.add(new EmeraldUnit(
-                    String.valueOf(binding.symbol.invoke(unit)), (ItemStack) binding.stack.invoke(unit)));
+                    String.valueOf(binding.symbol.invoke(unit)), ((ItemStackTemplate) binding.template.invoke(unit)).create()));
             return result;
         }).orElseGet(List::of);
     }
@@ -246,21 +247,21 @@ public final class WynntilsBankAdapter {
         invoke(stack, "setAnnotation", annotation == null ? null : annotation.value);
     }
 
-    public static Text getOriginalName(ItemStack stack) {
+    public static Component getOriginalName(ItemStack stack) {
         Object styled = invoke(stack, "getOriginalName");
         Object component = invoke(styled, "getComponent");
-        return component instanceof Text text ? text : null;
+        return component instanceof Component text ? text : null;
     }
 
-    public static void setOriginalName(ItemStack stack, Text name) {
+    public static void setOriginalName(ItemStack stack, Component name) {
         try {
             Class<?> styled = WynntilsCompat.requireClass("com.wynntils.core.text.StyledText");
-            Object value = styled.getMethod("fromComponent", Text.class).invoke(null, name);
+            Object value = styled.getMethod("fromComponent", Component.class).invoke(null, name);
             invoke(stack, "setOriginalName", value);
         } catch (Throwable ignored) {}
     }
 
-    public static Optional<Integer> scrollButton(Object container, HandledScreen<?> screen, boolean previousPage) {
+    public static Optional<Integer> scrollButton(Object container, AbstractContainerScreen<?> screen, boolean previousPage) {
         Object result = invoke(container, "getScrollButton", screen, previousPage);
         if (!(result instanceof Optional<?> optional) || optional.isEmpty()) return Optional.empty();
         return optional.get() instanceof Integer value ? Optional.of(value) : Optional.empty();

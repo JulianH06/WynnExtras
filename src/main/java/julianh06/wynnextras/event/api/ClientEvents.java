@@ -5,14 +5,15 @@ import julianh06.wynnextras.annotations.WEModule;
 import julianh06.wynnextras.event.DisconnectEvent;
 import julianh06.wynnextras.event.TickEvent;
 import julianh06.wynnextras.event.WorldChangeEvent;
-import julianh06.wynnextras.event.KeyInputEvent;
+import julianh06.wynnextras.config.StringListEditorScreen;
+import julianh06.wynnextras.config.WynnExtrasConfigScreen;
+import julianh06.wynnextras.features.raid.RaidListScreen;
+import julianh06.wynnextras.utils.UI.WEScreen;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import julianh06.wynnextras.utils.MinecraftUtils;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientWorldEvents;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLevelEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.input.KeyboardInput;
-import org.lwjgl.glfw.GLFW;
 
 
 @WEModule
@@ -20,7 +21,14 @@ public class ClientEvents {
     private static int totalTicks = 0;
 
     public ClientEvents() {
-        ClientTickEvents.START_WORLD_TICK.register(world -> {
+        ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
+            if (screen instanceof WEScreen || screen instanceof WynnExtrasConfigScreen
+                    || screen instanceof StringListEditorScreen || screen instanceof RaidListScreen) {
+                client.textInputManager().startTextInput(screen);
+            }
+        });
+
+        ClientTickEvents.START_LEVEL_TICK.register(world -> {
             if (!MinecraftUtils.localPlayerExists()) return;
             if (!MinecraftUtils.localWorldExists()) return;
 
@@ -31,7 +39,7 @@ public class ClientEvents {
             new DisconnectEvent().post();
         }));
 
-        ClientWorldEvents.AFTER_CLIENT_WORLD_CHANGE.register((client, world) -> {
+        ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register((client, world) -> {
             new WorldChangeEvent().post();
         });
     }

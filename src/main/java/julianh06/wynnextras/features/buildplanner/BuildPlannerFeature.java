@@ -28,13 +28,13 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.text.ClickEvent;
-import net.minecraft.text.Style;
-import net.minecraft.text.Text;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.Component;
 import net.neoforged.bus.api.SubscribeEvent;
 
 @WEModule
@@ -81,7 +81,7 @@ public final class BuildPlannerFeature {
                 return openAfterChat(() -> openWynnBuilderLink(hash));
             },
             null,
-            List.of(ClientCommandManager.argument("link", StringArgumentType.string())));
+            List.of(ClientCommands.argument("link", StringArgumentType.string())));
     private static final Command CRAFTER_COMMAND = command("crafter", ToolWorkspaceManager.Type.CRAFTER);
     private static final Command ATLAS_COMMAND = command("atlas", ToolWorkspaceManager.Type.ATLAS);
 
@@ -104,12 +104,12 @@ public final class BuildPlannerFeature {
         if (hash == null) return;
 
         String token = rememberChatLink(hash);
-        MinecraftClient.getInstance().send(() -> MinecraftUtils.sendMessageToClient(
-                WynnExtras.addWynnExtrasPrefix(Text.literal(""))
-                        .append(Text.literal("§e§n[Open build in WEBuilder]").setStyle(Style.EMPTY
+        Minecraft.getInstance().schedule(() -> MinecraftUtils.sendMessageToClient(
+                WynnExtras.addWynnExtrasPrefix(Component.literal(""))
+                        .append(Component.literal("§e§n[Open build in WEBuilder]").setStyle(Style.EMPTY
                                 .withClickEvent(new ClickEvent.RunCommand("/we builder " + token))))
-                        .append(Text.literal("  "))
-                        .append(Text.literal("§c§n[Disable]").setStyle(Style.EMPTY
+                        .append(Component.literal("  "))
+                        .append(Component.literal("§c§n[Disable]").setStyle(Style.EMPTY
                                 .withClickEvent(new ClickEvent.RunCommand("/we builder toggle"))))));
     }
 
@@ -165,7 +165,7 @@ public final class BuildPlannerFeature {
     }
 
     private static int openAfterChat(Runnable action) {
-        MinecraftClient.getInstance().send(action);
+        Minecraft.getInstance().schedule(action);
         return 1;
     }
 
@@ -175,18 +175,18 @@ public final class BuildPlannerFeature {
 
     public static void open(Screen parent) {
         loadPlannerData(true);
-        openWhenWorkspaceReady(() -> MinecraftClient.getInstance().setScreen(WorkspaceTabs.open(parent)));
+        openWhenWorkspaceReady(() -> Minecraft.getInstance().gui.setScreen(WorkspaceTabs.open(parent)));
     }
 
     public static void open(Screen parent, ToolWorkspaceManager.Type type) {
         loadPlannerData(true);
-        openWhenWorkspaceReady(() -> MinecraftClient.getInstance().setScreen(WorkspaceTabs.open(parent, type)));
+        openWhenWorkspaceReady(() -> Minecraft.getInstance().gui.setScreen(WorkspaceTabs.open(parent, type)));
     }
 
     private static void openWynnBuilderLink(String link) {
         CompletableFuture.allOf(loadPlannerData(true), prepareWorkspaceData())
                 .thenApplyAsync(ignored -> WynnBuilderLinkImporter.importLink(link), DATABASE_EXECUTOR)
-                .whenComplete((imported, error) -> MinecraftClient.getInstance().send(() -> {
+                .whenComplete((imported, error) -> Minecraft.getInstance().schedule(() -> {
                     if (error != null) {
                         Throwable cause = error.getCause() == null ? error : error.getCause();
                         MinecraftUtils.sendMessageToClient(WynnExtras.addWynnExtrasPrefix(
@@ -198,7 +198,7 @@ public final class BuildPlannerFeature {
     }
 
     private static void openWhenWorkspaceReady(Runnable action) {
-        prepareWorkspaceData().whenComplete((ignored, error) -> MinecraftClient.getInstance().send(() -> {
+        prepareWorkspaceData().whenComplete((ignored, error) -> Minecraft.getInstance().schedule(() -> {
             if (error != null) {
                 Throwable cause = error.getCause() == null ? error : error.getCause();
                 MinecraftUtils.sendMessageToClient(WynnExtras.addWynnExtrasPrefix(
@@ -264,7 +264,7 @@ public final class BuildPlannerFeature {
             return updated;
         }, DATABASE_EXECUTOR);
         builderData.thenAccept(updated -> {
-            if (updated) MinecraftClient.getInstance().send(WorkspaceTabs::showDataUpdateNotice);
+            if (updated) Minecraft.getInstance().schedule(WorkspaceTabs::showDataUpdateNotice);
         });
         databaseLoad = CompletableFuture.allOf(items, builderData).whenComplete((ignored, error) -> {
             FETCH_PENDING.set(false);

@@ -1,6 +1,6 @@
 package julianh06.wynnextras.utils.UI;
 
-import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -106,7 +106,7 @@ public abstract class Widget {
         }
     }
 
-    public void draw(DrawContext ctx, int mouseX, int mouseY, float tickDelta, UIUtils ui) {
+    public void draw(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float tickDelta, UIUtils ui) {
         setUi(ui);
         if(!visible || this.ui == null) return;
         hovered = contains(mouseX, mouseY);
@@ -121,9 +121,9 @@ public abstract class Widget {
 
     protected void updateValues() {}
 
-    protected void drawBackground(DrawContext ctx, int mouseX, int mouseY, float tickDelta) { /* override */ }
-    protected abstract void drawContent(DrawContext ctx, int mouseX, int mouseY, float tickDelta);
-    protected void drawForeground(DrawContext ctx, int mouseX, int mouseY, float tickDelta) { /* override */ }
+    protected void drawBackground(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float tickDelta) { /* override */ }
+    protected abstract void drawContent(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float tickDelta);
+    protected void drawForeground(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float tickDelta) { /* override */ }
 
     /**
      * Mouse click event propagation.

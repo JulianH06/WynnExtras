@@ -1,18 +1,15 @@
 #version 330
+#extension GL_ARB_separate_shader_objects : require
 
-#moj_import <minecraft:fog.glsl>
-#moj_import <minecraft:dynamictransforms.glsl>
+#include <minecraft:dynamictransforms.glsl>
 
-// Same as minecraft:core/rendertype_text but with bilinear
 uniform sampler2D Sampler0;
 
-in float sphericalVertexDistance;
-in float cylindricalVertexDistance;
-in vec4 vertexColor;
-in vec2 texCoord0;
-flat in ivec4 glyphRect;
+layout(location = 0) in vec4 vertexColor;
+layout(location = 1) in vec2 texCoord0;
+layout(location = 2) flat in ivec4 glyphRect;
 
-out vec4 fragColor;
+layout(location = 0) out vec4 fragColor;
 
 vec4 fetchTexel(ivec2 pos, ivec2 maxPos) {
     bool knownRect = glyphRect.z > glyphRect.x && glyphRect.w > glyphRect.y;
@@ -61,6 +58,5 @@ void main() {
     if (color.a < 0.01) {
         discard;
     }
-
-    fragColor = apply_fog(color, sphericalVertexDistance, cylindricalVertexDistance, FogEnvironmentalStart, FogEnvironmentalEnd, FogRenderDistanceStart, FogRenderDistanceEnd, FogColor);
+    fragColor = color;
 }

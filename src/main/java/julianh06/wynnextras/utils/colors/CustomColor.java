@@ -1,6 +1,6 @@
 package julianh06.wynnextras.utils.colors;
 
-import net.minecraft.util.Formatting;
+import net.minecraft.ChatFormatting;
 
 import java.awt.Color;
 
@@ -56,9 +56,9 @@ public record CustomColor(int r, int g, int b, int a) {
                 Math.clamp(normalizedBrightness, 0, 1))).withAlpha(alpha);
     }
 
-    public static CustomColor fromChatFormatting(Formatting formatting) {
-        Integer value = formatting == null ? null : formatting.getColorValue();
-        return fromInt(value == null ? 0xFFFFFF : value);
+    public static CustomColor fromChatFormatting(ChatFormatting formatting) {
+        var value = net.minecraft.network.chat.TextColor.fromLegacyFormat(formatting);
+        return fromInt(value == null ? 0xFFFFFF : value.getValue());
     }
 
     public CustomColor withAlpha(float alpha) {

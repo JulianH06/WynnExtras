@@ -7,8 +7,8 @@ import julianh06.wynnextras.utils.UI.Widget;
 import julianh06.wynnextras.utils.colors.CustomColor;
 import julianh06.wynnextras.utils.render.HorizontalAlignment;
 import julianh06.wynnextras.utils.render.VerticalAlignment;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.sound.SoundEvents;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.sounds.SoundEvents;
 
 import java.text.NumberFormat;
 import java.util.ArrayList;
@@ -51,7 +51,7 @@ public class GuildSeasonRewardsWidget extends Widget {
     }
 
     @Override
-    protected void drawContent(DrawContext ctx, int mouseX, int mouseY, float tickDelta) {
+    protected void drawContent(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float tickDelta) {
         ui.drawCenteredText("Season " + season.number() + " Rewards", x + width / 2f, y + 25,
                 CustomColor.fromHexString("FFD966"));
     }
@@ -125,7 +125,7 @@ public class GuildSeasonRewardsWidget extends Widget {
         }
 
         @Override
-        protected void drawContent(DrawContext ctx, int mouseX, int mouseY, float tickDelta) {
+        protected void drawContent(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float tickDelta) {
             ui.drawFixedVanillaPanelButtonFade(x, y, width, height, 10, 2, hovered || active);
             ui.drawCenteredText(label, x + width / 2f, y + height / 2f,
                     active ? CustomColor.fromHexString("FFFF00") : CustomColor.fromHexString("FFFFFF"), 2.4f);
@@ -150,7 +150,7 @@ public class GuildSeasonRewardsWidget extends Widget {
         }
 
         @Override
-        protected void drawContent(DrawContext ctx, int mouseX, int mouseY, float tickDelta) {
+        protected void drawContent(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float tickDelta) {
             ui.drawFixedVanillaPanelButtonFade(x, y, width, height, 10, 2, hovered);
             ui.drawText(formatCondition(reward), x + 18, y + height / 2f,
                     CustomColor.fromHexString("FFD966"), HorizontalAlignment.LEFT, VerticalAlignment.MIDDLE, 2.2f);
@@ -198,12 +198,12 @@ public class GuildSeasonRewardsWidget extends Widget {
         }
 
         @Override
-        protected void drawBackground(DrawContext ctx, int mouseX, int mouseY, float tickDelta) {
+        protected void drawBackground(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float tickDelta) {
             ctx.enableScissor((int) ui.sx(x), (int) ui.sy(y), (int) ui.sx(x + width), (int) ui.sy(y + height));
         }
 
         @Override
-        protected void drawContent(DrawContext ctx, int mouseX, int mouseY, float tickDelta) {
+        protected void drawContent(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float tickDelta) {
             float difference = targetOffset - actualOffset;
             if (Math.abs(difference) < 0.5f || !WynnExtrasConfig.INSTANCE.smoothScrollToggle) {
                 actualOffset = targetOffset;
@@ -221,7 +221,7 @@ public class GuildSeasonRewardsWidget extends Widget {
         }
 
         @Override
-        protected void drawForeground(DrawContext ctx, int mouseX, int mouseY, float tickDelta) {
+        protected void drawForeground(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float tickDelta) {
             ctx.disableScissor();
         }
 
@@ -250,7 +250,7 @@ public class GuildSeasonRewardsWidget extends Widget {
         }
 
         @Override
-        protected void drawContent(DrawContext ctx, int mouseX, int mouseY, float tickDelta) {
+        protected void drawContent(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float tickDelta) {
             currentMouseY = mouseY;
             ui.drawSliderFade(x, y, width, height, 5, PVScreen.DarkModeToggleWidget.fade);
             int thumbHeight = Math.max(40, Math.round(height * height / (height + owner.maxOffset)));
@@ -295,7 +295,7 @@ public class GuildSeasonRewardsWidget extends Widget {
         private boolean held;
 
         @Override
-        protected void drawContent(DrawContext ctx, int mouseX, int mouseY, float tickDelta) {
+        protected void drawContent(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float tickDelta) {
             ui.drawButtonFade(x, y, width, height, 5, hovered || held);
         }
 

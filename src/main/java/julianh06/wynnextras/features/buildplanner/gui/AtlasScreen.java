@@ -1,5 +1,6 @@
 package julianh06.wynnextras.features.buildplanner.gui;
 
+import julianh06.wynnextras.utils.InputUtils;
 import julianh06.wynnextras.features.buildplanner.config.ToolWorkspaceManager;
 import julianh06.wynnextras.features.buildplanner.data.AtlasPageLayout;
 import julianh06.wynnextras.features.buildplanner.data.AtlasSearch;
@@ -21,16 +22,16 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
-import net.minecraft.client.gui.Click;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gl.RenderPipelines;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.input.CharInput;
-import net.minecraft.client.input.KeyInput;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.ChatFormatting;
+import net.minecraft.resources.Identifier;
 
 final class AtlasScreen extends PlannerScreen {
     private static final int PANEL_TOP = WorkspaceTabs.contentTop(2);
@@ -89,7 +90,7 @@ final class AtlasScreen extends PlannerScreen {
     private boolean skipNextRefresh;
 
     AtlasScreen(Screen parent, String tabId) {
-        super(Text.literal("Atlas"));
+        super(Component.literal("Atlas"));
         this.parent = parent;
         this.tabId = tabId;
         state = workspace.find(tabId).atlas();
@@ -111,7 +112,7 @@ final class AtlasScreen extends PlannerScreen {
         skipNextRefresh = false;
         super.init();
         for (TextInputWidget field : inputFields) removeRootWidget(field);
-        clearChildren();
+        clearWidgets();
         controls.clear();
         labels.clear();
         icons.clear();
@@ -125,7 +126,7 @@ final class AtlasScreen extends PlannerScreen {
             catch (IllegalArgumentException ignored) {}
         }, false);
         fixed(new ThemedButton(14, HEADER_TOP, 162, CONTROL_HEIGHT,
-                Text.literal(state.ingredients() ? "Item Searching" : "Ingredient Searching"),
+                Component.literal(state.ingredients() ? "Item Searching" : "Ingredient Searching"),
                 () -> { state = AtlasState.defaults(!state.ingredients()); rebuild(true); })
                 .setTextScale(CONTROL_TEXT_SCALE));
         int leftHeight = state.ingredients() ? 282 : 250;
@@ -138,13 +139,13 @@ final class AtlasScreen extends PlannerScreen {
         int searchWidth = w - 100 - (loreButtonWidth == 0 ? 0 : loreButtonWidth + 8);
         field(0, 22, searchWidth, state.query(), state.ingredients() ? "Ingredient name" : "Item name or effect",
                 value -> updateInputs(value, state.category(), state.rarity(), state.filters(), state.excluded(), state.strings()));
-        button(searchWidth + 8, 22, 92, CONTROL_HEIGHT, Text.literal("Reset"), () -> {
+        button(searchWidth + 8, 22, 92, CONTROL_HEIGHT, Component.literal("Reset"), () -> {
             state = AtlasState.defaults(state.ingredients());
             rebuild(true);
         });
         if (!state.ingredients()) {
             button(searchWidth + 108, 22, loreButtonWidth, CONTROL_HEIGHT,
-                    Text.literal("Item Lore: " + (showLore ? "On" : "Off")), () -> {
+                    Component.literal("Item Lore: " + (showLore ? "On" : "Off")), () -> {
                         showLore = !showLore;
                         cardCache.clear();
                         rebuild(false);
@@ -161,7 +162,7 @@ final class AtlasScreen extends PlannerScreen {
                 int cellWidth = right - x - (column == 1 ? 0 : 8);
                 int y = 91 + i / 2 * 34;
                 boolean selected = selected(state.category(), type);
-                button(x, y, cellWidth, CONTROL_HEIGHT, Text.empty(), () -> toggle(false, type));
+                button(x, y, cellWidth, CONTROL_HEIGHT, Component.empty(), () -> toggle(false, type));
                 professionIcons.add(new ProfessionIcon(type, x, y, cellWidth, selected));
             }
         } else {
@@ -172,8 +173,8 @@ final class AtlasScreen extends PlannerScreen {
                 int right = (column + 1) * w / 6;
                 int cellWidth = right - x - (column == 5 ? 0 : 6);
                 int y = 91 + (i / 6) * 44;
-                var button = button(x, y, cellWidth, 38, Text.empty(), () -> toggle(false, type));
-                button.setHoverText(Text.literal(display(type)));
+                var button = button(x, y, cellWidth, 38, Component.empty(), () -> toggle(false, type));
+                button.setHoverText(Component.literal(display(type)));
                 icons.add(new Icon(type, x, y, cellWidth, selected(state.category(), type)));
             }
         }
@@ -187,17 +188,17 @@ final class AtlasScreen extends PlannerScreen {
             int cellWidth = right - x - (i == rarities.size() - 1 ? 0 : 5);
             boolean selected = selected(state.rarity(), rarity);
             int color = rarity.equals("normal") ? UiTheme.TEXT : ToolItemCards.color(rarity);
-            Text text = state.ingredients()
+            Component text = state.ingredients()
                     ? ingredientStars(Integer.parseInt(rarity), selected)
                     : fitted(display(rarity), cellWidth, CONTROL_TEXT_SCALE).copy()
-                            .styled(style -> style.withColor(selected ? color : UiTheme.DISABLED));
+                            .withStyle(style -> style.withColor(selected ? color : UiTheme.DISABLED));
             var rarityButton = button(x, rarityY + 27, cellWidth, CONTROL_HEIGHT, text,
                     () -> toggle(true, rarity));
             if (state.ingredients()) rarityButton.setSelectedHoverHighlight(selected);
         }
         buildFilters(rowHeight);
         int y = height - 36;
-        fixed(new ThemedButton(width - 178, y, 162, 26, Text.literal("Close"), this::close)
+        fixed(new ThemedButton(width - 178, y, 162, 26, Component.literal("Close"), this::onClose)
                 .setTextScale(CONTROL_TEXT_SCALE));
         if (refresh) refreshResults();
         positionControls();
@@ -229,7 +230,7 @@ final class AtlasScreen extends PlannerScreen {
                     var list = new ArrayList<>(state.filters());
                     list.add(new AtlasState.NumericFilter(key));
                     updateLists(list, state.excluded(), state.strings());
-                })).setHoverText(Text.literal("Limit a stat and use it to order the results"));
+                })).setHoverText(Component.literal("Limit a stat and use it to order the results"));
         int nextAddX = x + addButtonWidth + 6;
         if (!state.ingredients()) {
             button(nextAddX, y, addButtonWidth, CONTROL_HEIGHT,
@@ -237,7 +238,7 @@ final class AtlasScreen extends PlannerScreen {
                         var list = new ArrayList<>(state.strings());
                         list.add(filter);
                         updateLists(state.filters(), state.excluded(), list);
-                    })).setHoverText(Text.literal("Filter by Major ID, attack speed, or restriction"));
+                    })).setHoverText(Component.literal("Filter by Major ID, attack speed, or restriction"));
             nextAddX += addButtonWidth + 6;
         }
         button(nextAddX, y, w - (nextAddX - x), CONTROL_HEIGHT,
@@ -245,7 +246,7 @@ final class AtlasScreen extends PlannerScreen {
                     var list = new ArrayList<>(state.excluded());
                     if (!list.contains(key)) list.add(key);
                     updateLists(state.filters(), list, state.strings());
-                })).setHoverText(Text.literal("Hide items that have the selected stat."));
+                })).setHoverText(Component.literal("Hide items that have the selected stat."));
         y += 42;
         if (state.filters().isEmpty() && state.excluded().isEmpty()
                 && (state.ingredients() || state.strings().isEmpty())) {
@@ -276,24 +277,24 @@ final class AtlasScreen extends PlannerScreen {
                 list.set(index, new AtlasState.NumericFilter(current.key(), current.minimum(), current.maximum(),
                         !current.descending()));
                 updateLists(list, state.excluded(), state.strings());
-            }).setHoverText(Text.literal("Switch between highest and lowest values first"));
-            button(x + selectorWidth + 100, y, 28, CONTROL_HEIGHT, Text.literal("^"), () -> {
+            }).setHoverText(Component.literal("Switch between highest and lowest values first"));
+            button(x + selectorWidth + 100, y, 28, CONTROL_HEIGHT, Component.literal("^"), () -> {
                 if (index == 0) return;
                 var list = new ArrayList<>(state.filters());
                 java.util.Collections.swap(list, index, index - 1);
                 updateLists(list, state.excluded(), state.strings());
-            }).setHoverText(Text.literal("Give this stat a higher sorting priority"));
-            button(x + selectorWidth + 134, y, 28, CONTROL_HEIGHT, Text.literal("v"), () -> {
+            }).setHoverText(Component.literal("Give this stat a higher sorting priority"));
+            button(x + selectorWidth + 134, y, 28, CONTROL_HEIGHT, Component.literal("v"), () -> {
                 if (index == state.filters().size() - 1) return;
                 var list = new ArrayList<>(state.filters());
                 java.util.Collections.swap(list, index, index + 1);
                 updateLists(list, state.excluded(), state.strings());
-            }).setHoverText(Text.literal("Give this stat a lower sorting priority"));
-            button(x + selectorWidth + 168, y, 28, CONTROL_HEIGHT, Text.literal("x"), () -> {
+            }).setHoverText(Component.literal("Give this stat a lower sorting priority"));
+            button(x + selectorWidth + 168, y, 28, CONTROL_HEIGHT, Component.literal("x"), () -> {
                 var list = new ArrayList<>(state.filters());
                 list.remove(index);
                 updateLists(list, state.excluded(), state.strings());
-            }).setHoverText(Text.literal("Remove this stat filter"));
+            }).setHoverText(Component.literal("Remove this stat filter"));
             int by = y + 34;
             int boundWidth = (w - 74) / 2;
             label(x, by + 8, "Min:");
@@ -317,11 +318,11 @@ final class AtlasScreen extends PlannerScreen {
                 list.set(index, chosen);
                 updateLists(state.filters(), list, state.strings());
             }));
-            button(x + w - 32, y, 32, CONTROL_HEIGHT, Text.literal("x"), () -> {
+            button(x + w - 32, y, 32, CONTROL_HEIGHT, Component.literal("x"), () -> {
                 var list = new ArrayList<>(state.excluded());
                 list.remove(index);
                 updateLists(state.filters(), list, state.strings());
-            }).setHoverText(Text.literal("Remove this stat filter"));
+            }).setHoverText(Component.literal("Remove this stat filter"));
             y += 35;
         }
         if (state.ingredients()) return;
@@ -347,7 +348,7 @@ final class AtlasScreen extends PlannerScreen {
                 var list = new ArrayList<>(state.strings());
                 list.set(index, new AtlasState.StringFilter(filter.key(), filter.value(), !filter.excluded()));
                 updateLists(state.filters(), state.excluded(), list);
-            }).setHoverText(Text.literal(filter.excluded()
+            }).setHoverText(Component.literal(filter.excluded()
                     ? "Show items without this property" : "Show items with this property"));
             int valueX = x + selectorWidth + modeWidth + 12;
             int valueWidth = w - selectorWidth - modeWidth - 50;
@@ -369,11 +370,11 @@ final class AtlasScreen extends PlannerScreen {
                                     state.excluded(), list);
                         });
             }
-            button(x + w - 32, y, 32, CONTROL_HEIGHT, Text.literal("x"), () -> {
+            button(x + w - 32, y, 32, CONTROL_HEIGHT, Component.literal("x"), () -> {
                 var list = new ArrayList<>(state.strings());
                 list.remove(index);
                 updateLists(state.filters(), state.excluded(), list);
-            }).setHoverText(Text.literal("Remove this item property filter"));
+            }).setHoverText(Component.literal("Remove this item property filter"));
             y += 35;
         }
     }
@@ -412,7 +413,7 @@ final class AtlasScreen extends PlannerScreen {
             options.add(new AtlasState.StringFilter(property.key(), property.value()));
             choices.add(new CraftingChoiceScreen.Choice(id, property.label(), property.description(), property.group()));
         }
-        client.setScreen(new CraftingChoiceScreen(this, "Choose item property", choices,
+        minecraft.gui.setScreen(new CraftingChoiceScreen(this, "Choose item property", choices,
                 choice -> selected.accept(options.get(choice.id())), true, true));
     }
 
@@ -423,7 +424,7 @@ final class AtlasScreen extends PlannerScreen {
             PropertyOption value = values.get(index);
             choices.add(new CraftingChoiceScreen.Choice(index, value.label(), value.description()));
         }
-        client.setScreen(new CraftingChoiceScreen(this, "Choose " + AtlasSearch.label(key), choices,
+        minecraft.gui.setScreen(new CraftingChoiceScreen(this, "Choose " + AtlasSearch.label(key), choices,
                 choice -> selected.accept(values.get(choice.id()).value()), key.equals("majorId")));
     }
 
@@ -480,16 +481,16 @@ final class AtlasScreen extends PlannerScreen {
                     ? new CraftingChoiceScreen.Choice(i, AtlasSearch.label(key), key, AtlasSearch.group(key))
                     : new CraftingChoiceScreen.Choice(i, AtlasSearch.label(key), key));
         }
-        client.setScreen(new CraftingChoiceScreen(this, title, choices, choice -> selected.accept(keys.get(choice.id())), false));
+        minecraft.gui.setScreen(new CraftingChoiceScreen(this, title, choices, choice -> selected.accept(keys.get(choice.id())), false));
     }
 
     private void selectionHeader(String title, int y, boolean rarity) {
         int w = layout.columnWidth();
         label(0, y + 6, title);
-        button(w - 112, y, 50, 24, Text.literal("All"), () -> setSelection(rarity, ""));
-        var none = button(w - 56, y, 56, 24, Text.literal("None"), () -> setSelection(rarity, "~none"));
+        button(w - 112, y, 50, 24, Component.literal("All"), () -> setSelection(rarity, ""));
+        var none = button(w - 56, y, 56, 24, Component.literal("None"), () -> setSelection(rarity, "~none"));
         if (rarity && !state.ingredients()) {
-            none.setHoverText(Text.literal("Clear rarity selection. No selected rarities shows all rarities."));
+            none.setHoverText(Component.literal("Clear rarity selection. No selected rarities shows all rarities."));
         }
     }
 
@@ -532,33 +533,33 @@ final class AtlasScreen extends PlannerScreen {
         init();
     }
 
-    private Text fitted(String value, int width) {
+    private Component fitted(String value, int width) {
         return fitted(value, width, 1.0F);
     }
 
-    private Text fitted(String value, int width, float scale) {
+    private Component fitted(String value, int width, float scale) {
         int logicalWidth = Math.round((width - 8) / scale);
-        return Text.literal(textRenderer.getWidth(value) <= logicalWidth ? value
-                : textRenderer.trimToWidth(value,
-                        Math.max(1, logicalWidth - textRenderer.getWidth("..."))) + "...");
+        return Component.literal(font.width(value) <= logicalWidth ? value
+                : font.plainSubstrByWidth(value,
+                        Math.max(1, logicalWidth - font.width("..."))) + "...");
     }
 
     private static String display(String value) {
         return Character.toUpperCase(value.charAt(0)) + value.substring(1).toLowerCase(Locale.ROOT);
     }
 
-    private static Text ingredientStars(int tier, boolean selected) {
-        var stars = Text.empty();
-        Formatting color = switch (tier) {
-            case 1 -> Formatting.YELLOW;
-            case 2 -> Formatting.LIGHT_PURPLE;
-            case 3 -> Formatting.AQUA;
-            default -> Formatting.GRAY;
+    private static Component ingredientStars(int tier, boolean selected) {
+        var stars = Component.empty();
+        ChatFormatting color = switch (tier) {
+            case 1 -> ChatFormatting.YELLOW;
+            case 2 -> ChatFormatting.LIGHT_PURPLE;
+            case 3 -> ChatFormatting.AQUA;
+            default -> ChatFormatting.GRAY;
         };
         for (int star = 0; star < 3; star++) {
-            stars.append(Text.literal("✫").formatted(star < tier
-                    ? selected ? color : Formatting.GRAY
-                    : Formatting.DARK_GRAY));
+            stars.append(Component.literal("✫").withStyle(star < tier
+                    ? selected ? color : ChatFormatting.GRAY
+                    : ChatFormatting.DARK_GRAY));
         }
         return stars;
     }
@@ -568,7 +569,7 @@ final class AtlasScreen extends PlannerScreen {
         return addButton(button);
     }
 
-    private ThemedButton button(int x, int y, int w, int h, Text title, Runnable action) {
+    private ThemedButton button(int x, int y, int w, int h, Component title, Runnable action) {
         var button = new AtlasControlButton(layout.left() + x, BODY_TOP + y, w, h, title, action)
                 .setTextScale(CONTROL_TEXT_SCALE);
         controls.add(new Control(addButton(button), y, 1));
@@ -622,7 +623,7 @@ final class AtlasScreen extends PlannerScreen {
         prepareResultCards();
         scroll.clamp(0, maxScroll);
         CompletableFuture.supplyAsync(() -> AtlasSearch.search(requestedCatalog, requestedState), SEARCH_EXECUTOR)
-                .whenComplete((found, failure) -> client.execute(() -> {
+                .whenComplete((found, failure) -> minecraft.execute(() -> {
                     if (request != searchRequest) return;
                     searching = false;
                     if (failure == null) {
@@ -660,8 +661,8 @@ final class AtlasScreen extends PlannerScreen {
         while (nextCardIndex + visuals.size() < results.size() && visuals.size() < MAX_CARDS_PER_ROW) {
             AtlasSearch.Entry entry = results.get(nextCardIndex + visuals.size());
             WynnItemTooltip.Card visual = cardCache.computeIfAbsent(entry.id(), ignored -> entry.item() != null
-                    ? WynnItemTooltip.itemCard(textRenderer, entry.item(), showLore)
-                    : WynnItemTooltip.ingredientCard(textRenderer, entry.ingredient()));
+                    ? WynnItemTooltip.itemCard(font, entry.item(), showLore)
+                    : WynnItemTooltip.ingredientCard(font, entry.ingredient()));
             int candidateWidth = rowWidth + (visuals.isEmpty() ? 0 : AtlasPageLayout.RESULT_GAP)
                     + visual.width(CARD_SCALE);
             if (!visuals.isEmpty() && candidateWidth > layout.width()) break;
@@ -697,7 +698,7 @@ final class AtlasScreen extends PlannerScreen {
     }
 
     @Override
-    protected void drawPlannerContent(DrawContext context, int mouseX, int mouseY, float delta) {
+    protected void drawPlannerContent(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         ui.fill(0, 0, width, height, UiTheme.BACKGROUND);
         UiTheme.drawPanel(context, ui, 8, PANEL_TOP, width - 16, height - PANEL_TOP - 2);
         offset = Math.round(scroll.update(delta));
@@ -707,7 +708,7 @@ final class AtlasScreen extends PlannerScreen {
         }
         ui.enableScissor(12, BODY_TOP, width - 12, height - BODY_BOTTOM);
         try {
-            for (Label label : labels) drawScaledText(Text.literal(label.text()), layout.left() + label.x(),
+            for (Label label : labels) drawScaledText(Component.literal(label.text()), layout.left() + label.x(),
                     BODY_TOP + label.y() - offset, UiTheme.TEXT, LABEL_TEXT_SCALE);
             String resultStatus = !workspace.error().isEmpty() ? workspace.error() : !error.isEmpty() ? error
                     : !state.ingredients() && !database.isReady()
@@ -724,7 +725,7 @@ final class AtlasScreen extends PlannerScreen {
                 int y = BODY_TOP + card.y() - offset;
                 if (y + card.height() < BODY_TOP || y > height - BODY_BOTTOM) continue;
                 int x = layout.left() + card.x();
-                card.visual().render(context, textRenderer, x, y, CARD_SCALE);
+                card.visual().render(context, font, x, y, CARD_SCALE);
             }
             renderVanillaChildren(context, mouseX, mouseY, delta);
             for (Icon icon : icons) {
@@ -736,12 +737,12 @@ final class AtlasScreen extends PlannerScreen {
             for (ProfessionIcon icon : professionIcons) {
                 int x = layout.left() + icon.x();
                 int y = BODY_TOP + icon.y() - offset;
-                ui.drawTexture(RenderPipelines.GUI_TEXTURED, professionTexture(icon.type()),
+                ui.drawTexture(GuiPipeline.TEXTURED, professionTexture(icon.type()),
                         x + 6, y + 2, 0, 0, 24, 24, 500, 500, 500, 500);
                 if (!icon.selected()) {
                     ui.fill(x + 1, y + 1, x + icon.width() - 1, y + CONTROL_HEIGHT - 1, 0x88000000);
                 }
-                drawScaledText(Text.literal(display(icon.type())), x + 38, y + 8,
+                drawScaledText(Component.literal(display(icon.type())), x + 38, y + 8,
                         icon.selected() ? UiTheme.TEXT : UiTheme.DISABLED, CONTROL_TEXT_SCALE);
             }
         } finally { ui.disableScissor(); }
@@ -756,30 +757,30 @@ final class AtlasScreen extends PlannerScreen {
         }
     }
 
-    private void drawScaledText(Text text, int x, int y, int color, float scale) {
+    private void drawScaledText(Component text, int x, int y, int color, float scale) {
         ui.pushMatrix();
         ui.translate(x, y);
         ui.scale(scale, scale);
-        ui.drawTextWithShadow(textRenderer, text, 0, 0, color);
+        ui.drawTextWithShadow(font, text, 0, 0, color);
         ui.popMatrix();
     }
 
     private static Identifier professionTexture(String profession) {
-        return Identifier.of("wynnextras", "textures/gui/profileviewer/rankingicons/"
+        return Identifier.fromNamespaceAndPath("wynnextras", "textures/gui/profileviewer/rankingicons/"
                 + profession.toLowerCase(Locale.ROOT) + ".png");
     }
 
     @Override
-    public boolean mouseClicked(Click click, boolean doubled) {
+    public boolean mouseClicked(MouseButtonEvent click, boolean doubled) {
         if (itemDetails != null) {
-            Click logical = logicalClick(click);
-            itemDetails.mouseClicked(logical.x(), logical.y(), logical.button());
+            MouseButtonEvent logical = logicalClick(click);
+            itemDetails.mouseClicked(logical.x(), logical.y(), InputUtils.button(logical.button()));
             return true;
         }
         clearUiFocus();
-        Click logical = logicalClick(click);
-        if (scrollbar.mouseClicked(logical.x(), logical.y(), logical.button())) return true;
-        if (logical.button() == 0 && logical.y() >= BODY_TOP && logical.y() < height - BODY_BOTTOM) {
+        MouseButtonEvent logical = logicalClick(click);
+        if (scrollbar.mouseClicked(logical.x(), logical.y(), InputUtils.button(logical.button()))) return true;
+        if (InputUtils.button(logical.button()) == 0 && logical.y() >= BODY_TOP && logical.y() < height - BODY_BOTTOM) {
             for (Card card : cards) {
                 double x = logical.x() - layout.left();
                 double y = logical.y() - BODY_TOP + offset;
@@ -797,40 +798,40 @@ final class AtlasScreen extends PlannerScreen {
     }
 
     @Override
-    public boolean mouseDragged(Click click, double deltaX, double deltaY) {
-        Click logical = logicalClick(click);
+    public boolean mouseDragged(MouseButtonEvent click, double deltaX, double deltaY) {
+        MouseButtonEvent logical = logicalClick(click);
         if (itemDetails != null) {
-            itemDetails.mouseDragged(logical.x(), logical.y(), logical.button(),
+            itemDetails.mouseDragged(logical.x(), logical.y(), InputUtils.button(logical.button()),
                     deltaX / matrixScale, deltaY / matrixScale);
             return true;
         }
-        if (scrollbar.mouseDragged(logical.x(), logical.y(), logical.button(),
+        if (scrollbar.mouseDragged(logical.x(), logical.y(), InputUtils.button(logical.button()),
                 deltaX / matrixScale, deltaY / matrixScale)) return true;
         return super.mouseDragged(click, deltaX, deltaY);
     }
 
     @Override
-    public boolean mouseReleased(Click click) {
-        Click logical = logicalClick(click);
+    public boolean mouseReleased(MouseButtonEvent click) {
+        MouseButtonEvent logical = logicalClick(click);
         if (itemDetails != null) {
-            itemDetails.mouseReleased(logical.x(), logical.y(), logical.button());
+            itemDetails.mouseReleased(logical.x(), logical.y(), InputUtils.button(logical.button()));
             return true;
         }
-        if (scrollbar.mouseReleased(logical.x(), logical.y(), logical.button())) return true;
+        if (scrollbar.mouseReleased(logical.x(), logical.y(), InputUtils.button(logical.button()))) return true;
         return super.mouseReleased(click);
     }
 
     @Override
-    public boolean keyPressed(KeyInput input) {
+    public boolean keyPressed(KeyEvent input) {
         if (itemDetails != null
-                && itemDetails.keyPressed(input.key(), input.scancode(), input.modifiers())) return true;
+                && itemDetails.keyPressed(input.key(), input.keycode(), input.modifiers())) return true;
         return super.keyPressed(input);
     }
 
     @Override
-    public boolean charTyped(CharInput input) {
+    public boolean charTyped(CharacterEvent input) {
         if (itemDetails != null
-                && itemDetails.charTyped((char) input.codepoint(), input.modifiers())) return true;
+                && itemDetails.charTyped((char) input.codepoint(), org.lwjgl.sdl.SDLKeyboard.SDL_GetModState())) return true;
         return super.charTyped(input);
     }
 
@@ -854,19 +855,19 @@ final class AtlasScreen extends PlannerScreen {
         if (ticks % 40 == 0) save();
     }
     @Override public void removed() { save(); super.removed(); }
-    @Override public void close() {
+    @Override public void onClose() {
         if (itemDetails != null) {
             itemDetails = null;
             return;
         }
-        client.setScreen(parent);
+        minecraft.gui.setScreen(parent);
     }
 
     private record Card(AtlasSearch.Entry entry, WynnItemTooltip.Card visual,
             int x, int y, int width, int height) {}
 
     private final class AtlasControlButton extends ThemedButton {
-        private AtlasControlButton(int x, int y, int width, int height, Text message, Runnable action) {
+        private AtlasControlButton(int x, int y, int width, int height, Component message, Runnable action) {
             super(x, y, width, height, message, action);
         }
 
@@ -887,7 +888,7 @@ final class AtlasScreen extends PlannerScreen {
         }
 
         @Override
-        public void draw(DrawContext context, int mouseX, int mouseY, float delta, UIUtils ui) {
+        public void draw(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta, UIUtils ui) {
             if (!clipped) {
                 super.draw(context, mouseX, mouseY, delta, ui);
                 return;

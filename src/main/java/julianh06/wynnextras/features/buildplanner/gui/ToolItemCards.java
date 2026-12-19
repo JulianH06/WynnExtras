@@ -5,13 +5,13 @@ import julianh06.wynnextras.features.buildplanner.data.ItemInspection;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.text.Text;
+import net.minecraft.client.gui.Font;
+import net.minecraft.network.chat.Component;
 
 final class ToolItemCards {
     private ToolItemCards() {}
 
-    static ItemInspectionCard.Embedded ingredient(TextRenderer font, CraftedItemCodec.Ingredient ingredient, int width) {
+    static ItemInspectionCard.Embedded ingredient(Font font, CraftedItemCodec.Ingredient ingredient, int width) {
         List<ItemInspection.Row> rows = new ArrayList<>(ingredient.rows());
         if (ingredient.id() == 4000) {
             rows.add(row("Empty ingredient slot.", "", ItemInspection.Kind.NOTE));
@@ -24,7 +24,7 @@ final class ToolItemCards {
             }
         }
         String name = ingredient.name() + (ingredient.id() == 4000 ? "" : " [" + "\u272B".repeat(ingredient.tier()) + "]");
-        return ItemInspectionCard.embedded(font, Text.literal(name), rows, width,
+        return ItemInspectionCard.embedded(font, Component.literal(name), rows, width,
                 color(Integer.toString(ingredient.tier())), false);
     }
 

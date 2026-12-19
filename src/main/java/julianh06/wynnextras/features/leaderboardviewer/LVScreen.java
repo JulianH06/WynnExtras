@@ -10,11 +10,11 @@ import julianh06.wynnextras.utils.UI.TextInputWidget;
 import julianh06.wynnextras.utils.UI.UIUtils;
 import julianh06.wynnextras.utils.UI.Widget;
 import julianh06.wynnextras.utils.colors.CustomColor;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -44,21 +44,21 @@ public class LVScreen extends WEScreen {
     private long nextAutoRefreshAt = System.currentTimeMillis() + AUTO_REFRESH_INTERVAL_MS;
     private String refreshLeaderboardId;
 
-    static Identifier backgroundTexture = Identifier.of("wynnextras", "textures/gui/leaderboardviewer/background.png");
-    static Identifier backgroundTextureDark = Identifier.of("wynnextras", "textures/gui/leaderboardviewer/background_dark.png");
-    static Identifier signLeftTexture = Identifier.of("wynnextras", "textures/gui/leaderboardviewer/sign_left.png");
-    static Identifier signMiddleTexture = Identifier.of("wynnextras", "textures/gui/leaderboardviewer/sign_middle.png");
-    static Identifier signRightTexture = Identifier.of("wynnextras", "textures/gui/leaderboardviewer/sign_right.png");
-    static Identifier signLeftTextureDark = Identifier.of("wynnextras", "textures/gui/leaderboardviewer/sign_left_dark.png");
-    static Identifier signMiddleTextureDark = Identifier.of("wynnextras", "textures/gui/leaderboardviewer/sign_middle_dark.png");
-    static Identifier signRightTextureDark = Identifier.of("wynnextras", "textures/gui/leaderboardviewer/sign_right_dark.png");
+    static Identifier backgroundTexture = Identifier.fromNamespaceAndPath("wynnextras", "textures/gui/leaderboardviewer/background.png");
+    static Identifier backgroundTextureDark = Identifier.fromNamespaceAndPath("wynnextras", "textures/gui/leaderboardviewer/background_dark.png");
+    static Identifier signLeftTexture = Identifier.fromNamespaceAndPath("wynnextras", "textures/gui/leaderboardviewer/sign_left.png");
+    static Identifier signMiddleTexture = Identifier.fromNamespaceAndPath("wynnextras", "textures/gui/leaderboardviewer/sign_middle.png");
+    static Identifier signRightTexture = Identifier.fromNamespaceAndPath("wynnextras", "textures/gui/leaderboardviewer/sign_right.png");
+    static Identifier signLeftTextureDark = Identifier.fromNamespaceAndPath("wynnextras", "textures/gui/leaderboardviewer/sign_left_dark.png");
+    static Identifier signMiddleTextureDark = Identifier.fromNamespaceAndPath("wynnextras", "textures/gui/leaderboardviewer/sign_middle_dark.png");
+    static Identifier signRightTextureDark = Identifier.fromNamespaceAndPath("wynnextras", "textures/gui/leaderboardviewer/sign_right_dark.png");
 
     protected LVScreen() {
         this(null);
     }
 
     protected LVScreen(String initialLeaderboardId) {
-        super(Text.of("leaderboard viewer"));
+        super(Component.nullToEmpty("leaderboard viewer"));
         currentType = initialLeaderboardId == null ? SESSION_STATE.currentType : Type.Player;
 
         int j = 0;
@@ -75,14 +75,14 @@ public class LVScreen extends WEScreen {
             WynncraftApiHandler.fetchPlayerData(playerName).thenAccept(playerData -> {
                 if (playerData == null) return;
                 Guild guild = playerData.getGuild();
-                MinecraftClient.getInstance().execute(() -> setOwnIdentity(
+                Minecraft.getInstance().execute(() -> setOwnIdentity(
                         playerName,
                         guild == null ? null : guild.getName(),
                         guild == null ? null : guild.getPrefix()));
             });
         }
         LeaderboardService.fetchLeaderboardTypes().thenAccept(types ->
-                MinecraftClient.getInstance().execute(() -> {
+                Minecraft.getInstance().execute(() -> {
                     TypeWidget guildWidget = typeWidgets.get(Type.Guild);
                     guildWidget.setCategories(LeaderboardCatalog.guildCategories(types));
                     TypeWidget.State savedGuildState = SESSION_STATE.states.get(Type.Guild);
@@ -96,7 +96,7 @@ public class LVScreen extends WEScreen {
                     }
                 }));
         GuildSeasonService.fetchSeasons().thenAccept(seasons ->
-                MinecraftClient.getInstance().execute(() ->
+                Minecraft.getInstance().execute(() ->
                         typeWidgets.get(Type.Guild).setGuildSeasons(seasons)));
         if (initialLeaderboardId != null) {
             for (Type type : Type.values()) {
@@ -156,17 +156,17 @@ public class LVScreen extends WEScreen {
     }
 
     @Override
-    protected void drawContent(DrawContext ctx, int mouseX, int mouseY, float tickDelta) {
+    protected void drawContent(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float tickDelta) {
         int xStart = getLogicalWidth() / 2 - 900;
         int yStart = getLogicalHeight() / 2 - 375;
         PVScreen.DarkModeToggleWidget.drawImageWithFade(backgroundTextureDark, backgroundTexture, xStart, yStart, 1800, 750, ui);
     }
 
     @Override
-    protected void drawForeground(DrawContext ctx, int mouseX, int mouseY, float tickDelta) {
+    protected void drawForeground(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float tickDelta) {
         for (TypeButtonWidget button : typeButtonWidgets) {
             if (!button.isHovered()) continue;
-            TextInputWidget.drawFittingTooltip(ctx, List.of(Text.of(button.type.name())), mouseX, mouseY);
+            TextInputWidget.drawFittingTooltip(ctx, List.of(Component.nullToEmpty(button.type.name())), mouseX, mouseY);
             return;
         }
     }
@@ -247,7 +247,7 @@ public class LVScreen extends WEScreen {
 
     private class AutoRefreshWidget extends Widget {
         @Override
-        protected void drawContent(DrawContext ctx, int mouseX, int mouseY, float tickDelta) {
+        protected void drawContent(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float tickDelta) {
             long remaining = Math.max(0, nextAutoRefreshAt - System.currentTimeMillis());
             long seconds = (remaining + 999) / 1000;
             drawDynamicSign(ui, x, y - 8, width, height);
@@ -266,7 +266,7 @@ public class LVScreen extends WEScreen {
         }
 
         @Override
-        protected void drawContent(DrawContext ctx, int mouseX, int mouseY, float tickDelta) {
+        protected void drawContent(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float tickDelta) {
             drawDynamicSign(ui, x, y - 8, width, height);
             ui.drawCenteredText(label, x + width / 2f, y + height / 2f,
                     CustomColor.fromHexString(hovered ? "FFD966" : "FFFFFF"), 2.3f);
@@ -281,15 +281,15 @@ public class LVScreen extends WEScreen {
     }
 
     public static class TypeButtonWidget extends Widget {
-        static Identifier guildTexture = Identifier.of("wynnextras", "textures/gui/leaderboardviewer/guild_icon.png");
-        static Identifier playerTexture = Identifier.of("wynnextras", "textures/gui/leaderboardviewer/player_icon.png");
-        static Identifier gamemodeTexture = Identifier.of("wynnextras", "textures/gui/leaderboardviewer/gamemode_icon.png");
+        static Identifier guildTexture = Identifier.fromNamespaceAndPath("wynnextras", "textures/gui/leaderboardviewer/guild_icon.png");
+        static Identifier playerTexture = Identifier.fromNamespaceAndPath("wynnextras", "textures/gui/leaderboardviewer/player_icon.png");
+        static Identifier gamemodeTexture = Identifier.fromNamespaceAndPath("wynnextras", "textures/gui/leaderboardviewer/gamemode_icon.png");
 
-        static Identifier playerTabTexture = Identifier.of("wynnextras", "textures/gui/leaderboardviewer/tab.png");
-        static Identifier longPlayerTabTexture = Identifier.of("wynnextras", "textures/gui/leaderboardviewer/tab_long.png");
+        static Identifier playerTabTexture = Identifier.fromNamespaceAndPath("wynnextras", "textures/gui/leaderboardviewer/tab.png");
+        static Identifier longPlayerTabTexture = Identifier.fromNamespaceAndPath("wynnextras", "textures/gui/leaderboardviewer/tab_long.png");
 
-        static Identifier playerTabTextureDark = Identifier.of("wynnextras", "textures/gui/leaderboardviewer/tab_dark.png");
-        static Identifier longPlayerTabTextureDark = Identifier.of("wynnextras", "textures/gui/leaderboardviewer/tab_long_dark.png");
+        static Identifier playerTabTextureDark = Identifier.fromNamespaceAndPath("wynnextras", "textures/gui/leaderboardviewer/tab_dark.png");
+        static Identifier longPlayerTabTextureDark = Identifier.fromNamespaceAndPath("wynnextras", "textures/gui/leaderboardviewer/tab_long_dark.png");
 
         int index;
         Type type;
@@ -303,7 +303,7 @@ public class LVScreen extends WEScreen {
         }
 
         @Override
-        protected void drawContent(DrawContext ctx, int mouseX, int mouseY, float tickDelta) {
+        protected void drawContent(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float tickDelta) {
             if(this.ui == null) return;
 
             boolean active = type == parent.currentType;

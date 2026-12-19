@@ -4,12 +4,12 @@ import julianh06.wynnextras.compat.wynntils.WynntilsCustomModelAdapter;
 import julianh06.wynnextras.features.buildplanner.data.WynnItem;
 import java.util.List;
 import java.util.Locale;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.component.type.CustomModelDataComponent;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.registry.Registries;
-import net.minecraft.util.Identifier;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.component.CustomModelData;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 
 final class PlannerItemIcons {
     private PlannerItemIcons() {}
@@ -32,12 +32,12 @@ final class PlannerItemIcons {
         });
         if (item.iconId() == null || item.iconId().isBlank()) return fallback;
         try {
-            ItemStack stack = new ItemStack(Registries.ITEM.get(Identifier.of(item.iconId())));
+            ItemStack stack = new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse(item.iconId())));
             if (stack.isEmpty()) return fallback;
             float modelData = WynntilsCustomModelAdapter.getFloat(item.iconModel())
                     .orElse((float) item.customModelData());
             if (modelData > 0) {
-                stack.set(DataComponentTypes.CUSTOM_MODEL_DATA, new CustomModelDataComponent(
+                stack.set(DataComponents.CUSTOM_MODEL_DATA, new CustomModelData(
                         List.of(modelData), List.of(), List.of(), List.of()));
             }
             return stack;

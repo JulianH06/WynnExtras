@@ -1,5 +1,7 @@
 package julianh06.wynnextras.features.buildplanner.gui;
 
+import julianh06.wynnextras.utils.InputUtils;
+import com.mojang.blaze3d.platform.InputConstants;
 import julianh06.wynnextras.features.buildplanner.PlannerLog;
 import julianh06.wynnextras.features.buildplanner.data.CraftedItemCodec.Ingredient;
 import julianh06.wynnextras.utils.UI.SmoothScroll;
@@ -10,16 +12,15 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
-import net.minecraft.client.gui.Click;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gl.RenderPipelines;
-import net.minecraft.client.input.KeyInput;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.Formatting;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
-import org.lwjgl.glfw.GLFW;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 
 final class CraftingChoiceScreen extends PlannerScreen {
     private static final int MAX_WIDTH = 780;
@@ -74,7 +75,7 @@ final class CraftingChoiceScreen extends PlannerScreen {
 
     private CraftingChoiceScreen(Screen parent, String title, List<Choice> choices,
             Consumer<Choice> select, boolean showTooltips, boolean showGroupTabs, Runnable remove) {
-        super(Text.literal(title));
+        super(Component.literal(title));
         this.parent = parent;
         this.choices = List.copyOf(choices);
         this.select = select;
@@ -104,7 +105,7 @@ final class CraftingChoiceScreen extends PlannerScreen {
         else if (parent instanceof CrafterScreen crafter) crafter.init();
         else if (parent instanceof AtlasScreen atlas) atlas.prepareOverlayRender();
         super.init();
-        clearChildren();
+        clearWidgets();
         removeRootWidget(search);
         removeRootWidget(list);
         list = null;
@@ -133,12 +134,12 @@ final class CraftingChoiceScreen extends PlannerScreen {
         if (showGroupTabs) addGroupTabs();
         addButton(new ThemedButton(left + panelWidth - PADDING - 96,
                 top + panelHeight - BUTTON_HEIGHT - 12,
-                96, BUTTON_HEIGHT, Text.literal("Cancel"), this::close).setTextScale(TEXT_SCALE));
+                96, BUTTON_HEIGHT, Component.literal("Cancel"), this::onClose).setTextScale(TEXT_SCALE));
         if (remove != null) {
             addButton(new ThemedButton(left + PADDING, top + panelHeight - BUTTON_HEIGHT - 12,
-                    96, BUTTON_HEIGHT, Text.literal("Remove"), () -> {
+                    96, BUTTON_HEIGHT, Component.literal("Remove"), () -> {
                         remove.run();
-                        client.setScreen(parent);
+                        minecraft.gui.setScreen(parent);
                     }).setTextScale(TEXT_SCALE));
         }
         rebuild();
@@ -156,7 +157,7 @@ final class CraftingChoiceScreen extends PlannerScreen {
             String group = groups.get(index);
             int x = left + PADDING + index * (buttonWidth + gap);
             int width = index == groups.size() - 1 ? left + panelWidth - PADDING - x : buttonWidth;
-            ThemedButton button = new ThemedButton(x, top + LIST_TOP, width, 28, Text.literal(group),
+            ThemedButton button = new ThemedButton(x, top + LIST_TOP, width, 28, Component.literal(group),
                     () -> selectGroup(group)).setTextScale(1.2F).setSelectedHoverHighlight(group.equals(selectedGroup));
             groupButtons.add(new GroupButton(group, button));
             addButton(button);
@@ -173,8 +174,8 @@ final class CraftingChoiceScreen extends PlannerScreen {
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-        if (rendersParentAsOverlay()) parent.render(context, -1, -1, delta);
+    public void render(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+        if (rendersParentAsOverlay()) context.extractWithoutMouse(() -> parent.extractRenderState(context));
         super.render(context, mouseX, mouseY, delta);
     }
 
@@ -207,7 +208,7 @@ final class CraftingChoiceScreen extends PlannerScreen {
                     choice -> {
                         select.accept(choice);
                         prepareParentReturn();
-                        client.setScreen(parent);
+                        minecraft.gui.setScreen(parent);
                     });
             addRootWidget(list);
         } else {
@@ -215,8 +216,8 @@ final class CraftingChoiceScreen extends PlannerScreen {
         }
     }
 
-    private void renderRow(DrawContext context, julianh06.wynnextras.utils.UI.UIUtils ui,
-            net.minecraft.client.font.TextRenderer textRenderer, Choice choice,
+    private void renderRow(GuiGraphicsExtractor context, julianh06.wynnextras.utils.UI.UIUtils ui,
+            net.minecraft.client.gui.Font textRenderer, Choice choice,
             int x, int y, int width, int height, boolean hovered) {
         UiTheme.drawRoundedBox(context, ui, x, y, width, height - 2,
                 hovered ? UiTheme.hoverBackground() : UiTheme.SURFACE,
@@ -233,7 +234,7 @@ final class CraftingChoiceScreen extends PlannerScreen {
             availableWidth -= 32;
         } else if (choice.icon() != null) {
             ChoiceIcon icon = choice.icon();
-            ui.drawTexture(RenderPipelines.GUI_TEXTURED, icon.texture(),
+            ui.drawTexture(GuiPipeline.TEXTURED, icon.texture(),
                     x + 4, y + 3, icon.u(), icon.v(), 30, 30,
                     icon.width(), icon.height(), icon.textureWidth(), icon.textureHeight());
             textX = x + 40;
@@ -246,8 +247,8 @@ final class CraftingChoiceScreen extends PlannerScreen {
         if (choice.ingredient() != null) {
             renderIngredientLabel(ui, textRenderer, choice.ingredient(), textWidth);
         } else {
-            String label = textRenderer.getWidth(choice.label()) <= textWidth ? choice.label()
-                    : textRenderer.trimToWidth(choice.label(), Math.max(0, textWidth - 12)) + "...";
+            String label = textRenderer.width(choice.label()) <= textWidth ? choice.label()
+                    : textRenderer.plainSubstrByWidth(choice.label(), Math.max(0, textWidth - 12)) + "...";
             ui.drawTextWithShadow(textRenderer, label, 0, -4,
                     choice.color() == null ? 0xFFFFFFFF : choice.color());
         }
@@ -255,20 +256,20 @@ final class CraftingChoiceScreen extends PlannerScreen {
     }
 
     private void renderIngredientLabel(julianh06.wynnextras.utils.UI.UIUtils ui,
-            net.minecraft.client.font.TextRenderer textRenderer, Ingredient ingredient, int width) {
-        Text tier = WynnItemTooltip.ingredientTier(ingredient.tier());
-        Text level = Text.literal(" [Level " + ingredient.level() + "]").formatted(net.minecraft.util.Formatting.GRAY);
-        int suffixWidth = textRenderer.getWidth(tier) + textRenderer.getWidth(level);
+            net.minecraft.client.gui.Font textRenderer, Ingredient ingredient, int width) {
+        Component tier = WynnItemTooltip.ingredientTier(ingredient.tier());
+        Component level = Component.literal(" [Level " + ingredient.level() + "]").withStyle(net.minecraft.ChatFormatting.GRAY);
+        int suffixWidth = textRenderer.width(tier) + textRenderer.width(level);
         String name = ingredient.name();
-        if (textRenderer.getWidth(name) + suffixWidth > width) {
-            int nameWidth = Math.max(0, width - suffixWidth - textRenderer.getWidth("..."));
-            name = textRenderer.trimToWidth(name, nameWidth) + "...";
+        if (textRenderer.width(name) + suffixWidth > width) {
+            int nameWidth = Math.max(0, width - suffixWidth - textRenderer.width("..."));
+            name = textRenderer.plainSubstrByWidth(name, nameWidth) + "...";
         }
         ui.drawTextWithShadow(textRenderer, name, 0, -4,
                 ToolItemCards.color(Integer.toString(ingredient.tier())));
-        int offset = textRenderer.getWidth(name);
+        int offset = textRenderer.width(name);
         ui.drawTextWithShadow(textRenderer, tier, offset, -4, 0xFFFFFFFF);
-        ui.drawTextWithShadow(textRenderer, level, offset + textRenderer.getWidth(tier), -4, 0xFFFFFFFF);
+        ui.drawTextWithShadow(textRenderer, level, offset + textRenderer.width(tier), -4, 0xFFFFFFFF);
     }
 
     private void drawItemIcon(julianh06.wynnextras.utils.UI.UIUtils ui, ItemStack stack,
@@ -303,10 +304,10 @@ final class CraftingChoiceScreen extends PlannerScreen {
         }
     }
 
-    private void renderTooltip(DrawContext context, Choice choice, int mouseX, int mouseY) {
+    private void renderTooltip(GuiGraphicsExtractor context, Choice choice, int mouseX, int mouseY) {
         if (choice.ingredient() != null) {
             try {
-                WynnItemTooltip.renderIngredient(this, context, textRenderer, choice.ingredient(), mouseX, mouseY);
+                WynnItemTooltip.renderIngredient(this, context, font, choice.ingredient(), mouseX, mouseY);
             } catch (RuntimeException exception) {
                 PlannerLog.LOGGER.warn("Could not render ingredient picker tooltip for {} ({}).",
                         choice.ingredient().name(), choice.ingredient().id(), exception);
@@ -318,19 +319,19 @@ final class CraftingChoiceScreen extends PlannerScreen {
             return;
         }
         if (choice.description().isBlank()) return;
-        List<Text> lines = new java.util.ArrayList<>();
-        lines.add(Text.literal(choice.label()).formatted(Formatting.LIGHT_PURPLE));
+        List<Component> lines = new java.util.ArrayList<>();
+        lines.add(Component.literal(choice.label()).withStyle(ChatFormatting.LIGHT_PURPLE));
         String line = "";
         for (String word : choice.description().split("\\s+")) {
             String candidate = line.isEmpty() ? word : line + " " + word;
-            if (!line.isEmpty() && textRenderer.getWidth(candidate) > 280) {
-                lines.add(Text.literal(line).formatted(Formatting.GRAY));
+            if (!line.isEmpty() && font.width(candidate) > 280) {
+                lines.add(Component.literal(line).withStyle(ChatFormatting.GRAY));
                 line = word;
             } else {
                 line = candidate;
             }
         }
-        if (!line.isEmpty()) lines.add(Text.literal(line).formatted(Formatting.GRAY));
+        if (!line.isEmpty()) lines.add(Component.literal(line).withStyle(ChatFormatting.GRAY));
         renderPlannerTooltip(context, lines, mouseX, mouseY);
     }
 
@@ -343,19 +344,19 @@ final class CraftingChoiceScreen extends PlannerScreen {
     }
 
     @Override
-    public boolean mouseClicked(Click click, boolean doubled) {
-        Click logical = logicalClick(click);
-        if (logical.button() == 0 && (logical.x() < left || logical.x() >= left + panelWidth
+    public boolean mouseClicked(MouseButtonEvent click, boolean doubled) {
+        MouseButtonEvent logical = logicalClick(click);
+        if (InputUtils.button(logical.button()) == 0 && (logical.x() < left || logical.x() >= left + panelWidth
                 || logical.y() < top || logical.y() >= top + panelHeight)) {
-            close();
+            onClose();
             return true;
         }
         return super.mouseClicked(click, doubled);
     }
 
     @Override
-    public boolean keyPressed(KeyInput input) {
-        if ((input.key() == GLFW.GLFW_KEY_ENTER || input.key() == GLFW.GLFW_KEY_KP_ENTER) && list != null) {
+    public boolean keyPressed(KeyEvent input) {
+        if ((input.key() == InputConstants.KEY_RETURN || input.key() == InputConstants.KEY_NUMPADENTER) && list != null) {
             list.chooseFirst();
             return true;
         }
@@ -363,7 +364,7 @@ final class CraftingChoiceScreen extends PlannerScreen {
     }
 
     @Override
-    protected void drawPlannerContent(DrawContext context, int mouseX, int mouseY, float delta) {
+    protected void drawPlannerContent(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         ui.fill(0, 0, width, height, 0x99000000);
         UiTheme.drawPanel(context, ui, left, top, panelWidth, panelHeight);
         renderVanillaChildren(context, mouseX, mouseY, delta);
@@ -375,9 +376,9 @@ final class CraftingChoiceScreen extends PlannerScreen {
     }
 
     @Override
-    public void close() {
+    public void onClose() {
         prepareParentReturn();
-        client.setScreen(parent);
+        minecraft.gui.setScreen(parent);
     }
 
     private void prepareParentReturn() {
@@ -392,7 +393,7 @@ final class CraftingChoiceScreen extends PlannerScreen {
             Integer color,
             ChoiceIcon icon,
             ItemStack itemIcon,
-            List<Text> tooltip,
+            List<Component> tooltip,
             String group
     ) {
         Choice {
@@ -401,7 +402,7 @@ final class CraftingChoiceScreen extends PlannerScreen {
         }
 
         Choice(int id, String label, String description, Ingredient ingredient, Integer color,
-                ChoiceIcon icon, ItemStack itemIcon, List<Text> tooltip) {
+                ChoiceIcon icon, ItemStack itemIcon, List<Component> tooltip) {
             this(id, label, description, ingredient, color, icon, itemIcon, tooltip, "");
         }
 
@@ -417,11 +418,11 @@ final class CraftingChoiceScreen extends PlannerScreen {
             this(id, label, description, ingredient, null, null, null, List.of(), "");
         }
 
-        Choice(int id, String label, String description, int color, ChoiceIcon icon, List<Text> tooltip) {
+        Choice(int id, String label, String description, int color, ChoiceIcon icon, List<Component> tooltip) {
             this(id, label, description, null, color, icon, null, tooltip, "");
         }
 
-        Choice(int id, String label, String description, ItemStack itemIcon, List<Text> tooltip) {
+        Choice(int id, String label, String description, ItemStack itemIcon, List<Component> tooltip) {
             this(id, label, description, null, null, null, itemIcon, tooltip, "");
         }
     }

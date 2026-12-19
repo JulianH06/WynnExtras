@@ -1,13 +1,12 @@
 package julianh06.wynnextras.mixin.Accessor;
 
-import net.minecraft.client.model.ModelPart;
-import net.minecraft.client.render.block.entity.BannerBlockEntityRenderer;
-import net.minecraft.client.render.block.entity.model.BannerFlagBlockModel;
+import net.minecraft.client.renderer.blockentity.BannerRenderer;
+import net.minecraft.client.model.object.banner.BannerFlagModel;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
-@Mixin(BannerBlockEntityRenderer.class)
+@Mixin(BannerRenderer.class)
 public interface BannerBlockEntityRendererAccessor {
     @Accessor("standingFlagModel")
-    BannerFlagBlockModel getStandingFlagModel();
+    BannerFlagModel getStandingFlagModel();
 }

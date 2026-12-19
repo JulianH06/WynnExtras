@@ -3,7 +3,7 @@ package julianh06.wynnextras.features.leaderboardviewer;
 import julianh06.wynnextras.annotations.WEModule;
 import julianh06.wynnextras.core.command.Command;
 import julianh06.wynnextras.utils.UI.WEScreen;
-import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.Minecraft;
 
 @WEModule
 public class LV {
@@ -22,12 +22,12 @@ public class LV {
             context -> {
                 LeaderboardService.fetchLeaderboardTypes().thenAccept(types -> {
                     String leaderboardId = LeaderboardCatalog.latestGuildSeasonId(types);
-                    MinecraftClient.getInstance().execute(() -> {
+                    Minecraft.getInstance().execute(() -> {
                         if (leaderboardId == null) open();
                         else open(leaderboardId);
                     });
                 }).exceptionally(error -> {
-                    MinecraftClient.getInstance().execute(LV::open);
+                    Minecraft.getInstance().execute(LV::open);
                     return null;
                 });
                 return 1;

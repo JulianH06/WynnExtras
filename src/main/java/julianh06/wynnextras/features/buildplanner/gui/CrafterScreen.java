@@ -1,5 +1,7 @@
 package julianh06.wynnextras.features.buildplanner.gui;
 
+import julianh06.wynnextras.utils.InputUtils;
+import com.mojang.blaze3d.platform.InputConstants;
 import com.google.common.collect.ImmutableMultimap;
 import com.mojang.authlib.GameProfile;
 import com.mojang.authlib.properties.Property;
@@ -35,21 +37,20 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.Click;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.input.KeyInput;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.component.type.CustomModelDataComponent;
-import net.minecraft.component.type.ProfileComponent;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.registry.Registries;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.Identifier;
-import org.lwjgl.glfw.GLFW;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.component.CustomModelData;
+import net.minecraft.world.item.component.ResolvableProfile;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.ChatFormatting;
+import net.minecraft.resources.Identifier;
 
 public final class CrafterScreen extends PlannerScreen {
     private final Screen parent;
@@ -105,7 +106,7 @@ public final class CrafterScreen extends PlannerScreen {
     }
 
     CrafterScreen(Screen parent, String toolTabId) {
-        super(Text.literal("Crafter"));
+        super(Component.literal("Crafter"));
         this.parent = parent;
         this.toolTabId = toolTabId;
         craft = CraftedItemCodec.readCraft(workspace.find(toolTabId).craftCode());
@@ -127,7 +128,7 @@ public final class CrafterScreen extends PlannerScreen {
         if (hashField != null) removeRootWidget(hashField);
         if (tabNameField != null) removeRootWidget(tabNameField);
         if (rollDistributionPanel != null) removeRootWidget(rollDistributionPanel);
-        clearChildren();
+        clearWidgets();
         tabButtons.clear();
         footerButtons.clear();
         controls.clear();
@@ -157,7 +158,7 @@ public final class CrafterScreen extends PlannerScreen {
         }
         for (int i = 0; i < 6; i++) {
             Ingredient ingredient = ingredients.get(craft.ingredients().get(i));
-            ingredientCards.add(WynnItemTooltip.ingredientCard(textRenderer, ingredient));
+            ingredientCards.add(WynnItemTooltip.ingredientCard(font, ingredient));
         }
         updateCardLayout();
         var columns = CraftingPageLayout.columns(Math.max(280, panelWidth - 28));
@@ -206,7 +207,7 @@ public final class CrafterScreen extends PlannerScreen {
             var material = recipe().materials().get(i);
             int cellX = 8 + i * (cellWidth + 6);
             ThemedButton button = pageButton(cellX, 173, cellWidth, 38, "", () -> cycleMaterial(index), true);
-            button.setHoverText(Text.literal("Click to change " + material.name() + " tier"));
+            button.setHoverText(Component.literal("Click to change " + material.name() + " tier"));
         }
         for (int i = 0; i < 6; i++) {
             final int slot = i;
@@ -224,23 +225,23 @@ public final class CrafterScreen extends PlannerScreen {
         }
         pageButton(w - 36, 347, 28, 28, "i", () -> {}, true)
                 .setTextScale(1.5F).setTextOffset(0.5F, 0.0F).setHoverLines(List.of(
-                Text.literal("Controls").formatted(Formatting.UNDERLINE),
-                Text.literal("Click: ").formatted(Formatting.WHITE)
-                        .append(Text.literal("Choose ingredient").formatted(Formatting.GRAY)),
-                Text.literal("Drag: ").formatted(Formatting.WHITE)
-                        .append(Text.literal("Swap ingredients").formatted(Formatting.GRAY)),
-                Text.literal("Ctrl + Drag: ").formatted(Formatting.WHITE)
-                        .append(Text.literal("Copy ingredient").formatted(Formatting.GRAY)),
-                Text.literal("Shift + 1-6: ").formatted(Formatting.WHITE)
-                        .append(Text.literal("Swap hovered ingredient with slot").formatted(Formatting.GRAY)),
-                Text.literal("Ctrl + 1-6: ").formatted(Formatting.WHITE)
-                        .append(Text.literal("Copy hovered ingredient to slot").formatted(Formatting.GRAY)),
-                Text.literal("Ctrl + C/V: ").formatted(Formatting.WHITE)
-                        .append(Text.literal("Copy/paste hovered ingredient").formatted(Formatting.GRAY)),
-                Text.literal("Ctrl + Z/Y: ").formatted(Formatting.WHITE)
-                        .append(Text.literal("Undo/redo craft changes").formatted(Formatting.GRAY)),
-                Text.literal("Right-click: ").formatted(Formatting.WHITE)
-                        .append(Text.literal("Clear slot").formatted(Formatting.GRAY))));
+                Component.literal("Controls").withStyle(ChatFormatting.UNDERLINE),
+                Component.literal("Click: ").withStyle(ChatFormatting.WHITE)
+                        .append(Component.literal("Choose ingredient").withStyle(ChatFormatting.GRAY)),
+                Component.literal("Drag: ").withStyle(ChatFormatting.WHITE)
+                        .append(Component.literal("Swap ingredients").withStyle(ChatFormatting.GRAY)),
+                Component.literal("Ctrl + Drag: ").withStyle(ChatFormatting.WHITE)
+                        .append(Component.literal("Copy ingredient").withStyle(ChatFormatting.GRAY)),
+                Component.literal("Shift + 1-6: ").withStyle(ChatFormatting.WHITE)
+                        .append(Component.literal("Swap hovered ingredient with slot").withStyle(ChatFormatting.GRAY)),
+                Component.literal("Ctrl + 1-6: ").withStyle(ChatFormatting.WHITE)
+                        .append(Component.literal("Copy hovered ingredient to slot").withStyle(ChatFormatting.GRAY)),
+                Component.literal("Ctrl + C/V: ").withStyle(ChatFormatting.WHITE)
+                        .append(Component.literal("Copy/paste hovered ingredient").withStyle(ChatFormatting.GRAY)),
+                Component.literal("Ctrl + Z/Y: ").withStyle(ChatFormatting.WHITE)
+                        .append(Component.literal("Undo/redo craft changes").withStyle(ChatFormatting.GRAY)),
+                Component.literal("Right-click: ").withStyle(ChatFormatting.WHITE)
+                        .append(Component.literal("Clear slot").withStyle(ChatFormatting.GRAY))));
         List<String> labels = new ArrayList<>(List.of(
                 "Import", "WynnBuilder", "Share", "Save Craft", "Saved Crafts", "Close"));
         var destination = workspace.craftTarget(toolTabId);
@@ -249,15 +250,15 @@ public final class CrafterScreen extends PlannerScreen {
         for (int i = 0; i < labels.size(); i++) {
             String label = labels.get(i);
             ThemedButton button = new ThemedButton(left + 12 + i * (buttonWidth + 5), top + panelHeight - 30,
-                    buttonWidth, 22, Text.literal(label), () -> footerAction(label))
+                    buttonWidth, 22, Component.literal(label), () -> footerAction(label))
                     .setTextScale(BUTTON_TEXT_SCALE);
             if (label.equals("Share")) {
-                button.setHoverText(Text.literal("Copy the current craft as a WynnBuilder link to the clipboard."));
+                button.setHoverText(Component.literal("Copy the current craft as a WynnBuilder link to the clipboard."));
             }
             if (label.equals("Save Craft")) button.setEnabled(preview != null);
             if (label.equals("Equip")) {
                 button.setEnabled(preview != null && CraftedItemCodec.matchesSlot(preview, destination.slotType()));
-                button.setHoverText(Text.literal("Equip in the original builder slot. Consumables cannot be equipped."));
+                button.setHoverText(Component.literal("Equip in the original builder slot. Consumables cannot be equipped."));
             }
             footerButtons.add(addButton(button));
         }
@@ -267,8 +268,8 @@ public final class CrafterScreen extends PlannerScreen {
         if (ingredientCards.size() != 6) return;
         List<ItemInspection.Row> resultRows = previewRows();
         resultCard = preview == null
-                ? WynnItemTooltip.messageCard(textRenderer, "Invalid recipe", resultRows)
-                : WynnItemTooltip.itemCard(textRenderer, preview, workspace.find(toolTabId).name());
+                ? WynnItemTooltip.messageCard(font, "Invalid recipe", resultRows)
+                : WynnItemTooltip.itemCard(font, preview, workspace.find(toolTabId).name());
         var columns = CraftingPageLayout.columns(Math.max(280, panelWidth - 28));
         resultCardScale = Math.max(CARD_SCALE,
                 Math.min(1.4F, (columns.result() - 8) / (float) resultCard.width()));
@@ -283,12 +284,12 @@ public final class CrafterScreen extends PlannerScreen {
 
     private ThemedButton pageButton(int x, int y, int width, int height, String label, Runnable action, boolean enabled) {
         int textWidth = Math.round((width - 8) / BUTTON_TEXT_SCALE);
-        String fitted = textRenderer.getWidth(label) <= textWidth ? label
-                : textRenderer.trimToWidth(label, Math.max(0, textWidth - textRenderer.getWidth("..."))) + "...";
-        ThemedButton button = new CrafterControlButton(0, 0, width, height, Text.literal(fitted), action)
+        String fitted = font.width(label) <= textWidth ? label
+                : font.plainSubstrByWidth(label, Math.max(0, textWidth - font.width("..."))) + "...";
+        ThemedButton button = new CrafterControlButton(0, 0, width, height, Component.literal(fitted), action)
                 .setTextScale(BUTTON_TEXT_SCALE);
         addPageControl(button, x, y, enabled);
-        if (!label.isBlank()) button.setHoverText(Text.literal(label));
+        if (!label.isBlank()) button.setHoverText(Component.literal(label));
         return button;
     }
 
@@ -364,9 +365,9 @@ public final class CrafterScreen extends PlannerScreen {
         for (int i = 0; i < types.size(); i++) {
             String type = types.get(i);
             choices.add(recipeChoice(i, title(type), "Craft " + type, type,
-                    List.of(Text.literal("Craft " + title(type)).formatted(Formatting.GRAY))));
+                    List.of(Component.literal("Craft " + title(type)).withStyle(ChatFormatting.GRAY))));
         }
-        client.setScreen(new CraftingChoiceScreen(this, "Recipe type", choices, selected -> {
+        minecraft.gui.setScreen(new CraftingChoiceScreen(this, "Recipe type", choices, selected -> {
             String type = types.get(selected.id());
             String suffix = recipe().name().substring(recipe().name().indexOf('-'));
             Recipe target = recipes.stream().filter(recipe -> recipe.type().equals(type))
@@ -381,7 +382,7 @@ public final class CrafterScreen extends PlannerScreen {
                 .sorted(Comparator.comparingInt(Recipe::levelLow).reversed())
                 .map(entry -> recipeChoice(entry.id(), recipeLabel(entry), title(entry.profession()),
                         entry.type(), recipeTooltip(entry))).toList();
-        client.setScreen(new CraftingChoiceScreen(this, "Recipe level", choices,
+        minecraft.gui.setScreen(new CraftingChoiceScreen(this, "Recipe level", choices,
                 selected -> change(craft.withRecipe(selected.id()))));
     }
 
@@ -394,7 +395,7 @@ public final class CrafterScreen extends PlannerScreen {
                         ingredientDescription(ingredient), ingredient)).toList();
         Runnable remove = craft.ingredients().get(slot) == 4000
                 ? null : () -> change(craft.withIngredient(slot, 4000));
-        client.setScreen(new CraftingChoiceScreen(this, "Ingredients", choices,
+        minecraft.gui.setScreen(new CraftingChoiceScreen(this, "Ingredients", choices,
                 selected -> change(craft.withIngredient(slot, selected.id())), remove));
     }
 
@@ -416,45 +417,45 @@ public final class CrafterScreen extends PlannerScreen {
         return title(recipe.type()) + " " + recipe.levelLow() + "-" + recipe.levelHigh() + ", " + materials;
     }
 
-    private static List<Text> recipeTooltip(Recipe recipe) {
-        List<Text> tooltip = new ArrayList<>();
-        tooltip.add(Text.literal(title(recipe.type()) + " Recipe").formatted(Formatting.GOLD));
-        tooltip.add(Text.empty());
-        tooltip.add(Text.literal("Profession: ").formatted(Formatting.GRAY)
-                .append(Text.literal(title(recipe.profession())).formatted(Formatting.WHITE)));
-        tooltip.add(Text.literal("Crafting Level: ").formatted(Formatting.GRAY)
-                .append(Text.literal(recipe.levelLow() + "-" + recipe.levelHigh()).formatted(Formatting.WHITE)));
-        tooltip.add(Text.empty());
-        tooltip.add(Text.literal("Materials").formatted(Formatting.YELLOW));
+    private static List<Component> recipeTooltip(Recipe recipe) {
+        List<Component> tooltip = new ArrayList<>();
+        tooltip.add(Component.literal(title(recipe.type()) + " Recipe").withStyle(ChatFormatting.GOLD));
+        tooltip.add(Component.empty());
+        tooltip.add(Component.literal("Profession: ").withStyle(ChatFormatting.GRAY)
+                .append(Component.literal(title(recipe.profession())).withStyle(ChatFormatting.WHITE)));
+        tooltip.add(Component.literal("Crafting Level: ").withStyle(ChatFormatting.GRAY)
+                .append(Component.literal(recipe.levelLow() + "-" + recipe.levelHigh()).withStyle(ChatFormatting.WHITE)));
+        tooltip.add(Component.empty());
+        tooltip.add(Component.literal("Materials").withStyle(ChatFormatting.YELLOW));
         for (var material : recipe.materials()) {
-            tooltip.add(Text.literal("  " + material.amount() + "x ").formatted(Formatting.DARK_GRAY)
-                    .append(Text.literal(material.name().replaceFirst("(?i)^Refined\\s+", ""))
-                            .formatted(Formatting.WHITE)));
+            tooltip.add(Component.literal("  " + material.amount() + "x ").withStyle(ChatFormatting.DARK_GRAY)
+                    .append(Component.literal(material.name().replaceFirst("(?i)^Refined\\s+", ""))
+                            .withStyle(ChatFormatting.WHITE)));
         }
         return tooltip;
     }
 
     private void footerAction(String action) {
         switch (action) {
-            case "Close" -> close();
-            case "Save Craft" -> client.setScreen(new SaveCraftScreen(this, workspace.find(toolTabId).name(),
+            case "Close" -> onClose();
+            case "Save Craft" -> minecraft.gui.setScreen(new SaveCraftScreen(this, workspace.find(toolTabId).name(),
                     CraftedItemCodec.encode(craft)));
-            case "Saved Crafts" -> client.setScreen(new SavedBuildsScreen(this, parent, true));
-            case "Reset" -> client.setScreen(new ThemedConfirmScreen(confirmed -> {
+            case "Saved Crafts" -> minecraft.gui.setScreen(new SavedBuildsScreen(this, parent, true));
+            case "Reset" -> minecraft.gui.setScreen(new ThemedConfirmScreen(confirmed -> {
                 if (confirmed) change(CraftedItemCodec.emptyCraft(recipe().type()));
-                client.setScreen(this);
-            }, Text.literal("Reset this craft?"), Text.literal("This clears all six ingredients and resets materials.")));
-            case "Import" -> importCode(client.keyboard.getClipboard());
+                minecraft.gui.setScreen(this);
+            }, Component.literal("Reset this craft?"), Component.literal("This clears all six ingredients and resets materials.")));
+            case "Import" -> importCode(minecraft.keyboardHandler.getClipboard());
             case "WynnBuilder" -> {
                 LinkUtils.openLink("https://wynnbuilder.github.io/crafter/#"
                         + CraftedItemCodec.encode(craft).substring(3));
                 notice = "Opened current recipe in WynnBuilder.";
             }
-            case "Share" -> client.keyboard.setClipboard("https://wynnbuilder.github.io/crafter/#"
+            case "Share" -> minecraft.keyboardHandler.setClipboard("https://wynnbuilder.github.io/crafter/#"
                     + CraftedItemCodec.encode(craft).substring(3));
             case "Copy Hash", "Copy Short", "Copy Long" -> {
                 String code = CraftedItemCodec.encode(craft);
-                client.keyboard.setClipboard(action.equals("Copy Hash") ? code
+                minecraft.keyboardHandler.setClipboard(action.equals("Copy Hash") ? code
                         : action.equals("Copy Long") ? CraftedItemCodec.shareText(craft)
                         : "https://wynnbuilder.github.io/crafter/#" + code.substring(3));
                 notice = action.equals("Copy Hash") ? "WynnCrafter code copied."
@@ -468,7 +469,7 @@ public final class CrafterScreen extends PlannerScreen {
                     WorkspaceTabs.equipCraft(parent, toolTabId, item);
                 } catch (IllegalArgumentException | IllegalStateException exception) {
                     workspace.select(toolTabId);
-                    client.setScreen(this);
+                    minecraft.gui.setScreen(this);
                     notice = exception.getMessage();
                 }
             }
@@ -492,7 +493,7 @@ public final class CrafterScreen extends PlannerScreen {
     }
 
     @Override
-    protected void drawPlannerContent(DrawContext context, int mouseX, int mouseY, float delta) {
+    protected void drawPlannerContent(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         ui.fill(0, 0, width, height, UiTheme.BACKGROUND);
         UiTheme.drawPanel(context, ui, left, top, panelWidth, panelHeight);
         scrollOffset = Math.round(pageScroll.update(delta));
@@ -513,7 +514,7 @@ public final class CrafterScreen extends PlannerScreen {
             UiTheme.drawPanel(context, ui, x, y, page.controls().width(), CONTROL_BOX_HEIGHT);
             renderVanillaChildren(context, mouseX, mouseY, delta);
             renderControls(context, x, y);
-            resultCard.render(context, textRenderer,
+            resultCard.render(context, font,
                     x + page.result().x() + (page.result().width() - resultCard.width(resultCardScale)) / 2,
                     y + page.result().y(), resultCardScale);
             if (rollDistributionPanel != null && !rollDistributionPanel.isEmpty()) {
@@ -530,7 +531,7 @@ public final class CrafterScreen extends PlannerScreen {
                 var card = ingredientCards.get(i);
                 int cardX = x + bounds.x() + (bounds.width() - scaledIngredientCardWidth) / 2;
                 int cardY = y + bounds.y();
-                card.render(context, textRenderer,
+                card.render(context, font,
                         cardX, cardY, CARD_SCALE, ingredientCardWidth);
                 if (dragTarget == i && dragTarget != draggedIngredient) {
                     int cardHeight = card.height(CARD_SCALE);
@@ -582,7 +583,7 @@ public final class CrafterScreen extends PlannerScreen {
         return content;
     }
 
-    private void renderControls(DrawContext context, int x, int y) {
+    private void renderControls(GuiGraphicsExtractor context, int x, int y) {
         int w = page.controls().width();
         int typeWidth = (w - 16) * 45 / 100;
         drawScaledText("Type:", x + 8, y + 54, 0xFFFFFFFF);
@@ -598,12 +599,12 @@ public final class CrafterScreen extends PlannerScreen {
             var material = recipe().materials().get(i);
             int cellX = x + 8 + i * (cellWidth + 6);
             drawMaterialIcon(material.name(), cellX + 6, y + 178, 28);
-            Text label = Text.literal(material.amount() + "x " + material.name().replaceFirst("^Refined ", "") + " ")
-                    .formatted(Formatting.WHITE)
-                    .append(Text.literal("[").formatted(Formatting.GOLD))
-                    .append(Text.literal("\u272B".repeat(i == 0 ? craft.material1() : craft.material2()))
-                            .formatted(Formatting.YELLOW))
-                    .append(Text.literal("]").formatted(Formatting.GOLD));
+            Component label = Component.literal(material.amount() + "x " + material.name().replaceFirst("^Refined ", "") + " ")
+                    .withStyle(ChatFormatting.WHITE)
+                    .append(Component.literal("[").withStyle(ChatFormatting.GOLD))
+                    .append(Component.literal("\u272B".repeat(i == 0 ? craft.material1() : craft.material2()))
+                            .withStyle(ChatFormatting.YELLOW))
+                    .append(Component.literal("]").withStyle(ChatFormatting.GOLD));
             drawScaledText(label, cellX + 40, y + 192, 0xFFFFFFFF);
         }
         for (int i = 0; i < 6; i++) {
@@ -621,8 +622,8 @@ public final class CrafterScreen extends PlannerScreen {
         drawIngredientIcon(ingredient, x + 6, y + 5, 26);
         String name = ingredient.name();
         int textWidth = Math.round((width - 43) / CONTROL_TEXT_SCALE);
-        if (textRenderer.getWidth(name) > textWidth) {
-            name = textRenderer.trimToWidth(name, Math.max(0, textWidth - textRenderer.getWidth("..."))) + "...";
+        if (font.width(name) > textWidth) {
+            name = font.plainSubstrByWidth(name, Math.max(0, textWidth - font.width("..."))) + "...";
         }
         drawScaledText(name, x + 40, y + 9, ingredientColor(ingredient));
         int effectiveness = preview == null ? 0 : preview.stat("ingredientEffectiveness" + slot);
@@ -632,14 +633,14 @@ public final class CrafterScreen extends PlannerScreen {
     }
 
     private void drawScaledText(String text, float x, float centerY, int color) {
-        drawScaledText(Text.literal(text), x, centerY, color);
+        drawScaledText(Component.literal(text), x, centerY, color);
     }
 
-    private void drawScaledText(Text text, float x, float centerY, int color) {
+    private void drawScaledText(Component text, float x, float centerY, int color) {
         ui.pushMatrix();
         ui.translate(x, centerY);
         ui.scale(CONTROL_TEXT_SCALE, CONTROL_TEXT_SCALE);
-        ui.drawTextWithShadow(textRenderer, text, 0, -4, color);
+        ui.drawTextWithShadow(font, text, 0, -4, color);
         ui.popMatrix();
     }
 
@@ -647,7 +648,7 @@ public final class CrafterScreen extends PlannerScreen {
         ui.pushMatrix();
         ui.translate(x, centerY);
         ui.scale(CONTROL_TEXT_SCALE, CONTROL_TEXT_SCALE);
-        ui.drawCenteredTextWithShadow(textRenderer, text, 0, -4, color);
+        ui.drawCenteredTextWithShadow(font, text, 0, -4, color);
         ui.popMatrix();
     }
 
@@ -711,7 +712,7 @@ public final class CrafterScreen extends PlannerScreen {
                 GameProfile profile = new GameProfile(
                         UUID.nameUUIDFromBytes(icon.skinHash().getBytes(StandardCharsets.UTF_8)), "Ingredient",
                         new PropertyMap(ImmutableMultimap.of("textures", property)));
-                stack.set(DataComponentTypes.PROFILE, ProfileComponent.ofStatic(profile));
+                stack.set(DataComponents.PROFILE, ResolvableProfile.createResolved(profile));
                 return stack;
             }
             if (icon.itemId().isBlank()) return ingredientFallback();
@@ -728,7 +729,7 @@ public final class CrafterScreen extends PlannerScreen {
     }
 
     private static CraftingChoiceScreen.Choice recipeChoice(int id, String label, String description,
-            String type, List<Text> tooltip) {
+            String type, List<Component> tooltip) {
         CraftingChoiceScreen.ChoiceIcon icon = EquipmentSprites.choiceIcon(type.toLowerCase(Locale.ROOT));
         if (icon != null) {
             return new CraftingChoiceScreen.Choice(id, label, description, 0xFFFFFFFF, icon, tooltip);
@@ -737,11 +738,11 @@ public final class CrafterScreen extends PlannerScreen {
                 new ItemStack(Items.BARRIER), tooltip);
     }
 
-    private static ItemStack itemIcon(String itemId, String model, int customModelData, net.minecraft.item.Item fallbackItem) {
+    private static ItemStack itemIcon(String itemId, String model, int customModelData, net.minecraft.world.item.Item fallbackItem) {
         ItemStack fallback = new ItemStack(fallbackItem);
         if (itemId == null || itemId.isBlank()) return fallback;
         try {
-            ItemStack stack = new ItemStack(Registries.ITEM.get(Identifier.of(itemId)));
+            ItemStack stack = new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse(itemId)));
             if (stack.isEmpty()) return fallback;
             var resolvedModelData = WynntilsCustomModelAdapter.getFloat(model);
             if (model != null && !model.isBlank() && resolvedModelData.isEmpty() && customModelData <= 0) {
@@ -749,7 +750,7 @@ public final class CrafterScreen extends PlannerScreen {
             }
             float modelData = resolvedModelData.orElse((float) customModelData);
             if (modelData > 0) {
-                stack.set(DataComponentTypes.CUSTOM_MODEL_DATA, new CustomModelDataComponent(
+                stack.set(DataComponents.CUSTOM_MODEL_DATA, new CustomModelData(
                         List.of(modelData), List.of(), List.of(), List.of()));
             }
             return stack;
@@ -779,15 +780,15 @@ public final class CrafterScreen extends PlannerScreen {
     }
 
     @Override
-    public boolean mouseClicked(Click click, boolean doubled) {
+    public boolean mouseClicked(MouseButtonEvent click, boolean doubled) {
         clearUiFocus();
-        Click logical = logicalClick(click);
-        if (pageScrollbar.mouseClicked(logical.x(), logical.y(), logical.button())) return true;
-        if ((logical.button() == 0 || logical.button() == 1)
+        MouseButtonEvent logical = logicalClick(click);
+        if (pageScrollbar.mouseClicked(logical.x(), logical.y(), InputUtils.button(logical.button()))) return true;
+        if ((InputUtils.button(logical.button()) == 0 || InputUtils.button(logical.button()) == 1)
                 && logical.y() >= viewportTop && logical.y() < viewportBottom) {
             int slot = ingredientSlotAt(logical.x(), logical.y());
             if (slot >= 0) {
-                if (logical.button() == 1) {
+                if (InputUtils.button(logical.button()) == 1) {
                     if (craft.ingredients().get(slot) != 4000) {
                         MinecraftUtils.playSoundUI(SoundEvents.UI_BUTTON_CLICK.value());
                         change(craft.withIngredient(slot, 4000));
@@ -805,11 +806,11 @@ public final class CrafterScreen extends PlannerScreen {
     }
 
     @Override
-    public boolean mouseDragged(Click click, double deltaX, double deltaY) {
-        Click logical = logicalClick(click);
-        if (pageScrollbar.mouseDragged(logical.x(), logical.y(), logical.button(),
+    public boolean mouseDragged(MouseButtonEvent click, double deltaX, double deltaY) {
+        MouseButtonEvent logical = logicalClick(click);
+        if (pageScrollbar.mouseDragged(logical.x(), logical.y(), InputUtils.button(logical.button()),
                 deltaX / matrixScale, deltaY / matrixScale)) return true;
-        if (draggedIngredient >= 0 && click.button() == 0) {
+        if (draggedIngredient >= 0 && InputUtils.button(click.button()) == 0) {
             if (Math.hypot(logical.x() - ingredientDragX, logical.y() - ingredientDragY) >= 3.0) {
                 ingredientMoved = true;
             }
@@ -819,10 +820,10 @@ public final class CrafterScreen extends PlannerScreen {
     }
 
     @Override
-    public boolean mouseReleased(Click click) {
-        Click logical = logicalClick(click);
-        if (pageScrollbar.mouseReleased(logical.x(), logical.y(), logical.button())) return true;
-        if (draggedIngredient >= 0 && click.button() == 0) {
+    public boolean mouseReleased(MouseButtonEvent click) {
+        MouseButtonEvent logical = logicalClick(click);
+        if (pageScrollbar.mouseReleased(logical.x(), logical.y(), InputUtils.button(logical.button()))) return true;
+        if (draggedIngredient >= 0 && InputUtils.button(click.button()) == 0) {
             int source = draggedIngredient;
             int target = ingredientSlotAt(logical.x(), logical.y());
             draggedIngredient = -1;
@@ -863,34 +864,34 @@ public final class CrafterScreen extends PlannerScreen {
     }
 
     @Override
-    public boolean keyPressed(KeyInput input) {
-        if (hashField.isFocused() && (input.key() == GLFW.GLFW_KEY_ENTER || input.key() == GLFW.GLFW_KEY_KP_ENTER)) {
+    public boolean keyPressed(KeyEvent input) {
+        if (hashField.isFocused() && (input.key() == InputConstants.KEY_RETURN || input.key() == InputConstants.KEY_NUMPADENTER)) {
             importCode(hashField.getInput());
             return true;
         }
         int target = numberedIngredientSlot(input.key());
-        boolean shift = (input.modifiers() & GLFW.GLFW_MOD_SHIFT) != 0;
-        boolean control = (input.modifiers() & GLFW.GLFW_MOD_CONTROL) != 0;
-        if (control && matchesPrintableKey(input, GLFW.GLFW_KEY_Z, "z")) {
+        boolean shift = (input.modifiers() & InputConstants.MOD_SHIFT) != 0;
+        boolean control = (input.modifiers() & InputConstants.MOD_CONTROL) != 0;
+        if (control && matchesPrintableKey(input, InputConstants.KEY_Z, "z")) {
             if (!undoHistory.isEmpty()) {
                 redoHistory.push(craft);
                 applyCraft(undoHistory.pop());
             }
             return true;
         }
-        if (control && matchesPrintableKey(input, GLFW.GLFW_KEY_Y, "y")) {
+        if (control && matchesPrintableKey(input, InputConstants.KEY_Y, "y")) {
             if (!redoHistory.isEmpty()) {
                 undoHistory.push(craft);
                 applyCraft(redoHistory.pop());
             }
             return true;
         }
-        if (control && hoveredIngredient >= 0 && input.key() == GLFW.GLFW_KEY_C) {
+        if (control && hoveredIngredient >= 0 && input.key() == InputConstants.KEY_C) {
             copiedIngredient = craft.ingredients().get(hoveredIngredient);
             notice = "Copied " + ingredients.get(copiedIngredient).name() + ".";
             return true;
         }
-        if (control && hoveredIngredient >= 0 && input.key() == GLFW.GLFW_KEY_V) {
+        if (control && hoveredIngredient >= 0 && input.key() == InputConstants.KEY_V) {
             if (copiedIngredient < 0) {
                 notice = "No ingredient copied.";
             } else {
@@ -915,19 +916,19 @@ public final class CrafterScreen extends PlannerScreen {
         return super.keyPressed(input);
     }
 
-    private static boolean matchesPrintableKey(KeyInput input, int fallbackKey, String name) {
-        String keyName = GLFW.glfwGetKeyName(input.key(), input.scancode());
+    private static boolean matchesPrintableKey(KeyEvent input, int fallbackKey, String name) {
+        String keyName = InputConstants.Type.KEYBOARD.getOrCreate(input.key()).getDisplayName().getString();
         return keyName == null ? input.key() == fallbackKey : keyName.equalsIgnoreCase(name);
     }
 
     private static int numberedIngredientSlot(int key) {
-        if (key >= GLFW.GLFW_KEY_1 && key <= GLFW.GLFW_KEY_6) return key - GLFW.GLFW_KEY_1;
-        if (key >= GLFW.GLFW_KEY_KP_1 && key <= GLFW.GLFW_KEY_KP_6) return key - GLFW.GLFW_KEY_KP_1;
+        if (key >= InputConstants.KEY_1 && key <= InputConstants.KEY_6) return key - InputConstants.KEY_1;
+        if (key >= InputConstants.KEY_NUMPAD1 && key <= InputConstants.KEY_NUMPAD6) return key - InputConstants.KEY_NUMPAD1;
         return -1;
     }
 
     private final class CrafterControlButton extends ThemedButton {
-        private CrafterControlButton(int x, int y, int width, int height, Text message, Runnable action) {
+        private CrafterControlButton(int x, int y, int width, int height, Component message, Runnable action) {
             super(x, y, width, height, message, action);
         }
 
@@ -946,7 +947,7 @@ public final class CrafterScreen extends PlannerScreen {
         }
 
         @Override
-        public void draw(DrawContext context, int mouseX, int mouseY, float delta,
+        public void draw(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta,
                 UIUtils ui) {
             UiTheme.enableScissor(context, ui, (left + 3) * 2, viewportTop * 2,
                     (left + panelWidth - 8) * 2, viewportBottom * 2);
@@ -985,8 +986,8 @@ public final class CrafterScreen extends PlannerScreen {
     }
 
     @Override
-    public void close() {
-        client.setScreen(parent);
+    public void onClose() {
+        minecraft.gui.setScreen(parent);
     }
 
     private static String title(String value) {

@@ -1,14 +1,15 @@
 package julianh06.wynnextras.features.qol;
 
+import net.minecraft.resources.Identifier;
 import julianh06.wynnextras.utils.render.SubpixTextRenderer;
 
 import julianh06.wynnextras.config.WynnExtrasConfig;
-import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.render.RenderTickCounter;
-import net.minecraft.client.util.Window;
-import net.minecraft.text.Text;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.DeltaTracker;
+import com.mojang.blaze3d.platform.Window;
+import net.minecraft.network.chat.Component;
 
 import java.lang.reflect.Field;
 
@@ -19,10 +20,10 @@ public class AuraPing {
     private static Field subtitleField = null;
 
     public static void register() {
-        HudRenderCallback.EVENT.register(AuraPing::render);
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("wynnextras", "aura_ping"), graphics -> AuraPing.render(graphics, graphics.deltaTracker()));
     }
 
-    private static void render(DrawContext ctx, RenderTickCounter tickCounter) {
+    private static void render(GuiGraphicsExtractor ctx, DeltaTracker tickCounter) {
         if (!WynnExtrasConfig.INSTANCE.auraPingEnabled) return;
 
         checkSubtitle();
@@ -32,14 +33,14 @@ public class AuraPing {
         long remaining = AURA_PROC_TIME_MS - (now - firstAura);
         String remText = String.format("%.1f", remaining / 1000.0);
 
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         Window window = mc.getWindow();
-        ctx.getMatrices().pushMatrix();
-        ctx.getMatrices().scale(6.0f, 6.0f);
-        int tx = window.getScaledWidth() / 12 - mc.textRenderer.getWidth(remText) / 3;
-        int ty = window.getScaledHeight() / 12 - 10;
-        SubpixTextRenderer.drawTextWithShadow(ctx, mc.textRenderer, Text.of(remText), tx, ty, 0xFF00FFFF);
-        ctx.getMatrices().popMatrix();
+        ctx.pose().pushMatrix();
+        ctx.pose().scale(6.0f, 6.0f);
+        int tx = window.getGuiScaledWidth() / 12 - mc.font.width(remText) / 3;
+        int ty = window.getGuiScaledHeight() / 12 - 10;
+        SubpixTextRenderer.drawTextWithShadow(ctx, mc.font, Component.nullToEmpty(remText), tx, ty, 0xFF00FFFF);
+        ctx.pose().popMatrix();
 
         if (now - firstAura < 400) {
             int color = parseColor(WynnExtrasConfig.INSTANCE.auraPingColor);
@@ -47,7 +48,7 @@ public class AuraPing {
             int g = (color >> 8) & 0xFF;
             int b = color & 0xFF;
             int flashColor = (50 << 24) | (r << 16) | (g << 8) | b;
-            ctx.fill(0, 0, window.getScaledWidth(), window.getScaledHeight(), flashColor);
+            ctx.fill(0, 0, window.getGuiScaledWidth(), window.getGuiScaledHeight(), flashColor);
         }
     }
 
@@ -61,9 +62,9 @@ public class AuraPing {
 
     private static void checkSubtitle() {
         try {
-            MinecraftClient mc = MinecraftClient.getInstance();
+            Minecraft mc = Minecraft.getInstance();
             if (subtitleField == null) {
-                for (Field f : mc.inGameHud.getClass().getDeclaredFields()) {
+                for (Field f : mc.gui.hud.getClass().getDeclaredFields()) {
                     if (f.getName().equals("subtitle") || f.getName().equals("field_2039")) {
                         f.setAccessible(true);
                         subtitleField = f;
@@ -72,7 +73,7 @@ public class AuraPing {
                 }
             }
             if (subtitleField == null) return;
-            Text subtitle = (Text) subtitleField.get(mc.inGameHud);
+            Component subtitle = (Component) subtitleField.get(mc.gui.hud);
             if (subtitle == null) return;
             if (subtitle.getString().contains("Aura")) {
                 auraPinged();

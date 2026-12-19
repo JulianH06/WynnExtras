@@ -1,5 +1,6 @@
 package julianh06.wynnextras.features.buildplanner.gui;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import julianh06.wynnextras.features.buildplanner.data.CraftedItemCodec.RollDistribution;
 import julianh06.wynnextras.features.buildplanner.data.IdentificationUnits;
 import julianh06.wynnextras.features.buildplanner.data.ItemInspection;
@@ -11,12 +12,11 @@ import julianh06.wynnextras.wynncraft.state.CharacterClass;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.text.MutableText;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import org.lwjgl.glfw.GLFW;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.ChatFormatting;
 
 final class CraftedRollDistributionPanel extends Widget {
     private static final float TEXT_SCALE = 1.15F;
@@ -53,7 +53,7 @@ final class CraftedRollDistributionPanel extends Widget {
     }
 
     @Override
-    protected void drawContent(DrawContext context, int mouseX, int mouseY, float delta) {
+    protected void drawContent(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         if (rows.isEmpty()) return;
         UiTheme.drawPanel(context, ui, x, y, width, height - 5);
         scaledCenteredText("Roll Distributions", x + width / 2, y + 12, HEADING_SCALE, UiTheme.TEXT);
@@ -62,27 +62,27 @@ final class CraftedRollDistributionPanel extends Widget {
         }
     }
 
-    private void drawRow(DrawContext context, RollRow row, int rowX, int rowY, int rowWidth) {
+    private void drawRow(GuiGraphicsExtractor context, RollRow row, int rowX, int rowY, int rowWidth) {
         int cardHeight = ROW_HEIGHT - 8;
         UiTheme.drawRoundedBox(context, ui, rowX, rowY, rowWidth, cardHeight, UiTheme.SURFACE, UiTheme.BORDER);
         scaledText(ItemInspection.identificationLabel(row.distribution.key(), spellClass),
                 rowX + 10, rowY + 8, TEXT_SCALE, UiTheme.TEXT);
-        richText(Text.literal("Mean: ").formatted(Formatting.WHITE)
+        richText(Component.literal("Mean: ").withStyle(ChatFormatting.WHITE)
                 .append(colored(mean(row.distribution), row.distribution.mean(), row.distribution.reversed())),
                 rowX + 10, rowY + 27);
         int selected = row.selectedValue();
-        richText(Text.literal("Roll == ").formatted(Formatting.WHITE)
+        richText(Component.literal("Roll == ").withStyle(ChatFormatting.WHITE)
                 .append(colored(IdentificationUnits.format(row.distribution.key(), selected),
                         selected, row.distribution.reversed()))
-                .append(Text.literal(": ").formatted(Formatting.WHITE))
-                .append(Text.literal(percent(row.distribution.exact(selected))).formatted(Formatting.AQUA)),
+                .append(Component.literal(": ").withStyle(ChatFormatting.WHITE))
+                .append(Component.literal(percent(row.distribution.exact(selected))).withStyle(ChatFormatting.AQUA)),
                 rowX + 10, rowY + 53);
-        richText(Text.literal("Roll ").formatted(Formatting.WHITE)
-                .append(Text.literal(row.distribution.reversed() ? "<= " : ">= ").formatted(Formatting.WHITE))
+        richText(Component.literal("Roll ").withStyle(ChatFormatting.WHITE)
+                .append(Component.literal(row.distribution.reversed() ? "<= " : ">= ").withStyle(ChatFormatting.WHITE))
                 .append(colored(IdentificationUnits.format(row.distribution.key(), selected),
                         selected, row.distribution.reversed()))
-                .append(Text.literal(": ").formatted(Formatting.WHITE))
-                .append(Text.literal(percent(row.distribution.orBetter(selected))).formatted(Formatting.AQUA)),
+                .append(Component.literal(": ").withStyle(ChatFormatting.WHITE))
+                .append(Component.literal(percent(row.distribution.orBetter(selected))).withStyle(ChatFormatting.AQUA)),
                 rowX + 10, rowY + 72);
         int controlX = rowX + Math.max(280, rowWidth / 2);
         int controlWidth = Math.max(100, rowX + rowWidth - controlX - 12);
@@ -93,11 +93,11 @@ final class CraftedRollDistributionPanel extends Widget {
         row.input.setVisible(controlsVisible);
     }
 
-    private void richText(Text text, int x, int y) {
+    private void richText(Component text, int x, int y) {
         ui.pushMatrix();
         ui.translate(x, y);
         ui.scale(TEXT_SCALE, TEXT_SCALE);
-        ui.drawTextWithShadow(MinecraftClient.getInstance().textRenderer, text, 0, 0, UiTheme.TEXT);
+        ui.drawTextWithShadow(Minecraft.getInstance().font, text, 0, 0, UiTheme.TEXT);
         ui.popMatrix();
     }
 
@@ -105,7 +105,7 @@ final class CraftedRollDistributionPanel extends Widget {
         ui.pushMatrix();
         ui.translate(x, y);
         ui.scale(scale, scale);
-        ui.drawTextWithShadow(MinecraftClient.getInstance().textRenderer, text, 0, 0, color);
+        ui.drawTextWithShadow(Minecraft.getInstance().font, text, 0, 0, color);
         ui.popMatrix();
     }
 
@@ -113,14 +113,14 @@ final class CraftedRollDistributionPanel extends Widget {
         ui.pushMatrix();
         ui.translate(x, y);
         ui.scale(scale, scale);
-        ui.drawCenteredTextWithShadow(MinecraftClient.getInstance().textRenderer, text, 0, 0, color);
+        ui.drawCenteredTextWithShadow(Minecraft.getInstance().font, text, 0, 0, color);
         ui.popMatrix();
     }
 
-    private static MutableText colored(String text, double value, boolean reversed) {
-        Formatting color = value == 0.0D ? Formatting.WHITE
-                : (value > 0.0D) != reversed ? Formatting.GREEN : Formatting.RED;
-        return Text.literal(text).formatted(color);
+    private static MutableComponent colored(String text, double value, boolean reversed) {
+        ChatFormatting color = value == 0.0D ? ChatFormatting.WHITE
+                : (value > 0.0D) != reversed ? ChatFormatting.GREEN : ChatFormatting.RED;
+        return Component.literal(text).withStyle(color);
     }
 
     private static String mean(RollDistribution distribution) {
@@ -194,7 +194,7 @@ final class CraftedRollDistributionPanel extends Widget {
 
         @Override
         protected boolean onKeyPressed(int keyCode, int scanCode, int modifiers) {
-            if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
+            if (keyCode == InputConstants.KEY_RETURN || keyCode == InputConstants.KEY_NUMPADENTER) {
                 row.commitInput();
                 return true;
             }

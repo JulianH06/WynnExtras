@@ -1,5 +1,6 @@
 package julianh06.wynnextras.features.qol;
 
+import julianh06.wynnextras.utils.InputUtils;
 import julianh06.wynnextras.config.WynnExtrasConfig;
 import julianh06.wynnextras.mixin.Accessor.HandledScreenAccessor;
 import julianh06.wynnextras.utils.HandledScreenAccess;
@@ -8,20 +9,20 @@ import julianh06.wynnextras.utils.UI.WEHandledScreen;
 import julianh06.wynnextras.utils.UI.UIUtils;
 import julianh06.wynnextras.utils.UI.Widget;
 import julianh06.wynnextras.utils.colors.CustomColor;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.Click;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.ingame.HandledScreen;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.component.type.LoreComponent;
-import net.minecraft.item.ItemStack;
-import net.minecraft.screen.ScreenHandler;
-import net.minecraft.screen.slot.Slot;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.MutableText;
-import net.minecraft.text.Style;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.component.ItemLore;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.Component;
+import net.minecraft.ChatFormatting;
 
 import java.util.List;
 
@@ -37,18 +38,18 @@ public class GuildAttackOverlay extends WEHandledScreen {
     private static final ToggleButton VANILLA_TOGGLE_BUTTON = new ToggleButton();
     private static boolean forwardingSlotClick;
 
-    private final HandledScreen<?> screen;
+    private final AbstractContainerScreen<?> screen;
     private final AttackButton attackButton = new AttackButton();
     private final ToggleButton overlayToggleButton = new ToggleButton();
-    private Click overlayClick;
+    private MouseButtonEvent overlayClick;
 
-    public GuildAttackOverlay(HandledScreen<?> screen) {
+    public GuildAttackOverlay(AbstractContainerScreen<?> screen) {
         this.screen = screen;
         rootWidgets.add(attackButton);
         rootWidgets.add(overlayToggleButton);
     }
 
-    public static boolean isGuildAttackScreen(HandledScreen<?> screen) {
+    public static boolean isGuildAttackScreen(AbstractContainerScreen<?> screen) {
         return screen != null && clean(screen.getTitle().getString()).contains(TITLE_PREFIX);
     }
 
@@ -64,15 +65,15 @@ public class GuildAttackOverlay extends WEHandledScreen {
     }
 
     @Override
-    protected void drawBackground(DrawContext ctx, int mouseX, int mouseY, float delta) {
+    protected void drawBackground(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
 
     }
 
     @Override
-    protected void drawContent(DrawContext ctx, int mouseX, int mouseY, float delta) {
+    protected void drawContent(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
         ui.setScaleFactor(1);
         ItemStack attackItem = getAttackItem();
-        List<Text> lore = getLore(attackItem);
+        List<Component> lore = getLore(attackItem);
         AttackDetails details = AttackDetails.from(lore);
         int renderedLines = Math.max(1, lore.size());
 
@@ -119,11 +120,11 @@ public class GuildAttackOverlay extends WEHandledScreen {
     }
 
     @Override
-    protected void drawForeground(DrawContext ctx, int mouseX, int mouseY, float delta) {
-        ctx.getMatrices().pushMatrix();
-        ctx.getMatrices().scale((float) (1.0 / matrixScale), (float) (1.0 / matrixScale));
+    protected void drawForeground(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
+        ctx.pose().pushMatrix();
+        ctx.pose().scale((float) (1.0 / matrixScale), (float) (1.0 / matrixScale));
         AttackTimer.renderInScreen(ctx);
-        ctx.getMatrices().popMatrix();
+        ctx.pose().popMatrix();
     }
 
     private void drawSummaryCard(float x, float y, float width, String label, String value, CustomColor valueColor) {
@@ -138,14 +139,14 @@ public class GuildAttackOverlay extends WEHandledScreen {
     }
 
     private ItemStack getAttackItem() {
-        ScreenHandler handler = screen.getScreenHandler();
+        AbstractContainerMenu handler = screen.getMenu();
         if (handler == null || handler.slots.size() <= ATTACK_SLOT) return ItemStack.EMPTY;
-        return handler.getSlot(ATTACK_SLOT).getStack();
+        return handler.getSlot(ATTACK_SLOT).getItem();
     }
 
-    private static List<Text> getLore(ItemStack stack) {
+    private static List<Component> getLore(ItemStack stack) {
         if (stack.isEmpty()) return List.of();
-        LoreComponent lore = stack.get(DataComponentTypes.LORE);
+        ItemLore lore = stack.get(DataComponents.LORE);
         return lore == null ? List.of() : lore.lines();
     }
 
@@ -156,34 +157,33 @@ public class GuildAttackOverlay extends WEHandledScreen {
     }
 
     private void clickAttackItem() {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (overlayClick == null || client.currentScreen != screen || !isGuildAttackScreen(screen)
+        Minecraft client = Minecraft.getInstance();
+        if (overlayClick == null || client.gui.screen() != screen || !isGuildAttackScreen(screen)
                 || client.player == null || getAttackItem().isEmpty()) return;
 
-        ScreenHandler handler = screen.getScreenHandler();
+        AbstractContainerMenu handler = screen.getMenu();
         Slot slot = handler.getSlot(ATTACK_SLOT);
-        HandledScreenAccessor accessor = (HandledScreenAccessor) screen;
-        Slot previousFocusedSlot = accessor.getFocusedSlot();
-        Click slotClick = new Click(
+        Slot previousFocusedSlot = HandledScreenAccess.focusedSlot(screen);
+        MouseButtonEvent slotClick = new MouseButtonEvent(
                 HandledScreenAccess.x(screen) + slot.x + 8,
                 HandledScreenAccess.y(screen) + slot.y + 8,
                 overlayClick.buttonInfo());
 
         forwardingSlotClick = true;
-        accessor.setFocusedSlot(slot);
+        HandledScreenAccess.setFocusedSlot(screen, slot);
         try {
             screen.mouseClicked(slotClick, false);
         } finally {
-            accessor.setFocusedSlot(previousFocusedSlot);
+            HandledScreenAccess.setFocusedSlot(screen, previousFocusedSlot);
             forwardingSlotClick = false;
         }
         MinecraftUtils.playSoundUI(SoundEvents.UI_BUTTON_CLICK.value());
     }
 
-    public boolean mouseClicked(Click click) {
+    public boolean mouseClicked(MouseButtonEvent click) {
         overlayClick = click;
         try {
-            return mouseClicked(click.x(), click.y(), click.button());
+            return mouseClicked(click.x(), click.y(), InputUtils.button(click.button()));
         } finally {
             overlayClick = null;
         }
@@ -193,23 +193,23 @@ public class GuildAttackOverlay extends WEHandledScreen {
         return forwardingSlotClick;
     }
 
-    public static void renderVanillaToggleButton(DrawContext ctx, HandledScreen<?> screen) {
+    public static void renderVanillaToggleButton(GuiGraphicsExtractor ctx, AbstractContainerScreen<?> screen) {
         if (WynnExtrasConfig.INSTANCE.guildAttackOverlayEnabled || !isGuildAttackScreen(screen)) return;
 
         AttackTimer.renderInScreen(ctx);
-        MinecraftClient client = MinecraftClient.getInstance();
-        int screenWidth = client.getWindow().getScaledWidth();
-        double mouseX = client.mouse.getX() * screenWidth / client.getWindow().getWidth();
-        double mouseY = client.mouse.getY() * client.getWindow().getScaledHeight() / client.getWindow().getHeight();
+        Minecraft client = Minecraft.getInstance();
+        int screenWidth = client.getWindow().getGuiScaledWidth();
+        double mouseX = InputUtils.mouseX(client) * screenWidth / client.getWindow().getScreenWidth();
+        double mouseY = InputUtils.mouseY(client) * client.getWindow().getGuiScaledHeight() / client.getWindow().getScreenHeight();
         UIUtils vanillaUi = new UIUtils(ctx, 1, 0, 0);
         layoutToggleButton(VANILLA_TOGGLE_BUTTON, screenWidth, 1f);
         VANILLA_TOGGLE_BUTTON.draw(ctx, (int) mouseX, (int) mouseY, 0, vanillaUi);
     }
 
-    public static boolean handleVanillaToggleClick(double mouseX, double mouseY, HandledScreen<?> screen) {
+    public static boolean handleVanillaToggleClick(double mouseX, double mouseY, AbstractContainerScreen<?> screen) {
         if (WynnExtrasConfig.INSTANCE.guildAttackOverlayEnabled || !isGuildAttackScreen(screen)) return false;
 
-        layoutToggleButton(VANILLA_TOGGLE_BUTTON, MinecraftClient.getInstance().getWindow().getScaledWidth(), 1f);
+        layoutToggleButton(VANILLA_TOGGLE_BUTTON, Minecraft.getInstance().getWindow().getGuiScaledWidth(), 1f);
         return VANILLA_TOGGLE_BUTTON.mouseClicked(mouseX, mouseY, 0);
     }
 
@@ -228,31 +228,31 @@ public class GuildAttackOverlay extends WEHandledScreen {
         return value == null ? "" : value.replaceAll("§[0-9a-fk-orA-FK-OR]", "").trim();
     }
 
-    private static Text legacyText(String value) {
-        MutableText result = Text.empty();
+    private static Component legacyText(String value) {
+        MutableComponent result = Component.empty();
         Style style = Style.EMPTY;
         StringBuilder part = new StringBuilder();
 
         for (int i = 0; i < value.length(); i++) {
             char character = value.charAt(i);
-            if (character != Formatting.FORMATTING_CODE_PREFIX || i + 1 >= value.length()) {
+            if (character != ChatFormatting.PREFIX_CODE || i + 1 >= value.length()) {
                 part.append(character);
                 continue;
             }
 
-            Formatting formatting = Formatting.byCode(Character.toLowerCase(value.charAt(i + 1)));
+            ChatFormatting formatting = ChatFormatting.getByCode(Character.toLowerCase(value.charAt(i + 1)));
             if (formatting == null) {
                 part.append(character);
                 continue;
             }
 
             append(result, part, style);
-            if (formatting == Formatting.RESET) {
+            if (formatting == ChatFormatting.RESET) {
                 style = Style.EMPTY;
-            } else if (formatting.isColor()) {
+            } else if (net.minecraft.network.chat.TextColor.fromLegacyFormat(formatting) != null) {
                 style = Style.EMPTY.withColor(formatting);
             } else {
-                style = style.withFormatting(formatting);
+                style = style.applyFormat(formatting);
             }
             i++;
         }
@@ -261,20 +261,20 @@ public class GuildAttackOverlay extends WEHandledScreen {
         return result;
     }
 
-    private static void append(MutableText result, StringBuilder part, Style style) {
+    private static void append(MutableComponent result, StringBuilder part, Style style) {
         if (part.isEmpty()) return;
-        result.append(Text.literal(part.toString()).setStyle(style));
+        result.append(Component.literal(part.toString()).setStyle(style));
         part.setLength(0);
     }
 
     private record AttackDetails(String defenses, String price, String queueTime, Boolean affordable) {
-        private static AttackDetails from(List<Text> lore) {
+        private static AttackDetails from(List<Component> lore) {
             String defenses = "Unknown";
             String price = "Unknown";
             String queueTime = "Unknown";
             Boolean affordable = null;
 
-            for (Text text : lore) {
+            for (Component text : lore) {
                 String line = clean(text.getString());
                 if (line.startsWith("Territory Defences:")) {
                     defenses = line.substring("Territory Defences:".length()).trim();
@@ -314,7 +314,7 @@ public class GuildAttackOverlay extends WEHandledScreen {
 
     private class AttackButton extends Widget {
         @Override
-        protected void drawContent(DrawContext ctx, int mouseX, int mouseY, float tickDelta) {
+        protected void drawContent(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float tickDelta) {
             ui.drawVanillaPanelButton(x, y, width, height, 5, 2, hovered && enabled);
             ui.drawCenteredText(enabled ? "Attack " + territoryName() : "Waiting for attack information...",
                     x + width / 2f, y + height / 2f,
@@ -336,7 +336,7 @@ public class GuildAttackOverlay extends WEHandledScreen {
         }
 
         @Override
-        protected void drawContent(DrawContext ctx, int mouseX, int mouseY, float tickDelta) {
+        protected void drawContent(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float tickDelta) {
             ui.drawButton(x, y, width, height, hovered);
             ui.drawCenteredText(WynnExtrasConfig.INSTANCE.guildAttackOverlayEnabled
                             ? "Disable attack overlay" : "Enable attack overlay",

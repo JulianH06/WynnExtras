@@ -12,18 +12,18 @@ import julianh06.wynnextras.config.WynnExtrasConfig;
 import julianh06.wynnextras.core.WynnExtras;
 import julianh06.wynnextras.features.crafting.data.CraftableType;
 import julianh06.wynnextras.features.crafting.data.WynnDataService;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.tooltip.TooltipType;
-import net.minecraft.text.Style;
-import net.minecraft.text.StyleSpriteSource;
-import net.minecraft.text.Text;
-import net.minecraft.text.OrderedText;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.FontDescription;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Util;
-import net.minecraft.util.collection.DefaultedList;
+import net.minecraft.core.NonNullList;
 import org.joml.Vector2i;
 
 import java.util.ArrayList;
@@ -49,7 +49,7 @@ public class CraftingResultPreviewer {
 
     private final static Pattern craftingPattern = Pattern.compile(" - ([A-Za-z]+) \\[Lv\\. (\\d+)(?:\\.0)? to (\\d+)(?:\\.0)?]");
 
-    private static DefaultedList<ItemStack> stacks = DefaultedList.of();
+    private static NonNullList<ItemStack> stacks = NonNullList.create();
     private static CraftingResult result = null;
     private static GearAttackSpeed importedAttackSpeed = GearAttackSpeed.NORMAL;
     private static WynnDataService.State lastDataState = WynnDataService.State.NOT_LOADED;
@@ -83,7 +83,7 @@ public class CraftingResultPreviewer {
         WynnExtrasConfig.save();
     }
 
-    public static void onRender(DrawContext context) {
+    public static void onRender(GuiGraphicsExtractor context) {
         if (!WynncraftMenuService.isCurrent(MenuType.CRAFTING_STATION)) return;
 
         if (!WynnExtrasConfig.INSTANCE.craftingPreviewOverlay) return;
@@ -95,7 +95,7 @@ public class CraftingResultPreviewer {
         lastDataState = dataState;
 
         if (MinecraftUtils.player() != null) {
-            DefaultedList<ItemStack> currentStacks = MinecraftUtils.containerMenu().getStacks();
+            NonNullList<ItemStack> currentStacks = MinecraftUtils.containerMenu().getItems();
             if (stateChanged || !sameStacks(currentStacks, stacks)) {
                 stacks = copyStacks(currentStacks);
                 if (dataState == WynnDataService.State.READY) {
@@ -112,9 +112,9 @@ public class CraftingResultPreviewer {
         }
 
         if (dataState == WynnDataService.State.NOT_LOADED || dataState == WynnDataService.State.LOADING) {
-            Text status = Text.literal(dataService.getStatusMessage());
-            SubpixTextRenderer.drawText(context, MinecraftClient.getInstance().textRenderer, status, xPos, yPos, 0xFFFF5555, true);
-            currentWidth = MinecraftClient.getInstance().textRenderer.getWidth(status);
+            Component status = Component.literal(dataService.getStatusMessage());
+            SubpixTextRenderer.drawText(context, Minecraft.getInstance().font, status, xPos, yPos, 0xFFFF5555, true);
+            currentWidth = Minecraft.getInstance().font.width(status);
             currentHeight = 11;
             return;
         }
@@ -125,7 +125,7 @@ public class CraftingResultPreviewer {
             return;
         }
         if (result != null) {
-            List<Text> lines = result.getTooltip();
+            List<Component> lines = result.getTooltip();
 
             int width = getOverlayWidth(lines);
             int height = getOverlayHeight(lines);
@@ -142,12 +142,12 @@ public class CraftingResultPreviewer {
                 );
             }
 
-            Text pillWithTitle = WynnExtras.addWynnExtrasPrefix(Text.literal("Crafting preview").styled(s -> s.withColor(CustomColor.fromHexString("FFAA00").asInt())));
-            SubpixTextRenderer.drawText(context, MinecraftClient.getInstance().textRenderer, pillWithTitle, xPos, yPos, 0xFFFFFFFF, true);
+            Component pillWithTitle = WynnExtras.addWynnExtrasPrefix(Component.literal("Crafting preview").withStyle(s -> s.withColor(CustomColor.fromHexString("FFAA00").asInt())));
+            SubpixTextRenderer.drawText(context, Minecraft.getInstance().font, pillWithTitle, xPos, yPos, 0xFFFFFFFF, true);
 
             int y = yPos + 11;
-            for (Text line : lines) {
-                SubpixTextRenderer.drawText(context, MinecraftClient.getInstance().textRenderer, line, xPos, y, 0xFFFFFFFF, true);
+            for (Component line : lines) {
+                SubpixTextRenderer.drawText(context, Minecraft.getInstance().font, line, xPos, y, 0xFFFFFFFF, true);
                 y += 11;
             }
 
@@ -159,18 +159,18 @@ public class CraftingResultPreviewer {
         }
     }
 
-    private static boolean drawWarning(DrawContext context) {
-        long elapsed = Util.getMeasuringTimeMs() - warningStartedAt;
+    private static boolean drawWarning(GuiGraphicsExtractor context) {
+        long elapsed = Util.getMillis() - warningStartedAt;
         if (warningMessage.isEmpty() || elapsed < 0 || elapsed >= WARNING_DURATION_MS) return false;
 
-        MinecraftClient client = MinecraftClient.getInstance();
-        int maxWidth = Math.max(40, client.getWindow().getScaledWidth() - xPos - 4);
-        List<OrderedText> lines = client.textRenderer.wrapLines(Text.literal(warningMessage), maxWidth);
+        Minecraft client = Minecraft.getInstance();
+        int maxWidth = Math.max(40, client.getWindow().getGuiScaledWidth() - xPos - 4);
+        List<FormattedCharSequence> lines = client.font.split(Component.literal(warningMessage), maxWidth);
         int width = 0;
         for (int index = 0; index < lines.size(); index++) {
-            OrderedText line = lines.get(index);
-            width = Math.max(width, client.textRenderer.getWidth(line));
-            context.drawText(client.textRenderer, line, xPos, yPos + index * 11, 0xFFFF5555, true);
+            FormattedCharSequence line = lines.get(index);
+            width = Math.max(width, client.font.width(line));
+            context.text(client.font, line, xPos, yPos + index * 11, 0xFFFF5555, true);
         }
         int progressY = yPos + lines.size() * 11 - 1;
         context.fill(xPos, progressY, xPos + width, progressY + 2, 0x66555555);
@@ -184,47 +184,47 @@ public class CraftingResultPreviewer {
     private static void showWarning(String message, String craftKey) {
         if (message == null || message.isBlank() || craftKey.equals(lastWarnedCraft)) return;
         warningMessage = message;
-        warningStartedAt = Util.getMeasuringTimeMs();
+        warningStartedAt = Util.getMillis();
         lastWarnedCraft = craftKey;
     }
 
-    private static boolean hasCraftReady(DefaultedList<ItemStack> currentStacks) {
+    private static boolean hasCraftReady(NonNullList<ItemStack> currentStacks) {
         if (currentStacks.size() <= 13) return false;
-        List<Text> tooltip = getTooltip(currentStacks, 13);
+        List<Component> tooltip = getTooltip(currentStacks, 13);
         return !tooltip.isEmpty() && tooltip.getFirst().getString().contains("Craft");
     }
 
-    private static String craftKey(DefaultedList<ItemStack> currentStacks) {
+    private static String craftKey(NonNullList<ItemStack> currentStacks) {
         StringBuilder key = new StringBuilder();
         for (int slot : CRAFT_SLOT_IDS) {
             if (slot >= currentStacks.size()) continue;
             ItemStack stack = currentStacks.get(slot);
-            key.append(slot).append(':').append(stack.getName().getString()).append(':').append(stack.getCount()).append('|');
+            key.append(slot).append(':').append(stack.getHoverName().getString()).append(':').append(stack.getCount()).append('|');
         }
         return key.toString();
     }
 
-    private static DefaultedList<ItemStack> copyStacks(DefaultedList<ItemStack> source) {
-        DefaultedList<ItemStack> copy = DefaultedList.ofSize(source.size(), ItemStack.EMPTY);
+    private static NonNullList<ItemStack> copyStacks(NonNullList<ItemStack> source) {
+        NonNullList<ItemStack> copy = NonNullList.withSize(source.size(), ItemStack.EMPTY);
         for (int i = 0; i < source.size(); i++) {
             copy.set(i, source.get(i).copy());
         }
         return copy;
     }
 
-    private static boolean sameStacks(DefaultedList<ItemStack> left, DefaultedList<ItemStack> right) {
+    private static boolean sameStacks(NonNullList<ItemStack> left, NonNullList<ItemStack> right) {
         if (left.size() != right.size()) return false;
         for (int i = 0; i < left.size(); i++) {
             ItemStack a = left.get(i);
             ItemStack b = right.get(i);
             if (a.getCount() != b.getCount()) return false;
-            if (!ItemStack.areItemsAndComponentsEqual(a, b)) return false;
+            if (!ItemStack.isSameItemSameComponents(a, b)) return false;
         }
         return true;
     }
 
     private static void update() {
-        List<Text> checkmarkTooltip = getTooltip(stacks, 13);
+        List<Component> checkmarkTooltip = getTooltip(stacks, 13);
         if (checkmarkTooltip.isEmpty() || !checkmarkTooltip.getFirst().getString().contains("Craft")) {
             result = null;
             lastWarnedCraft = "";
@@ -292,8 +292,8 @@ public class CraftingResultPreviewer {
         }
     }
 
-    private static Matcher findCraftingLine(List<Text> tooltip) {
-        for (Text line : tooltip) {
+    private static Matcher findCraftingLine(List<Component> tooltip) {
+        for (Component line : tooltip) {
             Matcher matcher = craftingPattern.matcher(stripFormatting(line.getString()));
             if (matcher.find()) {
                 return matcher;
@@ -306,21 +306,21 @@ public class CraftingResultPreviewer {
         return text.replaceAll("§.", "");
     }
 
-    private static List<Text> getTooltip(DefaultedList<ItemStack> stacks, int slot) {
-        return stacks.get(slot).getTooltip(Item.TooltipContext.DEFAULT, MinecraftClient.getInstance().player, TooltipType.BASIC);
+    private static List<Component> getTooltip(NonNullList<ItemStack> stacks, int slot) {
+        return stacks.get(slot).getTooltipLines(Item.TooltipContext.EMPTY, Minecraft.getInstance().player, TooltipFlag.NORMAL);
     }
 
-    private static String getIngName(DefaultedList<ItemStack> stacks, int slot) {
+    private static String getIngName(NonNullList<ItemStack> stacks, int slot) {
         String name = getTooltip(stacks, slot).getFirst().getString();
         return name.replace("\uDAFC\uDC00", "").trim();
     }
 
-    private static int parseMaterialTier(List<Text> tooltip) {
+    private static int parseMaterialTier(List<Component> tooltip) {
         String tierStr = "";
-        for (Text line : tooltip) {
-            Optional<String> result = line.visit((style, string) -> {
-                if (style.getFont() instanceof StyleSpriteSource.Font(Identifier id)) {
-                    if (Identifier.ofVanilla("banner/symbol").equals(id)) {
+        for (Component line : tooltip) {
+            Optional<String> result = line.visitUnbounded((style, string) -> {
+                if (style.getFont() instanceof FontDescription.Resource(Identifier id)) {
+                    if (Identifier.withDefaultNamespace("banner/symbol").equals(id)) {
                         return Optional.of(string);
                     }
                 }
@@ -375,40 +375,40 @@ public class CraftingResultPreviewer {
     public static void handleMouseMove(double mouseX, double mouseY) {
         if (!isDragging) return;
 
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         if (mc.getWindow() == null) return;
 
         xPos = (int) mouseX - dragOffsetX;
         yPos = (int) mouseY - dragOffsetY;
 
-        int screenW = mc.getWindow().getScaledWidth();
-        int screenH = mc.getWindow().getScaledHeight();
+        int screenW = mc.getWindow().getGuiScaledWidth();
+        int screenH = mc.getWindow().getGuiScaledHeight();
 
         xPos = Math.clamp(xPos, 0, screenW - currentWidth);
         yPos = Math.clamp(yPos, 0, screenH - currentHeight);
     }
 
-    private static int getOverlayWidth(List<Text> lines) {
+    private static int getOverlayWidth(List<Component> lines) {
         float max = 0;
-        for (Text t : lines) {
+        for (Component t : lines) {
             float w = FontRenderer.getInstance()
                     .getFont()
-                    .getWidth(t.getString());
+                    .width(t.getString());
             max = Math.max(max, w);
         }
 
-        Text pillWithTitle = WynnExtras.addWynnExtrasPrefix(Text.literal("Crafting preview"));
-        max = Math.max(max, FontRenderer.getInstance().getFont().getWidth(pillWithTitle));
+        Component pillWithTitle = WynnExtras.addWynnExtrasPrefix(Component.literal("Crafting preview"));
+        max = Math.max(max, FontRenderer.getInstance().getFont().width(pillWithTitle));
 
         return (int) max + 10;
     }
 
-    private static int getOverlayHeight(List<Text> lines) {
+    private static int getOverlayHeight(List<Component> lines) {
         int lineHeight = 11;
         return lines.size() * lineHeight + 8;
     }
 
-    private static void drawBackground(DrawContext context, int x1, int y1, int x2, int y2, int color) {
+    private static void drawBackground(GuiGraphicsExtractor context, int x1, int y1, int x2, int y2, int color) {
         int r = 3;
         context.fill(x1 + r, y1, x2 - r, y2, color);
         context.fill(x1, y1 + r, x1 + r, y2 - r, color);

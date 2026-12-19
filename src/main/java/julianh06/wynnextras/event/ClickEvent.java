@@ -1,8 +1,8 @@
 package julianh06.wynnextras.event;
 
+import julianh06.wynnextras.utils.InputUtils;
 import julianh06.wynnextras.event.api.WEEvent;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import org.lwjgl.glfw.GLFW;
 
 public class ClickEvent extends WEEvent {
     private static boolean wasLeftPressed = false;
@@ -17,10 +17,10 @@ public class ClickEvent extends WEEvent {
 
     public static void register() {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            boolean isLeftPressed = GLFW.glfwGetMouseButton(client.getWindow().getHandle(), GLFW.GLFW_MOUSE_BUTTON_LEFT) == GLFW.GLFW_PRESS;
+            boolean isLeftPressed = InputUtils.isLeftButtonDown();
 
             if (isLeftPressed && !wasLeftPressed) {
-                new ClickEvent(client.mouse.getX(), client.mouse.getY()).post();
+                new ClickEvent(InputUtils.mouseX(client), InputUtils.mouseY(client)).post();
             }
 
             wasLeftPressed = isLeftPressed;

@@ -11,22 +11,22 @@ import julianh06.wynnextras.features.crafting.model.RangedValue;
 import julianh06.wynnextras.features.crafting.model.Skill;
 import julianh06.wynnextras.features.crafting.model.StatType;
 import julianh06.wynnextras.utils.Pair;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.component.type.CustomModelDataComponent;
-import net.minecraft.component.type.LoreComponent;
-import net.minecraft.component.type.ProfileComponent;
-import net.minecraft.component.type.TooltipDisplayComponent;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.registry.Registries;
-import net.minecraft.text.MutableText;
-import net.minecraft.text.Style;
-import net.minecraft.text.StyleSpriteSource;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.component.CustomModelData;
+import net.minecraft.world.item.component.ItemLore;
+import net.minecraft.world.item.component.ResolvableProfile;
+import net.minecraft.world.item.component.TooltipDisplay;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.FontDescription;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -53,28 +53,28 @@ public final class IngredientItemStackFactory {
     public static ItemStack create(String name, IngredientInfo ingredient) {
         ItemStack stack = createIcon(ingredient);
         if (ingredient == null) {
-            stack.set(DataComponentTypes.CUSTOM_NAME, text(name, "language/wynncraft", 0xFF20AA20));
+            stack.set(DataComponents.CUSTOM_NAME, text(name, "language/wynncraft", 0xFF20AA20));
             return stack;
         }
 
-        stack.set(DataComponentTypes.CUSTOM_NAME, hiddenItemName(name));
-        stack.set(DataComponentTypes.LORE, new LoreComponent(ingredientLore(name, ingredient)));
-        stack.set(DataComponentTypes.MAX_STACK_SIZE, 64);
-        stack.set(DataComponentTypes.TOOLTIP_STYLE, Identifier.ofVanilla("profession_ingredient"));
-        stack.set(DataComponentTypes.TOOLTIP_DISPLAY, new TooltipDisplayComponent(false, new LinkedHashSet<>(List.of(
-                DataComponentTypes.ENCHANTMENTS,
-                DataComponentTypes.STORED_ENCHANTMENTS,
-                DataComponentTypes.ATTRIBUTE_MODIFIERS,
-                DataComponentTypes.UNBREAKABLE,
-                DataComponentTypes.CAN_BREAK,
-                DataComponentTypes.CAN_PLACE_ON,
-                DataComponentTypes.BANNER_PATTERNS,
-                DataComponentTypes.POTION_CONTENTS,
-                DataComponentTypes.SUSPICIOUS_STEW_EFFECTS,
-                DataComponentTypes.DYED_COLOR))));
-        stack.remove(DataComponentTypes.CONSUMABLE);
-        CustomModelDataComponent modelData = stack.get(DataComponentTypes.CUSTOM_MODEL_DATA);
-        stack.set(DataComponentTypes.CUSTOM_MODEL_DATA, new CustomModelDataComponent(
+        stack.set(DataComponents.CUSTOM_NAME, hiddenItemName(name));
+        stack.set(DataComponents.LORE, new ItemLore(ingredientLore(name, ingredient)));
+        stack.set(DataComponents.MAX_STACK_SIZE, 64);
+        stack.set(DataComponents.TOOLTIP_STYLE, Identifier.withDefaultNamespace("profession_ingredient"));
+        stack.set(DataComponents.TOOLTIP_DISPLAY, new TooltipDisplay(false, false, new LinkedHashSet<>(List.of(
+                DataComponents.ENCHANTMENTS,
+                DataComponents.STORED_ENCHANTMENTS,
+                DataComponents.ATTRIBUTE_MODIFIERS,
+                DataComponents.UNBREAKABLE,
+                DataComponents.CAN_BREAK,
+                DataComponents.CAN_PLACE_ON,
+                DataComponents.BANNER_PATTERNS,
+                DataComponents.POTION_CONTENTS,
+                DataComponents.SUSPICIOUS_STEW_EFFECTS,
+                DataComponents.DYED_COLOR))));
+        stack.remove(DataComponents.CONSUMABLE);
+        CustomModelData modelData = stack.get(DataComponents.CUSTOM_MODEL_DATA);
+        stack.set(DataComponents.CUSTOM_MODEL_DATA, new CustomModelData(
                 modelData == null ? List.of() : new ArrayList<>(modelData.floats()),
                 modelData == null ? List.of() : new ArrayList<>(modelData.flags()),
                 List.of("profession_ingredient", "profession_tier_" + ingredient.tier()),
@@ -91,11 +91,11 @@ public final class IngredientItemStackFactory {
         ItemStack stack = new ItemStack(Items.POTION);
         try {
             if (ingredient.itemId() != null && !ingredient.itemId().isBlank()) {
-                Item item = Registries.ITEM.get(Identifier.of(ingredient.itemId()));
+                Item item = BuiltInRegistries.ITEM.getValue(Identifier.parse(ingredient.itemId()));
                 if (item != Items.AIR) stack = new ItemStack(item);
             }
             if (ingredient.customModelData() != null && ingredient.customModelData() > 0) {
-                stack.set(DataComponentTypes.CUSTOM_MODEL_DATA, new CustomModelDataComponent(
+                stack.set(DataComponents.CUSTOM_MODEL_DATA, new CustomModelData(
                         List.of(ingredient.customModelData().floatValue()), List.of(), List.of(), List.of()));
             }
         } catch (RuntimeException ignored) {
@@ -114,34 +114,34 @@ public final class IngredientItemStackFactory {
                     UUID.nameUUIDFromBytes(skinHash.getBytes(StandardCharsets.UTF_8)),
                     "Ingredient", new PropertyMap(properties));
             ItemStack stack = new ItemStack(Items.PLAYER_HEAD);
-            stack.set(DataComponentTypes.PROFILE, ProfileComponent.ofStatic(profile));
+            stack.set(DataComponents.PROFILE, ResolvableProfile.createResolved(profile));
             return stack;
         } catch (RuntimeException ignored) {
             return new ItemStack(Items.PLAYER_HEAD);
         }
     }
 
-    private static List<Text> ingredientLore(String name, IngredientInfo ingredient) {
-        TextRenderer font = MinecraftClient.getInstance().textRenderer;
+    private static List<Component> ingredientLore(String name, IngredientInfo ingredient) {
+        Font font = Minecraft.getInstance().font;
         int width = 190;
-        List<Text> tooltip = ingredientLore(name, ingredient, width, font);
-        int renderedWidth = tooltip.stream().mapToInt(font::getWidth).max().orElse(width);
+        List<Component> tooltip = ingredientLore(name, ingredient, width, font);
+        int renderedWidth = tooltip.stream().mapToInt(font::width).max().orElse(width);
         return renderedWidth > width ? ingredientLore(name, ingredient, renderedWidth, font) : tooltip;
     }
 
-    private static List<Text> ingredientLore(String name, IngredientInfo ingredient, int width, TextRenderer font) {
-        List<Text> tooltip = new ArrayList<>();
+    private static List<Component> ingredientLore(String name, IngredientInfo ingredient, int width, Font font) {
+        List<Component> tooltip = new ArrayList<>();
         tooltip.add(ingredientNameLine(name));
         tooltip.add(ingredientTypeLine(ingredient.tier()));
-        tooltip.add(Text.empty());
+        tooltip.add(Component.empty());
         tooltip.add(space(2)
                 .append(text(Integer.toString(ingredient.level()), "offset/wynncraft_quad/12", INGREDIENT_ACCENT))
                 .append(text(" Crafting Level", "language/wynncraft", 0xFFFFFFFF)));
         tooltip.add(space(2).append(text("Can be used in recipes for", "language/wynncraft", 0xFFAAAAAA)));
         for (int index = 0; index < ingredient.professions().size(); index += 2) {
-            Text left = profession(ingredient.professions().get(index).name());
-            Text right = index + 1 < ingredient.professions().size()
-                    ? profession(ingredient.professions().get(index + 1).name()) : Text.empty();
+            Component left = profession(ingredient.professions().get(index).name());
+            Component right = index + 1 < ingredient.professions().size()
+                    ? profession(ingredient.professions().get(index + 1).name()) : Component.empty();
             tooltip.add(space(2).append(columns(left, right, width - 2, font)));
         }
         tooltip.add(centeredPadded(ingredientDivider(), width, font));
@@ -149,7 +149,7 @@ public final class IngredientItemStackFactory {
         List<StatLine> modifiers = modifierLines(ingredient);
         List<StatLine> identifications = identificationLines(ingredient);
         addStats(tooltip, modifiers, width, font);
-        if (!modifiers.isEmpty() && !identifications.isEmpty()) tooltip.add(Text.empty());
+        if (!modifiers.isEmpty() && !identifications.isEmpty()) tooltip.add(Component.empty());
         addStats(tooltip, identifications, width, font);
 
         boolean hasEffectiveness = ingredient.positionModifiers().values().stream().anyMatch(value -> value != 0);
@@ -160,11 +160,11 @@ public final class IngredientItemStackFactory {
         return tooltip;
     }
 
-    private static Text hiddenItemName(String name) {
-        return Text.empty().append(space(-4096))
-                .append(Text.literal(name).fillStyle(Style.EMPTY.withColor(0xFF20AA20).withItalic(false))
+    private static Component hiddenItemName(String name) {
+        return Component.empty().append(space(-4096))
+                .append(Component.literal(name).withStyle(Style.EMPTY.withColor(0xFF20AA20).withItalic(false))
                         .append(space(-4096)))
-                .styled(style -> style.withItalic(false));
+                .withStyle(style -> style.withItalic(false));
     }
 
     private static List<StatLine> modifierLines(IngredientInfo ingredient) {
@@ -198,37 +198,37 @@ public final class IngredientItemStackFactory {
         return lines;
     }
 
-    private static void addStats(List<Text> tooltip, List<StatLine> rows, int width, TextRenderer font) {
+    private static void addStats(List<Component> tooltip, List<StatLine> rows, int width, Font font) {
         for (StatLine row : rows) {
             tooltip.add(aligned(text(row.label().replaceFirst(" %$", ""), "language/wynncraft", 0xFFFFFFFF),
                     identificationValue(row.value(), row.beneficial()), width, font));
         }
     }
 
-    private static void addEffectiveness(List<Text> tooltip, Map<IngredientPosition, Integer> modifiers,
-                                         int width, TextRenderer font, boolean separatedFromStats) {
+    private static void addEffectiveness(List<Component> tooltip, Map<IngredientPosition, Integer> modifiers,
+                                         int width, Font font, boolean separatedFromStats) {
         if (separatedFromStats) tooltip.add(centered(ingredientDivider(), width, font));
         tooltip.add(effectivenessBanner());
         tooltip.add(text("Grants an effectiveness multiplier", "language/wynncraft", 0xFFAAAAAA));
         tooltip.add(text("to nearby ingredients when used in", "language/wynncraft", 0xFFAAAAAA));
         tooltip.add(text("a Crafted Item recipe", "language/wynncraft", 0xFFAAAAAA));
-        Text gridBackground = shadowText("\uF000", "tooltip/attribute/sprite", 0xFFFFFFFF);
+        Component gridBackground = shadowText("\uF000", "tooltip/attribute/sprite", 0xFFFFFFFF);
         boolean expandedWidth = width > 190;
         int gridOffset = Math.max(0, (width - 190) / 2);
         tooltip.add(expandedWidth ? space(22 + gridOffset).append(gridBackground)
                 : centered(gridBackground, width, font));
         for (int row = -2; row <= 2; row++) {
-            List<Text> cells = new ArrayList<>();
+            List<Component> cells = new ArrayList<>();
             for (int column = -1; column <= 1; column++) {
                 if (row == 0 && column == 0) {
-                    cells.add(Text.empty());
+                    cells.add(Component.empty());
                 } else {
                     int value = effectiveness(modifiers, row, column);
                     int color = value > 0 ? 0xFFACFAC6 : value < 0 ? 0xFFFAACAC : 0xFFAAAAAA;
                     cells.add(shadowText(signed(value) + "%", "language/five", color));
                 }
             }
-            Text gridRow = effectivenessGridRow(cells, row == 0, font);
+            Component gridRow = effectivenessGridRow(cells, row == 0, font);
             tooltip.add(expandedWidth ? space(27 + gridOffset).append(gridRow)
                     : centered(gridRow, width, font));
         }
@@ -249,7 +249,7 @@ public final class IngredientItemStackFactory {
         return value;
     }
 
-    private static Text ingredientNameLine(String name) {
+    private static Component ingredientNameLine(String name) {
         return shadowText("\uDAFF\uDFF0", "space", 0xFFFFFFFF)
                 .append(text("\uE031", "tooltip/emblem/frame", 0xFFFFFFFF))
                 .append(text("\uDAFF\uDFCF", "space", 0xFFFFFFFF))
@@ -258,11 +258,11 @@ public final class IngredientItemStackFactory {
                 .append(text(name, "language/wynncraft", 0xFF20AA20));
     }
 
-    private static Text ingredientTypeLine(int tier) {
+    private static Component ingredientTypeLine(int tier) {
         return space(38).append(ingredientStarBanner(tier)).append(space(1)).append(ingredientLabelBanner());
     }
 
-    private static Text ingredientLabelBanner() {
+    private static Component ingredientLabelBanner() {
         String background = "\uE060" + spacingGlyph(-1)
                 + "\uE038" + spacingGlyph(-1) + "\uE03D" + spacingGlyph(-1)
                 + "\uE036" + spacingGlyph(-1) + "\uE041" + spacingGlyph(-1)
@@ -275,9 +275,9 @@ public final class IngredientItemStackFactory {
                         "banner/box", 0xFF000000)).append(space(2));
     }
 
-    private static Text ingredientStarBanner(int tier) {
+    private static Component ingredientStarBanner(int tier) {
         int filled = Math.clamp(tier, 0, 3);
-        MutableText line = Text.empty();
+        MutableComponent line = Component.empty();
         if (filled > 0) line.append(starBanner(filled, ingredientStarColor(filled)));
         int empty = 3 - filled;
         if (empty > 0) {
@@ -287,7 +287,7 @@ public final class IngredientItemStackFactory {
         return line;
     }
 
-    private static Text starBanner(int stars, int color) {
+    private static Component starBanner(int stars, int color) {
         StringBuilder background = new StringBuilder("\uE060");
         for (int index = 0; index < stars; index++) background.append(spacingGlyph(-1)).append('\uE001');
         background.append(spacingGlyph(-1)).append('\uE062').append(spacingGlyph(-(7 * stars + 2)));
@@ -304,7 +304,7 @@ public final class IngredientItemStackFactory {
         };
     }
 
-    private static Text effectivenessBanner() {
+    private static Component effectivenessBanner() {
         String background = "\uE060" + spacingGlyph(-1)
                 + "\uE034" + spacingGlyph(-1) + "\uE035" + spacingGlyph(-1)
                 + "\uE035" + spacingGlyph(-1) + "\uE034" + spacingGlyph(-1)
@@ -318,7 +318,7 @@ public final class IngredientItemStackFactory {
                         + spacingGlyph(2), "banner/box", 0xFF000000));
     }
 
-    private static Text profession(String profession) {
+    private static Component profession(String profession) {
         return text(professionIcon(profession) + " ", "language/wynncraft", 0xFFFFFFFF)
                 .append(text(readable(profession), "language/wynncraft", 0xFFAAAAAA));
     }
@@ -337,31 +337,31 @@ public final class IngredientItemStackFactory {
         };
     }
 
-    private static Text columns(Text left, Text right, int width, TextRenderer font) {
+    private static Component columns(Component left, Component right, int width, Font font) {
         int columnWidth = width / 2;
-        return Text.empty().append(left).append(space(Math.max(4, columnWidth - font.getWidth(left)))).append(right);
+        return Component.empty().append(left).append(space(Math.max(4, columnWidth - font.width(left)))).append(right);
     }
 
-    private static Text effectivenessGridRow(List<Text> cells, boolean centerRow, TextRenderer font) {
+    private static Component effectivenessGridRow(List<Component> cells, boolean centerRow, Font font) {
         int cellWidth = 36;
-        MutableText line = Text.empty();
+        MutableComponent line = Component.empty();
         for (int index = 0; index < cells.size(); index++) {
-            Text cell = cells.get(index);
+            Component cell = cells.get(index);
             if (centerRow && index == 1) {
                 line.append(space(cellWidth));
                 continue;
             }
-            int remaining = Math.max(0, cellWidth - font.getWidth(cell));
+            int remaining = Math.max(0, cellWidth - font.width(cell));
             line.append(space(remaining / 2)).append(cell).append(space(remaining - remaining / 2));
         }
         return line;
     }
 
-    private static Text ingredientDivider() {
+    private static Component ingredientDivider() {
         return shadowText("\uE000", "tooltip/divider", INGREDIENT_ACCENT);
     }
 
-    private static Text identificationValue(String value, boolean beneficial) {
+    private static Component identificationValue(String value, boolean beneficial) {
         int color = beneficial ? 0xFFACFAC6 : 0xFFFAACAC;
         int darkColor = beneficial ? 0xFF6D9E7E : 0xFFA87474;
         int separator = value.indexOf(" to ");
@@ -371,34 +371,34 @@ public final class IngredientItemStackFactory {
                 .append(text(value.substring(separator + 4), "language/wynncraft", color));
     }
 
-    private static Text aligned(Text left, Text right, int width, TextRenderer font) {
-        return Text.empty().append(left)
-                .append(space(Math.max(0, width - font.getWidth(left) - font.getWidth(right)))).append(right);
+    private static Component aligned(Component left, Component right, int width, Font font) {
+        return Component.empty().append(left)
+                .append(space(Math.max(0, width - font.width(left) - font.width(right)))).append(right);
     }
 
-    private static MutableText centered(Text value, int width, TextRenderer font) {
-        return space(Math.max(0, (width - font.getWidth(value)) / 2)).append(value);
+    private static MutableComponent centered(Component value, int width, Font font) {
+        return space(Math.max(0, (width - font.width(value)) / 2)).append(value);
     }
 
-    private static MutableText centeredPadded(Text value, int width, TextRenderer font) {
-        MutableText line = centered(value, width, font);
-        return line.append(space(Math.max(0, width - font.getWidth(line))));
+    private static MutableComponent centeredPadded(Component value, int width, Font font) {
+        MutableComponent line = centered(value, width, font);
+        return line.append(space(Math.max(0, width - font.width(line))));
     }
 
-    private static MutableText text(String value, String font, int color) {
-        return Text.literal(value).fillStyle(Style.EMPTY
-                .withFont(new StyleSpriteSource.Font(Identifier.ofVanilla(font)))
+    private static MutableComponent text(String value, String font, int color) {
+        return Component.literal(value).withStyle(Style.EMPTY
+                .withFont(new FontDescription.Resource(Identifier.withDefaultNamespace(font)))
                 .withColor(color).withItalic(false));
     }
 
-    private static MutableText shadowText(String value, String font, int color) {
-        return Text.literal(value).fillStyle(Style.EMPTY
-                .withFont(new StyleSpriteSource.Font(Identifier.ofVanilla(font)))
+    private static MutableComponent shadowText(String value, String font, int color) {
+        return Component.literal(value).withStyle(Style.EMPTY
+                .withFont(new FontDescription.Resource(Identifier.withDefaultNamespace(font)))
                 .withColor(color).withItalic(false).withShadowColor(0xFFFFFF));
     }
 
-    private static MutableText space(int pixels) {
-        return pixels == 0 ? Text.empty() : text(spacingGlyph(pixels), "space", 0xFFFFFFFF);
+    private static MutableComponent space(int pixels) {
+        return pixels == 0 ? Component.empty() : text(spacingGlyph(pixels), "space", 0xFFFFFFFF);
     }
 
     private static String spacingGlyph(int pixels) {

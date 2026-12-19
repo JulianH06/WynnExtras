@@ -1,7 +1,7 @@
 {
   "required": false,
   "package": "julianh06.wynnextras.mixin",
-  "compatibilityLevel": "JAVA_21",
+  "compatibilityLevel": "JAVA_25",
   "injectors": {
     "defaultRequire": 0
   },
@@ -21,14 +21,13 @@
     "EntityRenderStateMixin",
     "InGameHudScoreboardMixin",
     "InventoryScreenMixin",
+    "KeyboardHandlerMixin",
     "ItemModelManagerMixin",
     "LivingEntityRendererMixin",
     "MouseScrollMixin",
     "MountColorBackgroundMixin",
-    "OrderedRenderCommandQueueImplMixin",
     "PerspectiveMixin",
     "PlayerListHudMixin",
-    "PlayerEntityRendererMixin",
     "RaidLootOverlayClickMixin",
     "RaidLootOverlayScreenMixin",
     "ScaleRarityBackgroundMixin",
@@ -41,11 +40,10 @@
     "Accessor.BannerBlockEntityRendererAccessor",
     "Accessor.HandledScreenAccessor",
     "Accessor.ItemRenderStateAccessor",
+    "Accessor.ItemLayerAccessor",
     "BankOverlay.DrawContextMixin",
     "BankOverlay.HandledScreenMixin",
-    "Invoker.GameRendererInvoker",
     "Invoker.GetTransformationInvoker",
-    "Invoker.HandledScreenInvoker",
     "Invoker.NativeImageInvoker",
     "Invoker.GuiRenderStateInvoker"
   ],

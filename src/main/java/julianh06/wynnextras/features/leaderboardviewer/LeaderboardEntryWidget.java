@@ -13,18 +13,18 @@ import julianh06.wynnextras.utils.colors.CustomColor;
 import julianh06.wynnextras.utils.render.HorizontalAlignment;
 import julianh06.wynnextras.utils.render.RenderUtils;
 import julianh06.wynnextras.utils.render.VerticalAlignment;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.render.block.entity.model.BannerFlagBlockModel;
-import net.minecraft.client.render.entity.model.EntityModelLayers;
-import net.minecraft.client.util.DefaultSkinHelper;
-import net.minecraft.component.type.BannerPatternsComponent;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.registry.entry.RegistryEntry;
-import net.minecraft.util.Identifier;
-import net.minecraft.block.entity.BannerPattern;
-import net.minecraft.util.DyeColor;
-import net.minecraft.text.Text;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.model.object.banner.BannerFlagModel;
+import net.minecraft.client.model.geom.ModelLayers;
+import net.minecraft.client.resources.DefaultPlayerSkin;
+import net.minecraft.world.level.block.entity.BannerPatternLayers;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.core.Holder;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.level.block.entity.BannerPattern;
+import net.minecraft.world.item.DyeColor;
+import net.minecraft.network.chat.Component;
 
 import java.text.NumberFormat;
 import java.util.ArrayList;
@@ -33,7 +33,7 @@ import java.util.Locale;
 
 public class LeaderboardEntryWidget extends Widget {
     private static final CustomColor GOLD = CustomColor.fromHexString("FFD966");
-    private static final Identifier REDACTED_SKIN = Identifier.of(
+    private static final Identifier REDACTED_SKIN = Identifier.fromNamespaceAndPath(
             "wynnextras", "textures/gui/leaderboardviewer/redacted_steve.png");
 
     private final LeaderboardEntry entry;
@@ -44,8 +44,8 @@ public class LeaderboardEntryWidget extends Widget {
     private final boolean ownEntry;
     private final boolean redacted;
     private final GuildBanner guildBanner;
-    private final BannerFlagBlockModel guildBannerModel;
-    private Identifier skinTexture = DefaultSkinHelper.getSteve().body().texturePath();
+    private final BannerFlagModel guildBannerModel;
+    private Identifier skinTexture = DefaultPlayerSkin.getDefaultSkin().body().texturePath();
 
     public LeaderboardEntryWidget(LeaderboardEntry entry, LVScreen.Type type, LeaderboardDefinition leaderboard,
                                   GuildSeason guildSeason, boolean ownEntry, LeaderboardEntry nextEntry) {
@@ -57,9 +57,9 @@ public class LeaderboardEntryWidget extends Widget {
         this.ownEntry = ownEntry;
         redacted = isRedacted(entry);
         guildBanner = type == LVScreen.Type.Guild ? createGuildBanner(entry.rawData()) : null;
-        guildBannerModel = guildBanner == null ? null : new BannerFlagBlockModel(
-                MinecraftClient.getInstance().getLoadedEntityModels()
-                        .getModelPart(EntityModelLayers.STANDING_BANNER_FLAG));
+        guildBannerModel = guildBanner == null ? null : new BannerFlagModel(
+                Minecraft.getInstance().getEntityModels()
+                        .bakeLayer(ModelLayers.STANDING_BANNER_FLAG));
         if (type != LVScreen.Type.Guild && !redacted) {
             LeaderboardPlayerSkinService.fetchSkin(entry.uuid(), entry.name())
                     .thenAccept(texture -> skinTexture = texture);
@@ -67,7 +67,7 @@ public class LeaderboardEntryWidget extends Widget {
     }
 
     @Override
-    protected void drawContent(DrawContext ctx, int mouseX, int mouseY, float tickDelta) {
+    protected void drawContent(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float tickDelta) {
         ui.drawFixedVanillaPanelButtonFade(x, y, width, height, 10, 2, hovered);
         ui.drawCenteredText("#" + entry.rank(), x + 36, y + height / 2f, GOLD, 2.5f);
 
@@ -85,9 +85,9 @@ public class LeaderboardEntryWidget extends Widget {
                 : entry.name() == null || entry.name().isBlank() ? "Unknown" : entry.name();
         if (entry.prefix() != null && !entry.prefix().isBlank()) name += " [" + entry.prefix() + "]";
         CustomColor nameColor = type == LVScreen.Type.Guild && ownEntry ? GOLD : getPlayerRankColor();
-        Text nameText = type != LVScreen.Type.Guild && ownEntry
-                ? Text.literal(name).styled(style -> style.withBold(true))
-                : Text.literal(name);
+        Component nameText = type != LVScreen.Type.Guild && ownEntry
+                ? Component.literal(name).withStyle(style -> style.withBold(true))
+                : Component.literal(name);
         ui.drawText(nameText, x + 125, y + height / 2f, nameColor,
                 HorizontalAlignment.LEFT, VerticalAlignment.MIDDLE, 2.5f);
 
@@ -110,16 +110,16 @@ public class LeaderboardEntryWidget extends Widget {
         return true;
     }
 
-    private void drawPlayerHead(DrawContext ctx, int headX, int headY, int size) {
+    private void drawPlayerHead(GuiGraphicsExtractor ctx, int headX, int headY, int size) {
         RenderUtils.drawTexturedRect(ctx, skinTexture, ui.sx(headX), ui.sy(headY), ui.sw(size), ui.sh(size),
                 8, 8, 8, 8, 64, 64);
         RenderUtils.drawTexturedRect(ctx, skinTexture, ui.sx(headX), ui.sy(headY), ui.sw(size), ui.sh(size),
                 40, 8, 8, 8, 64, 64);
     }
 
-    private void drawGuildBanner(DrawContext ctx) {
+    private void drawGuildBanner(GuiGraphicsExtractor ctx) {
         if (guildBanner == null || guildBannerModel == null
-                || !(MinecraftClient.getInstance().currentScreen instanceof LVScreen screen)) return;
+                || !(Minecraft.getInstance().gui.screen() instanceof LVScreen screen)) return;
         float specialScale = screen.getSpecialElementScale();
         int x1 = Math.round((x + 68) * specialScale);
         int y1 = Math.round((y - 2) * specialScale);
@@ -127,8 +127,8 @@ public class LeaderboardEntryWidget extends Widget {
         int y2 = Math.round((y + height - 2) * specialScale);
         BannerGuiElementState state = new BannerGuiElementState(
                 guildBannerModel, guildBanner.baseColor(), guildBanner.patterns(), x1, y1, x2, y2,
-                ctx.scissorStack.peekLast(), 16 * specialScale, 0f, false);
-        ctx.state.addSpecialElement(state);
+                ctx.scissorStack.peek(), 16 * specialScale, 0f, false);
+        ctx.guiRenderState.addPicturesInPictureState(state);
     }
 
     private static GuildBanner createGuildBanner(JsonObject rawData) {
@@ -140,15 +140,15 @@ public class LeaderboardEntryWidget extends Widget {
         String base = getString(banner, "base");
         DyeColor baseColor = GVScreen.dyeColorFromName(base);
         if (!banner.has("layers") || !banner.get("layers").isJsonArray()) {
-            return new GuildBanner(baseColor, BannerPatternsComponent.DEFAULT);
+            return new GuildBanner(baseColor, BannerPatternLayers.EMPTY);
         }
 
-        BannerPatternsComponent.Builder patterns = new BannerPatternsComponent.Builder();
+        BannerPatternLayers.Builder patterns = new BannerPatternLayers.Builder();
         JsonArray layers = banner.getAsJsonArray("layers");
         for (JsonElement layerElement : layers) {
             if (!layerElement.isJsonObject()) continue;
             JsonObject layer = layerElement.getAsJsonObject();
-            RegistryEntry<BannerPattern> pattern = GVScreen.resolvePatternEntry(getString(layer, "pattern"));
+            Holder<BannerPattern> pattern = GVScreen.resolvePatternEntry(getString(layer, "pattern"));
             if (pattern != null) patterns.add(pattern, GVScreen.dyeColorFromName(getString(layer, "colour")));
         }
         return new GuildBanner(baseColor, patterns.build());
@@ -182,31 +182,31 @@ public class LeaderboardEntryWidget extends Widget {
         }
     }
 
-    public List<Text> getSeasonTooltip() {
+    public List<Component> getSeasonTooltip() {
         if (guildSeason == null || entry.score() == null) return List.of();
         double score = entry.score();
         NumberFormat numberFormat = NumberFormat.getIntegerInstance(Locale.getDefault());
-        List<Text> tooltip = new ArrayList<>();
-        tooltip.add(Text.literal("§6Season Rating: §f" + numberFormat.format(score) + " SR"));
+        List<Component> tooltip = new ArrayList<>();
+        tooltip.add(Component.literal("§6Season Rating: §f" + numberFormat.format(score) + " SR"));
 
         GuildSeason.Reward reached = guildSeason.lastReachedRatingReward(score);
         if (reached != null) {
-            tooltip.add(Text.literal("§7Last reward: §f" + GuildSeasonRewardsWidget.formatCondition(reached)
+            tooltip.add(Component.literal("§7Last reward: §f" + GuildSeasonRewardsWidget.formatCondition(reached)
                     + " §8- §f" + GuildSeasonRewardsWidget.formatReward(reached)));
         }
 
         GuildSeason.Reward next = guildSeason.nextRatingReward(score);
         if (next == null) {
-            tooltip.add(Text.literal("§aAll SR rewards reached"));
+            tooltip.add(Component.literal("§aAll SR rewards reached"));
         } else {
             long remaining = Math.max(0, Math.round(next.threshold() - score));
-            tooltip.add(Text.literal("§7Next reward: §f" + GuildSeasonRewardsWidget.formatCondition(next)
+            tooltip.add(Component.literal("§7Next reward: §f" + GuildSeasonRewardsWidget.formatCondition(next)
                     + " §8- §f" + GuildSeasonRewardsWidget.formatReward(next)));
-            tooltip.add(Text.literal("§7Remaining: §e" + numberFormat.format(remaining) + " SR"));
+            tooltip.add(Component.literal("§7Remaining: §e" + numberFormat.format(remaining) + " SR"));
         }
         return tooltip;
     }
 
-    private record GuildBanner(DyeColor baseColor, BannerPatternsComponent patterns) {
+    private record GuildBanner(DyeColor baseColor, BannerPatternLayers patterns) {
     }
 }

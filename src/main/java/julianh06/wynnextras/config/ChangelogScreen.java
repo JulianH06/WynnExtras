@@ -1,15 +1,15 @@
 package julianh06.wynnextras.config;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import julianh06.wynnextras.utils.render.SubpixTextRenderer;
 
 import julianh06.wynnextras.utils.MinecraftUtils;
-import net.minecraft.client.gui.Click;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.input.KeyInput;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.Text;
-import org.lwjgl.glfw.GLFW;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -39,7 +39,7 @@ public class ChangelogScreen extends Screen {
         addToggle("Raid Session: only show in inventory", () -> c.raidSessionOnlyInInventory, v -> c.raidSessionOnlyInInventory = v, false);
         addToggleKeybind("Quick Repair at Blacksmith",
                 () -> c.quickRepairEnabled, v -> c.quickRepairEnabled = v, true,
-                () -> c.quickRepairKey, v -> c.quickRepairKey = v, GLFW.GLFW_KEY_R);
+                () -> c.quickRepairKey, v -> c.quickRepairKey = v, InputConstants.KEY_R);
         addToggle("Bomb share suggestions in chat", () -> c.bombShareSuggestion, v -> c.bombShareSuggestion = v, true);
         addToggle("Block Guild Raid clicks (Shift to allow)", () -> c.shiftDisableGuildRaid, v -> c.shiftDisableGuildRaid = v, true);
         addToggle("Auto /stream on world swap", () -> c.autoStreamEnabled, v -> c.autoStreamEnabled = v, false);
@@ -110,7 +110,7 @@ public class ChangelogScreen extends Screen {
     private int page = 0;
 
     public ChangelogScreen() {
-        super(Text.literal("Changelog"));
+        super(Component.literal("Changelog"));
         buildEntries();
     }
 
@@ -128,16 +128,16 @@ public class ChangelogScreen extends Screen {
     }
 
     private static String keyName(int key) {
-        String n = GLFW.glfwGetKeyName(key, 0);
+        String n = InputConstants.Type.KEYBOARD.getOrCreate(key).getDisplayName().getString();
         if (n != null) return n.toUpperCase();
         return switch (key) {
-            case GLFW.GLFW_KEY_SPACE -> "SPACE";
-            case GLFW.GLFW_KEY_LEFT_SHIFT -> "LSHIFT";
-            case GLFW.GLFW_KEY_RIGHT_SHIFT -> "RSHIFT";
-            case GLFW.GLFW_KEY_LEFT_ALT -> "LALT";
-            case GLFW.GLFW_KEY_RIGHT_ALT -> "RALT";
-            case GLFW.GLFW_KEY_LEFT_CONTROL -> "LCTRL";
-            case GLFW.GLFW_KEY_RIGHT_CONTROL -> "RCTRL";
+            case InputConstants.KEY_SPACE -> "SPACE";
+            case InputConstants.KEY_LSHIFT -> "LSHIFT";
+            case InputConstants.KEY_RSHIFT -> "RSHIFT";
+            case InputConstants.KEY_LALT -> "LALT";
+            case InputConstants.KEY_RALT -> "RALT";
+            case InputConstants.KEY_LCONTROL -> "LCTRL";
+            case InputConstants.KEY_RCONTROL -> "RCTRL";
             default -> "K_" + key;
         };
     }
@@ -151,7 +151,10 @@ public class ChangelogScreen extends Screen {
     }
 
     @Override
-    public void render(DrawContext ctx, int mx, int my, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor ctx) {
+        int mx = ctx.mouseX();
+        int my = ctx.mouseY();
+        float delta = ctx.partialTicks();
         int pw = 520, ph = ITEMS_PER_PAGE * ROW_H + 110;
         int px = width / 2 - pw / 2, py = height / 2 - ph / 2;
 
@@ -159,8 +162,8 @@ public class ChangelogScreen extends Screen {
         ctx.fill(px, py, px + pw, py + ph, BG_MEDIUM);
         ctx.fill(px + 2, py + 2, px + pw - 2, py + ph - 2, BG_LIGHT);
 
-        SubpixTextRenderer.drawCenteredTextWithShadow(ctx, textRenderer, "Changelog", width / 2, py + 12, GOLD);
-        SubpixTextRenderer.drawCenteredTextWithShadow(ctx, textRenderer, "Page " + (page + 1) + "/" + totalPages(), width / 2, py + 26, TEXT_DIM);
+        SubpixTextRenderer.drawCenteredTextWithShadow(ctx, font, "Changelog", width / 2, py + 12, GOLD);
+        SubpixTextRenderer.drawCenteredTextWithShadow(ctx, font, "Page " + (page + 1) + "/" + totalPages(), width / 2, py + 26, TEXT_DIM);
         ctx.fill(px + 20, py + 40, px + pw - 20, py + 41, GOLD_DARK);
 
         List<Entry> items = pageEntries();
@@ -180,7 +183,7 @@ public class ChangelogScreen extends Screen {
                 boolean on = e.boolGet.get();
                 ctx.fill(tx, ty, tx + TOGGLE_W, ty + 16, BORDER_DARK);
                 ctx.fill(tx + 1, ty + 1, tx + TOGGLE_W - 1, ty + 15, on ? TOGGLE_ON : TOGGLE_OFF);
-                SubpixTextRenderer.drawCenteredTextWithShadow(ctx, textRenderer, on ? "ON" : "OFF", tx + TOGGLE_W / 2, ty + 4, TEXT_LIGHT);
+                SubpixTextRenderer.drawCenteredTextWithShadow(ctx, font, on ? "ON" : "OFF", tx + TOGGLE_W / 2, ty + 4, TEXT_LIGHT);
                 controlRight = tx - 6;
             }
 
@@ -190,12 +193,12 @@ public class ChangelogScreen extends Screen {
                 ctx.fill(kx, ky, kx + KEY_W, ky + 16, BORDER_DARK);
                 ctx.fill(kx + 1, ky + 1, kx + KEY_W - 1, ky + 15, e.listening ? PARCHMENT_HOVER : PARCHMENT);
                 String label = e.listening ? "..." : "[" + keyName(e.keyGet.get()) + "]";
-                SubpixTextRenderer.drawCenteredTextWithShadow(ctx, textRenderer, label, kx + KEY_W / 2, ky + 4,
+                SubpixTextRenderer.drawCenteredTextWithShadow(ctx, font, label, kx + KEY_W / 2, ky + 4,
                         e.listening ? LISTENING_COLOR : TEXT_LIGHT);
             }
 
             int descColor = (e.boolGet == null && e.keyGet == null) ? TEXT_DIM : TEXT_LIGHT;
-            SubpixTextRenderer.drawTextWithShadow(ctx, textRenderer, e.description, px + 16, ry + 9, descColor);
+            SubpixTextRenderer.drawTextWithShadow(ctx, font, e.description, px + 16, ry + 9, descColor);
         }
 
         // Bottom buttons
@@ -212,12 +215,12 @@ public class ChangelogScreen extends Screen {
             if (bh) fillColor = i == 2 ? ACCENT_RED : PARCHMENT_HOVER;
             ctx.fill(x, btnY, x + btnW, btnY + btnH, BORDER_DARK);
             ctx.fill(x + 1, btnY + 1, x + btnW - 1, btnY + btnH - 1, fillColor);
-            SubpixTextRenderer.drawCenteredTextWithShadow(ctx, textRenderer, labels[i], x + btnW / 2, btnY + 6, TEXT_LIGHT);
+            SubpixTextRenderer.drawCenteredTextWithShadow(ctx, font, labels[i], x + btnW / 2, btnY + 6, TEXT_LIGHT);
         }
     }
 
     @Override
-    public boolean mouseClicked(Click click, boolean doubleClick) {
+    public boolean mouseClicked(MouseButtonEvent click, boolean doubleClick) {
         double mx = click.x(), my = click.y();
         int pw = 520, ph = ITEMS_PER_PAGE * ROW_H + 110;
         int px = width / 2 - pw / 2, py = height / 2 - ph / 2;
@@ -284,7 +287,7 @@ public class ChangelogScreen extends Screen {
                         }
                         case 3 -> page = Math.max(0, page - 1);
                         case 4 -> page = Math.min(totalPages() - 1, page + 1);
-                        case 5 -> close();
+                        case 5 -> onClose();
                     }
                     return true;
                 }
@@ -302,12 +305,12 @@ public class ChangelogScreen extends Screen {
     }
 
     @Override
-    public boolean keyPressed(KeyInput input) {
+    public boolean keyPressed(KeyEvent input) {
         int key = input.key();
         // If any entry is listening for a key, capture it
         for (Entry e : entries) {
             if (e.listening) {
-                if (key != GLFW.GLFW_KEY_ESCAPE) {
+                if (key != InputConstants.KEY_ESCAPE) {
                     e.keySet.accept(key);
                     WynnExtrasConfig.save();
                     MinecraftUtils.playSoundUI(SoundEvents.UI_BUTTON_CLICK.value());
@@ -316,10 +319,10 @@ public class ChangelogScreen extends Screen {
                 return true;
             }
         }
-        if (key == GLFW.GLFW_KEY_ESCAPE) { close(); return true; }
+        if (key == InputConstants.KEY_ESCAPE) { onClose(); return true; }
         return super.keyPressed(input);
     }
 
     @Override
-    public void close() { client.setScreen(null); }
+    public void onClose() { minecraft.gui.setScreen(null); }
 }

@@ -4,8 +4,8 @@ import julianh06.wynnextras.config.WynnExtrasConfig;
 import julianh06.wynnextras.features.profileviewer.PVScreen;
 import julianh06.wynnextras.utils.MinecraftUtils;
 import julianh06.wynnextras.utils.UI.Widget;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.sound.SoundEvents;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.sounds.SoundEvents;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -65,12 +65,12 @@ public class LeaderboardButtonListWidget extends Widget {
     }
 
     @Override
-    protected void drawBackground(DrawContext ctx, int mouseX, int mouseY, float tickDelta) {
+    protected void drawBackground(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float tickDelta) {
         ctx.enableScissor((int) ui.sx(x), (int) ui.sy(y), (int) ui.sx(x + width), (int) ui.sy(y + height));
     }
 
     @Override
-    protected void drawContent(DrawContext ctx, int mouseX, int mouseY, float tickDelta) {
+    protected void drawContent(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float tickDelta) {
         float difference = targetOffset - actualOffset;
         if (Math.abs(difference) < 0.5f || !WynnExtrasConfig.INSTANCE.smoothScrollToggle) {
             actualOffset = targetOffset;
@@ -90,7 +90,7 @@ public class LeaderboardButtonListWidget extends Widget {
     }
 
     @Override
-    protected void drawForeground(DrawContext ctx, int mouseX, int mouseY, float tickDelta) {
+    protected void drawForeground(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float tickDelta) {
         ctx.disableScissor();
     }
 
@@ -116,7 +116,7 @@ public class LeaderboardButtonListWidget extends Widget {
         }
 
         @Override
-        protected void drawContent(DrawContext ctx, int mouseX, int mouseY, float tickDelta) {
+        protected void drawContent(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float tickDelta) {
             currentMouseY = mouseY;
             ui.drawSliderFade(x, y, width, height, 12, PVScreen.DarkModeToggleWidget.fade);
             int thumbHeight = Math.max(45, Math.round(height * height / (height + maxOffset)));
@@ -161,7 +161,7 @@ public class LeaderboardButtonListWidget extends Widget {
         private boolean held;
 
         @Override
-        protected void drawContent(DrawContext ctx, int mouseX, int mouseY, float tickDelta) {
+        protected void drawContent(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float tickDelta) {
             ui.drawButtonFade(x, y, width, height, 12, hovered || held);
         }
 

@@ -1,7 +1,7 @@
 {
   "required": false,
   "package": "julianh06.wynnextras.compat.wynntils.mixin",
-  "compatibilityLevel": "JAVA_21",
+  "compatibilityLevel": "JAVA_25",
   "injectors": {
     "defaultRequire": 0
   },
@@ -19,7 +19,6 @@
     "ItemStatInfoFeatureMixin",
     "PersonalStorageUtilitiesFeatureMixin",
     "ProfessionModelMixin",
-    "TooltipFittingFeatureMixin",
     "TooltipUtilsMixin"
   ]
 }

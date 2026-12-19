@@ -9,12 +9,11 @@ import java.util.function.Consumer;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.TextFieldWidget;
-import net.minecraft.text.Text;
-import org.lwjgl.glfw.GLFW;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.network.chat.Component;
 
 public final class WorkspaceTabs {
     private static final int TAB_GAP = 3;
@@ -56,12 +55,12 @@ public final class WorkspaceTabs {
         String id = workspace.add(ToolWorkspaceManager.Type.BUILDER);
         workspace.updateBuild(id, imported.build());
         BuilderScreen screen = new BuilderScreen(parent, id);
-        MinecraftClient.getInstance().setScreen(screen);
+        Minecraft.getInstance().gui.setScreen(screen);
         screen.showImportWarnings(imported.warnings());
     }
 
     public static void showDataUpdateNotice() {
-        if (MinecraftClient.getInstance().currentScreen instanceof PlannerScreen planner) {
+        if (Minecraft.getInstance().gui.screen() instanceof PlannerScreen planner) {
             planner.showDataUpdateNotice();
         }
     }
@@ -79,7 +78,7 @@ public final class WorkspaceTabs {
         workspace.updateCraft(id, current != null && current.isCrafted()
                 ? CraftedItemCodec.readCraft(current.craftedCode()) : CraftedItemCodec.emptyCraft(type));
         workspace.bindCraft(id, source.toolTabId(), slot);
-        MinecraftClient.getInstance().setScreen(open(source.workspaceParent()));
+        Minecraft.getInstance().gui.setScreen(open(source.workspaceParent()));
     }
 
     static void equipCraft(Screen parent, String id, WynnItem item) {
@@ -90,7 +89,7 @@ public final class WorkspaceTabs {
         }
         workspace.select(target.buildId());
         BuilderScreen builder = new BuilderScreen(parent, target.buildId());
-        MinecraftClient.getInstance().setScreen(builder);
+        Minecraft.getInstance().gui.setScreen(builder);
         builder.equipFromTool(target.slot(), item);
     }
 
@@ -110,15 +109,15 @@ public final class WorkspaceTabs {
             int x, int y, int width, Consumer<ThemedButton> add) {
         var workspace = ToolWorkspaceManager.getInstance();
 
-        ThemedButton back = new ThemedButton(x, y, 21, CONTROL_HEIGHT, Text.literal("<"),
+        ThemedButton back = new ThemedButton(x, y, 21, CONTROL_HEIGHT, Component.literal("<"),
                 () -> WorkspaceNavigation.back(parent)).setTextScale(CONTROL_TEXT_SCALE);
         back.setEnabled(WorkspaceNavigation.canGoBack());
-        back.setHoverText(Text.literal("Back"));
+        back.setHoverText(Component.literal("Back"));
         add.accept(back);
-        ThemedButton forward = new ThemedButton(x + 24, y, 21, CONTROL_HEIGHT, Text.literal(">"),
+        ThemedButton forward = new ThemedButton(x + 24, y, 21, CONTROL_HEIGHT, Component.literal(">"),
                 () -> WorkspaceNavigation.forward(parent)).setTextScale(CONTROL_TEXT_SCALE);
         forward.setEnabled(WorkspaceNavigation.canGoForward());
-        forward.setHoverText(Text.literal("Forward"));
+        forward.setHoverText(Component.literal("Forward"));
         add.accept(forward);
 
         int toolX = x + HISTORY_WIDTH + 6;
@@ -127,7 +126,7 @@ public final class WorkspaceTabs {
         int buttonX = toolX;
         for (var type : ToolWorkspaceManager.Type.values()) {
             ThemedButton tool = new ThemedButton(buttonX, y, toolWidth - 3, CONTROL_HEIGHT,
-                    Text.literal(shortToolName(type)).withColor(UiTheme.TEXT & 0xFFFFFF), () -> {
+                    Component.literal(shortToolName(type)).withColor(UiTheme.TEXT & 0xFFFFFF), () -> {
                         var active = workspace.activeTab(type);
                         if (active == null) WorkspaceNavigation.show(parent, type);
                         else WorkspaceNavigation.open(parent, active.id());
@@ -135,18 +134,18 @@ public final class WorkspaceTabs {
             add.accept(tool);
             buttonX += toolWidth;
         }
-        ThemedButton info = new ThemedButton(controls, y, END_CONTROL_WIDTH, CONTROL_HEIGHT, Text.literal("i"), () -> {})
+        ThemedButton info = new ThemedButton(controls, y, END_CONTROL_WIDTH, CONTROL_HEIGHT, Component.literal("i"), () -> {})
                 .setTextScale(1.5F).setTextOffset(0.5F, 0.0F);
         info.setHoverLines(List.of(
-                Text.literal("§l§nAbout WEBuilder"),
-                Text.literal("This is the first version of WEBuilder. It has been tested a lot, but some bugs might remain due to its scale."),
-                Text.literal("We plan to integrate it more closely with other WynnExtras features in the future, most notably the bank overlay."),
-                Text.literal("If you find any bugs or have any suggestions on how to improve this we'd gladly hear from you!"),
-                Text.literal("The best place to do that is our Discord! You can join it with /we discord"),
-                Text.literal(""),
-                Text.literal("WEBuilder is heavily inspired by WynnBuilder, WynnCrafter and WynnAtlas and could not exist without their amazing work"),
-                Text.literal("You can find their website at https://wynnbuilder.github.io or by clicking the \"Browser\" button in the bottom right"),
-                Text.literal("Thanks to hppeng, ferricles, reschan, blankman, davidwnguyen, and all other WynnBuilder contributors for making this possible!")
+                Component.literal("§l§nAbout WEBuilder"),
+                Component.literal("This is the first version of WEBuilder. It has been tested a lot, but some bugs might remain due to its scale."),
+                Component.literal("We plan to integrate it more closely with other WynnExtras features in the future, most notably the bank overlay."),
+                Component.literal("If you find any bugs or have any suggestions on how to improve this we'd gladly hear from you!"),
+                Component.literal("The best place to do that is our Discord! You can join it with /we discord"),
+                Component.literal(""),
+                Component.literal("WEBuilder is heavily inspired by WynnBuilder, WynnCrafter and WynnAtlas and could not exist without their amazing work"),
+                Component.literal("You can find their website at https://wynnbuilder.github.io or by clicking the \"Browser\" button in the bottom right"),
+                Component.literal("Thanks to hppeng, ferricles, reschan, blankman, davidwnguyen, and all other WynnBuilder contributors for making this possible!")
         ));
         add.accept(info);
 
@@ -172,10 +171,10 @@ public final class WorkspaceTabs {
 
         int plusX = maxScroll > 0 ? controls : tabs.isEmpty() ? x : x + tabsWidth + TAB_GAP;
         ThemedButton plus = new ThemedButton(
-                plusX, tabY, END_CONTROL_WIDTH, TAB_HEIGHT, Text.literal("+"),
+                plusX, tabY, END_CONTROL_WIDTH, TAB_HEIGHT, Component.literal("+"),
                 () -> WorkspaceNavigation.add(parent, currentType))
                 .setTextScale(1.5F).setTextOffset(0.5F, 0.0F);
-        plus.setHoverText(Text.literal("New " + toolName(currentType) + " tab"));
+        plus.setHoverText(Component.literal("New " + toolName(currentType) + " tab"));
         add.accept(plus);
     }
 
@@ -209,13 +208,13 @@ public final class WorkspaceTabs {
         return HISTORY_WIDTH + 6 + toolButtonWidth(width) * ToolWorkspaceManager.Type.values().length - 3;
     }
 
-    static TextFieldWidget nameField(String id, int x, int y, int width, Consumer<String> renamed) {
-        var client = MinecraftClient.getInstance();
+    static EditBox nameField(String id, int x, int y, int width, Consumer<String> renamed) {
+        var client = Minecraft.getInstance();
         var workspace = ToolWorkspaceManager.getInstance();
-        TextFieldWidget field = new TextFieldWidget(client.textRenderer, x, y, width, 20, Text.literal("Tab name"));
+        EditBox field = new EditBox(client.font, x, y, width, 20, Component.literal("Tab name"));
         field.setMaxLength(64);
-        field.setText(workspace.find(id).name());
-        field.setChangedListener(value -> {
+        field.setValue(workspace.find(id).name());
+        field.setResponder(value -> {
             try {
                 if (workspace.rename(id, value)) renamed.accept(value.trim());
             } catch (IllegalArgumentException ignored) {
@@ -240,7 +239,7 @@ public final class WorkspaceTabs {
 
         private TabStrip(Screen parent, String activeId, int x, int y, int width,
                 List<ToolWorkspaceManager.Tab> tabs, SmoothScroll scroll, int maxScroll, int active) {
-            super(x, y, width, TAB_STRIP_HEIGHT, Text.empty(), () -> {});
+            super(x, y, width, TAB_STRIP_HEIGHT, Component.empty(), () -> {});
             this.parent = parent;
             this.activeId = activeId;
             this.tabs = tabs;
@@ -250,7 +249,7 @@ public final class WorkspaceTabs {
         }
 
         @Override
-        protected void drawContent(DrawContext context, int mouseX, int mouseY, float delta) {
+        protected void drawContent(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
             setHoverText(null);
             float offset = scroll.update(delta);
             int scissorOffset = maxScroll > 0 ? 1 : 0;
@@ -271,15 +270,15 @@ public final class WorkspaceTabs {
                     String label = abbreviate(name, Math.round((TAB_WIDTH - 30) / TAB_TEXT_SCALE));
                     if (mouseX >= tabX && mouseX < tabX + TAB_WIDTH
                             && mouseY >= getY() && mouseY < getY() + TAB_HEIGHT && !label.equals(name)) {
-                        setHoverText(Text.literal(name));
+                        setHoverText(Component.literal(name));
                     }
                     ui.pushMatrix();
                     ui.translate(tabX + 7, getY() + TAB_HEIGHT / 2.0F);
                     ui.scale(TAB_TEXT_SCALE, TAB_TEXT_SCALE);
-                    ui.drawTextWithShadow(MinecraftClient.getInstance().textRenderer, label,
+                    ui.drawTextWithShadow(Minecraft.getInstance().font, label,
                             0, -4, UiTheme.TEXT);
                     ui.popMatrix();
-                    ui.drawCenteredTextWithShadow(MinecraftClient.getInstance().textRenderer, "x",
+                    ui.drawCenteredTextWithShadow(Minecraft.getInstance().font, "x",
                             tabX + TAB_WIDTH - 10, getY() + 10, active ? 0xFFFFFFFF : UiTheme.MUTED);
                 }
             } finally {
@@ -304,15 +303,15 @@ public final class WorkspaceTabs {
         }
 
         private String abbreviate(String name, int width) {
-            var font = MinecraftClient.getInstance().textRenderer;
-            if (font.getWidth(name) <= width) return name;
+            var font = Minecraft.getInstance().font;
+            if (font.width(name) <= width) return name;
             String suffix = "...";
-            return font.trimToWidth(name, Math.max(0, width - font.getWidth(suffix))) + suffix;
+            return font.plainSubstrByWidth(name, Math.max(0, width - font.width(suffix))) + suffix;
         }
 
         @Override
         public boolean mouseClicked(double mouseX, double mouseY, int button) {
-            if (!isVisible() || !isEnabled() || button != GLFW.GLFW_MOUSE_BUTTON_LEFT
+            if (!isVisible() || !isEnabled() || button != 0
                     || !contains((int) mouseX, (int) mouseY)) return false;
             setFocused(true);
             int scrollbarY = getY() + TAB_HEIGHT + TAB_SCROLLBAR_GAP;
@@ -338,7 +337,7 @@ public final class WorkspaceTabs {
                 if (mouseX >= tabX + TAB_WIDTH - 20) {
                     playClickSound();
                     ToolWorkspaceManager.getInstance().close(tabs.get(index).id());
-                    MinecraftClient.getInstance().setScreen(open(parent));
+                    Minecraft.getInstance().gui.setScreen(open(parent));
                     return true;
                 }
                 playClickSound();
@@ -351,7 +350,7 @@ public final class WorkspaceTabs {
 
         @Override
         public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
-            if (!isVisible() || !isEnabled() || button != GLFW.GLFW_MOUSE_BUTTON_LEFT
+            if (!isVisible() || !isEnabled() || button != 0
                     || maxScroll <= 0 || !scrollbarDragging) return false;
             moveScrollbar(mouseX - scrollbarDragOffset);
             return true;
@@ -359,7 +358,7 @@ public final class WorkspaceTabs {
 
         @Override
         public boolean mouseReleased(double mouseX, double mouseY, int button) {
-            if (button != GLFW.GLFW_MOUSE_BUTTON_LEFT || !scrollbarDragging) return false;
+            if (button != 0 || !scrollbarDragging) return false;
             scrollbarDragging = false;
             return true;
         }

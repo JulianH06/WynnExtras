@@ -1,9 +1,9 @@
 package julianh06.wynnextras.features.raid;
 
-import net.minecraft.text.MutableText;
-import net.minecraft.text.Style;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.Component;
+import net.minecraft.ChatFormatting;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -44,35 +44,35 @@ public enum WERaidKind {
         return UNKNOWN;
     }
 
-    public static WERaidKind fromEntryTitle(Text title) {
+    public static WERaidKind fromEntryTitle(Component title) {
         if (title == null) return UNKNOWN;
         List<TitlePart> parts = titleParts(title);
-        if (parts.equals(List.of(part("Nest of The Grootslangs", Formatting.DARK_GREEN, false, false)))) return NOTG;
+        if (parts.equals(List.of(part("Nest of The Grootslangs", ChatFormatting.DARK_GREEN, false, false)))) return NOTG;
         if (parts.equals(List.of(
-                part("Orphion's Nexus of ", Formatting.WHITE, false, true),
-                part("Light", Formatting.WHITE, true, true)))) return NOL;
+                part("Orphion's Nexus of ", ChatFormatting.WHITE, false, true),
+                part("Light", ChatFormatting.WHITE, true, true)))) return NOL;
         if (parts.equals(List.of(part("The Canyon Colossus", 0x5f968b, false, false)))) return TCC;
         if (parts.equals(List.of(
-                part("The ", Formatting.BLUE, true, false),
-                part("Nameless", Formatting.DARK_BLUE, true, true),
-                part(" Anomaly", Formatting.BLUE, true, false)))) return TNA;
+                part("The ", ChatFormatting.BLUE, true, false),
+                part("Nameless", ChatFormatting.DARK_BLUE, true, true),
+                part(" Anomaly", ChatFormatting.BLUE, true, false)))) return TNA;
         if (parts.equals(List.of(part("The Wartorn Palace", 0x00f010, false, false)))) return TWP;
         return UNKNOWN;
     }
 
-    private static List<TitlePart> titleParts(Text title) {
+    private static List<TitlePart> titleParts(Component title) {
         List<TitlePart> parts = new ArrayList<>();
         Deque<TextNode> remaining = new ArrayDeque<>();
         remaining.push(new TextNode(title, Style.EMPTY));
 
         while (!remaining.isEmpty()) {
             TextNode node = remaining.pop();
-            Text component = node.component();
-            String content = MutableText.of(component.getContent()).getString();
+            Component component = node.component();
+            String content = MutableComponent.create(component.getContents()).getString();
             if (!addCodedParts(parts, content, component.getStyle(), node.parentStyle())) return List.of();
 
-            Style childStyle = component.getStyle().withParent(node.parentStyle());
-            List<Text> siblings = component.getSiblings();
+            Style childStyle = component.getStyle().applyTo(node.parentStyle());
+            List<Component> siblings = component.getSiblings();
             for (int i = siblings.size() - 1; i >= 0; i--) {
                 remaining.push(new TextNode(siblings.get(i), childStyle));
             }
@@ -86,7 +86,7 @@ public enum WERaidKind {
         StringBuilder text = new StringBuilder();
         for (int i = 0; i < content.length(); i++) {
             char character = content.charAt(i);
-            if (character != Formatting.FORMATTING_CODE_PREFIX || i + 1 >= content.length()) {
+            if (character != ChatFormatting.PREFIX_CODE || i + 1 >= content.length()) {
                 text.append(character);
                 continue;
             }
@@ -94,33 +94,33 @@ public enum WERaidKind {
             if (content.charAt(i + 1) == '#' && i + 9 < content.length()) {
                 String rgba = content.substring(i + 2, i + 10);
                 if (rgba.chars().allMatch(WERaidKind::isHexDigit)) {
-                    if (!addPart(parts, text, style.withParent(parentStyle))) return false;
+                    if (!addPart(parts, text, style.applyTo(parentStyle))) return false;
                     style = Style.EMPTY.withColor(Integer.parseInt(rgba.substring(0, 6), 16));
                     i += 9;
                     continue;
                 }
             }
 
-            Formatting formatting = Formatting.byCode(content.charAt(i + 1));
+            ChatFormatting formatting = ChatFormatting.getByCode(content.charAt(i + 1));
             if (formatting == null) {
                 text.append(character);
                 continue;
             }
-            if (!addPart(parts, text, style.withParent(parentStyle))) return false;
-            style = formatting == Formatting.RESET
+            if (!addPart(parts, text, style.applyTo(parentStyle))) return false;
+            style = formatting == ChatFormatting.RESET
                     ? Style.EMPTY
-                    : formatting.isColor()
+                    : net.minecraft.network.chat.TextColor.fromLegacyFormat(formatting) != null
                             ? Style.EMPTY.withColor(formatting)
-                            : style.withFormatting(formatting);
+                            : style.applyFormat(formatting);
             i++;
         }
-        return addPart(parts, text, style.withParent(parentStyle));
+        return addPart(parts, text, style.applyTo(parentStyle));
     }
 
     private static boolean addPart(List<TitlePart> parts, StringBuilder text, Style style) {
         if (text.isEmpty()) return true;
         if (!hasOnlyEntryTitleStyle(style) || style.getColor() == null) return false;
-        parts.add(new TitlePart(text.toString(), style.getColor().getRgb(), style.isBold(), style.isObfuscated()));
+        parts.add(new TitlePart(text.toString(), style.getColor().getValue(), style.isBold(), style.isObfuscated()));
         text.setLength(0);
         return true;
     }
@@ -138,14 +138,14 @@ public enum WERaidKind {
                 && Objects.equals(style.getFont(), Style.EMPTY.getFont());
     }
 
-    private static TitlePart part(String text, Formatting color, boolean bold, boolean obfuscated) {
-        return part(text, color.getColorValue(), bold, obfuscated);
+    private static TitlePart part(String text, ChatFormatting color, boolean bold, boolean obfuscated) {
+        return part(text, net.minecraft.network.chat.TextColor.fromLegacyFormat(color).getValue(), bold, obfuscated);
     }
 
     private static TitlePart part(String text, int color, boolean bold, boolean obfuscated) {
         return new TitlePart(text, color, bold, obfuscated);
     }
 
-    private record TextNode(Text component, Style parentStyle) {}
+    private record TextNode(Component component, Style parentStyle) {}
     private record TitlePart(String text, int color, boolean bold, boolean obfuscated) {}
 }

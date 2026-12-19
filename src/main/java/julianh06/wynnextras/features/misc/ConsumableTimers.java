@@ -9,24 +9,24 @@ import julianh06.wynnextras.wynncraft.item.ItemCategory;
 import julianh06.wynnextras.wynncraft.item.WynnItemParser;
 import julianh06.wynnextras.wynncraft.state.StatusEffectState;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.render.RenderTickCounter;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.component.type.CustomModelDataComponent;
-import net.minecraft.component.type.LoreComponent;
-import net.minecraft.item.ItemStack;
-import net.minecraft.registry.entry.RegistryEntry;
-import net.minecraft.sound.SoundEvent;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.OrderedText;
-import net.minecraft.text.Style;
-import net.minecraft.text.StyleSpriteSource;
-import net.minecraft.text.Text;
-import net.minecraft.util.ActionResult;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.component.CustomModelData;
+import net.minecraft.world.item.component.ItemLore;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.core.Holder;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.FontDescription;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.resources.Identifier;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -86,7 +86,7 @@ public class ConsumableTimers {
         }
     }
     private record Row(Use use, int duration, String label) {}
-    private record RenderRow(Row row, List<OrderedText> lines, int width, int height) {}
+    private record RenderRow(Row row, List<FormattedCharSequence> lines, int width, int height) {}
     private record RenderSnapshot(List<RenderRow> rows, int contentWidth) {}
     private record Seen(String key, int duration, long at) {}
     private static final class Popup {
@@ -106,11 +106,11 @@ public class ConsumableTimers {
 
     public static void register() {
         UseItemCallback.EVENT.register((player, world, hand) -> {
-            if (world.isClient()) onUse(player.getStackInHand(hand));
-            return ActionResult.PASS;
+            if (world.isClientSide()) onUse(player.getItemInHand(hand));
+            return InteractionResult.PASS;
         });
         ClientTickEvents.END_CLIENT_TICK.register(ConsumableTimers::tick);
-        HudRenderCallback.EVENT.register(ConsumableTimers::render);
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("wynnextras", "consumable_timers"), graphics -> ConsumableTimers.render(graphics, graphics.deltaTracker()));
     }
 
     private static void onUse(ItemStack stack) {
@@ -127,7 +127,7 @@ public class ConsumableTimers {
         waiting.add(new Use(nextId++, type, stack.copyWithCount(1), loreStats(stack), loreSeconds(stack)));
     }
 
-    private static void tick(MinecraftClient client) {
+    private static void tick(Minecraft client) {
         if (client.player == null || !WynnExtrasConfig.INSTANCE.consumableTimersToggle) {
             clearState();
             return;
@@ -246,9 +246,9 @@ public class ConsumableTimers {
 
     //duration from a lore line like "22m 25s Duration", "Duration: 300 Seconds" or "Duration: 6 minutes", -1 if none
     private static int loreSeconds(ItemStack stack) {
-        LoreComponent lore = stack.get(DataComponentTypes.LORE);
+        ItemLore lore = stack.get(DataComponents.LORE);
         if (lore == null) return -1;
-        for (Text line : lore.lines()) {
+        for (Component line : lore.lines()) {
             String raw = line.getString();
             if (!raw.toLowerCase(Locale.ROOT).contains("duration")) continue;
             int total = 0;
@@ -267,9 +267,9 @@ public class ConsumableTimers {
 
     private static List<LoreStat> loreStats(ItemStack stack) {
         List<LoreStat> out = new ArrayList<>();
-        LoreComponent lore = stack.get(DataComponentTypes.LORE);
+        ItemLore lore = stack.get(DataComponents.LORE);
         if (lore == null) return out;
-        for (Text line : lore.lines()) {
+        for (Component line : lore.lines()) {
             String raw = line.getString();
             Matcher m = NUMBER.matcher(raw);
             if (m.find()) out.add(new LoreStat(cleanLine(raw), Double.parseDouble(m.group())));
@@ -323,10 +323,10 @@ public class ConsumableTimers {
 
     private static Type classify(ItemStack stack) {
         List<String> lines = new ArrayList<>();
-        lines.add(cleanLine(stack.getName().getString()));
-        LoreComponent lore = stack.get(DataComponentTypes.LORE);
+        lines.add(cleanLine(stack.getHoverName().getString()));
+        ItemLore lore = stack.get(DataComponents.LORE);
         if (lore != null) {
-            for (Text line : lore.lines()) lines.add(cleanLine(line.getString()));
+            for (Component line : lore.lines()) lines.add(cleanLine(line.getString()));
         }
         String all = String.join("\n", lines);
 
@@ -369,12 +369,12 @@ public class ConsumableTimers {
         return Type.OTHER;
     }
 
-    private static Type typeFromFrameSprite(LoreComponent lore) {
+    private static Type typeFromFrameSprite(ItemLore lore) {
         if (lore == null) return null;
         Type[] result = new Type[1];
-        for (Text line : lore.lines()) {
-            line.visit((style, string) -> {
-                if (!(style.getFont() instanceof StyleSpriteSource.Font(Identifier id))
+        for (Component line : lore.lines()) {
+            line.visitUnbounded((style, string) -> {
+                if (!(style.getFont() instanceof FontDescription.Resource(Identifier id))
                         || !id.getPath().equals("tooltip/emblem/sprite")) return Optional.empty();
                 if (string.indexOf('\uE027') >= 0) result[0] = Type.POTION;
                 else if (string.indexOf('\uE033') >= 0) result[0] = Type.FOOD;
@@ -407,18 +407,18 @@ public class ConsumableTimers {
     //lower case text from the item model strings and the sprite font ids used by the name + lore (not the item id)
     private static String hints(ItemStack stack) {
         StringBuilder sb = new StringBuilder();
-        CustomModelDataComponent modelData = stack.get(DataComponentTypes.CUSTOM_MODEL_DATA);
+        CustomModelData modelData = stack.get(DataComponents.CUSTOM_MODEL_DATA);
         if (modelData != null) {
             for (String value : modelData.strings()) sb.append("model:").append(value).append(' ');
         }
-        List<Text> texts = new ArrayList<>();
-        texts.add(stack.getName());
-        LoreComponent lore = stack.get(DataComponentTypes.LORE);
+        List<Component> texts = new ArrayList<>();
+        texts.add(stack.getHoverName());
+        ItemLore lore = stack.get(DataComponents.LORE);
         if (lore != null) texts.addAll(lore.lines());
         Set<String> fonts = new LinkedHashSet<>();
-        for (Text text : texts) {
-            text.visit((style, string) -> {
-                if (style.getFont() instanceof StyleSpriteSource.Font(Identifier id)) fonts.add(id.getPath());
+        for (Component text : texts) {
+            text.visitUnbounded((style, string) -> {
+                if (style.getFont() instanceof FontDescription.Resource(Identifier id)) fonts.add(id.getPath());
                 return Optional.empty();
             }, Style.EMPTY);
         }
@@ -446,7 +446,7 @@ public class ConsumableTimers {
                 MinecraftUtils.sendMessageToClient(WynnExtras.addWynnExtrasPrefix("§6" + text));
             }
             if (cfg.consumableWarnPopup) popups.add(new Popup(text));
-            if (cfg.consumableWarnSound) playSound(SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP);
+            if (cfg.consumableWarnSound) playSound(SoundEvents.EXPERIENCE_ORB_PICKUP);
         }
     }
 
@@ -454,7 +454,7 @@ public class ConsumableTimers {
         MinecraftUtils.playSoundAmbient(sound, 1.0f, 1.0f);
     }
 
-    private static void playSound(RegistryEntry<SoundEvent> sound) {
+    private static void playSound(Holder<SoundEvent> sound) {
         playSound(sound.value());
     }
 
@@ -503,7 +503,7 @@ public class ConsumableTimers {
         return !(WynnExtrasConfig.INSTANCE.consumableHideNoTimer && duration < 0);
     }
 
-    private static RenderSnapshot buildRenderSnapshot(MinecraftClient client, List<Row> rows) {
+    private static RenderSnapshot buildRenderSnapshot(Minecraft client, List<Row> rows) {
         WynnExtrasConfig cfg = WynnExtrasConfig.INSTANCE;
         if (rows.equals(renderedRows) && cfg.consumableShowEffectName == renderedShowEffectName) return renderSnapshot;
         List<RenderRow> renderRows = new ArrayList<>();
@@ -512,9 +512,9 @@ public class ConsumableTimers {
             int secs = row.duration();
             String time = secs < 0 ? "active" : formatTime(secs);
             String text = cfg.consumableShowEffectName ? row.label() + ": " + time : time;
-            List<OrderedText> lines = client.textRenderer.wrapLines(Text.literal(text), MAX_TEXT_WIDTH);
-            int textWidth = lines.stream().mapToInt(client.textRenderer::getWidth).max().orElse(0);
-            int textHeight = lines.size() * (client.textRenderer.fontHeight + 1);
+            List<FormattedCharSequence> lines = client.font.split(Component.literal(text), MAX_TEXT_WIDTH);
+            int textWidth = lines.stream().mapToInt(client.font::width).max().orElse(0);
+            int textHeight = lines.size() * (client.font.lineHeight + 1);
             RenderRow renderRow = new RenderRow(row, lines, 20 + textWidth, Math.max(ROW_HEIGHT, textHeight));
             renderRows.add(renderRow);
             contentWidth = Math.max(contentWidth, renderRow.width());
@@ -524,22 +524,22 @@ public class ConsumableTimers {
         return new RenderSnapshot(List.copyOf(renderRows), contentWidth);
     }
 
-    private static void render(DrawContext ctx, RenderTickCounter tickCounter) {
+    private static void render(GuiGraphicsExtractor ctx, DeltaTracker tickCounter) {
         WynnExtrasConfig cfg = WynnExtrasConfig.INSTANCE;
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (!cfg.consumableTimersToggle || mc.player == null || mc.options.hudHidden) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (!cfg.consumableTimersToggle || mc.player == null || mc.gui.hud.isHidden()) return;
 
         renderPopups(ctx, mc);
-        if (cfg.consumableHideInMenus && mc.currentScreen != null) return;
+        if (cfg.consumableHideInMenus && mc.gui.screen() != null) return;
 
-        ctx.getMatrices().pushMatrix();
-        ctx.getMatrices().translate(cfg.consumableTimersX, cfg.consumableTimersY);
-        ctx.getMatrices().scale(cfg.consumableTimersScale, cfg.consumableTimersScale);
+        ctx.pose().pushMatrix();
+        ctx.pose().translate(cfg.consumableTimersX, cfg.consumableTimersY);
+        ctx.pose().scale(cfg.consumableTimersScale, cfg.consumableTimersScale);
 
         boolean growUp = cfg.consumableGrowDirection == WynnExtrasConfig.GrowDirection.UP;
         RenderSnapshot snapshot = renderSnapshot;
         int contentWidth = snapshot.contentWidth();
-        ctx.getMatrices().translate(switch (cfg.consumableTimersAlignment) {
+        ctx.pose().translate(switch (cfg.consumableTimersAlignment) {
             case CENTER -> -contentWidth / 2f;
             case RIGHT -> -contentWidth;
             default -> 0;
@@ -557,14 +557,14 @@ public class ConsumableTimers {
                 default -> 0;
             };
 
-            ctx.drawItem(row.use().icon, rowX, y);
+            ctx.item(row.use().icon, rowX, y);
             for (int line = 0; line < renderRow.lines().size(); line++) {
-                SubpixTextRenderer.drawText(ctx, mc.textRenderer, renderRow.lines().get(line), rowX + 20,
-                        y + 4 + line * (mc.textRenderer.fontHeight + 1), timeColor(secs), true);
+                SubpixTextRenderer.drawText(ctx, mc.font, renderRow.lines().get(line), rowX + 20,
+                        y + 4 + line * (mc.font.lineHeight + 1), timeColor(secs), true);
             }
             yOffset += growUp ? -rowHeight : rowHeight;
         }
-        ctx.getMatrices().popMatrix();
+        ctx.pose().popMatrix();
     }
 
     private static String formatTime(int secs) {
@@ -580,21 +580,21 @@ public class ConsumableTimers {
         return 0xFF55FF55;
     }
 
-    private static void renderPopups(DrawContext ctx, MinecraftClient mc) {
+    private static void renderPopups(GuiGraphicsExtractor ctx, Minecraft mc) {
         WynnExtrasConfig cfg = WynnExtrasConfig.INSTANCE;
         int x = cfg.consumableWarnHudX == -1
-                ? mc.getWindow().getScaledWidth() / 2 : cfg.consumableWarnHudX;
-        ctx.getMatrices().pushMatrix();
-        ctx.getMatrices().translate(x, cfg.consumableWarnHudY);
-        ctx.getMatrices().scale(cfg.consumableWarnHudScale, cfg.consumableWarnHudScale);
+                ? mc.getWindow().getGuiScaledWidth() / 2 : cfg.consumableWarnHudX;
+        ctx.pose().pushMatrix();
+        ctx.pose().translate(x, cfg.consumableWarnHudY);
+        ctx.pose().scale(cfg.consumableWarnHudScale, cfg.consumableWarnHudScale);
         int y = 0;
         for (Popup p : popups) {
             int alpha = p.ticksLeft >= POPUP_FADE_TICKS ? 255 : Math.max(8, p.ticksLeft * 255 / POPUP_FADE_TICKS);
             int color = (alpha << 24) | 0xFFAA00;
-            int w = mc.textRenderer.getWidth(p.text);
-            SubpixTextRenderer.drawText(ctx, mc.textRenderer, p.text, -w / 2, y, color, true);
+            int w = mc.font.width(p.text);
+            SubpixTextRenderer.drawText(ctx, mc.font, p.text, -w / 2, y, color, true);
             y += 12;
         }
-        ctx.getMatrices().popMatrix();
+        ctx.pose().popMatrix();
     }
 }

@@ -1,7 +1,7 @@
 package julianh06.wynnextras.features.inventory.data;
 
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.Minecraft;
 
 import java.nio.file.Path;
 
@@ -10,6 +10,6 @@ public class AccountBankData extends BankData {
 
     @Override
     public Path getConfigPath() {
-        return FabricLoader.getInstance().getConfigDir().resolve("wynnextras/" + MinecraftClient.getInstance().player.getUuid().toString() + "/account_bank.json");
+        return FabricLoader.getInstance().getConfigDir().resolve("wynnextras/" + Minecraft.getInstance().player.getUUID().toString() + "/account_bank.json");
     }
 }

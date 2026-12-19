@@ -1,36 +1,35 @@
 package julianh06.wynnextras.mixin;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import julianh06.wynnextras.config.WynnExtrasConfig;
 import julianh06.wynnextras.features.misc.GuildRaidBlockOverlay;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.screen.ingame.HandledScreen;
-import net.minecraft.screen.slot.Slot;
-import net.minecraft.screen.slot.SlotActionType;
-import org.lwjgl.glfw.GLFW;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.inventory.ContainerInput;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-@Mixin(HandledScreen.class)
+@Mixin(AbstractContainerScreen.class)
 public class PartyFinderClickBlockMixin {
     private static final String PARTY_FINDER_TITLE = "\uDAFF\uDFE1\uE00C";
 
-    @Inject(method = "onMouseClick(Lnet/minecraft/screen/slot/Slot;IILnet/minecraft/screen/slot/SlotActionType;)V",
+    @Inject(method = "slotClicked",
             at = @At("HEAD"), cancellable = true)
-    private void blockGuildRaidClick(Slot slot, int slotId, int button, SlotActionType actionType, CallbackInfo ci) {
+    private void blockGuildRaidClick(net.minecraft.client.gui.components.inventory.SlotWidget widget, int slotId, int button, ContainerInput actionType, CallbackInfo ci) {
         if (!WynnExtrasConfig.INSTANCE.shiftDisableGuildRaid) return;
-        if (slot == null || !slot.hasStack()) return;
+        Slot slot = widget == null ? null : widget.slot();
+        if (slot == null || !slot.hasItem()) return;
 
-        HandledScreen<?> self = (HandledScreen<?>) (Object) this;
+        AbstractContainerScreen<?> self = (AbstractContainerScreen<?>) (Object) this;
         if (!self.getTitle().getString().equals(PARTY_FINDER_TITLE)) return;
 
-        String itemNameLower = slot.getStack().getName().getString().toLowerCase();
+        String itemNameLower = slot.getItem().getHoverName().getString().toLowerCase();
         if (!itemNameLower.contains("guild raid")) return;
 
-        long window = MinecraftClient.getInstance().getWindow().getHandle();
-        boolean shiftHeld = GLFW.glfwGetKey(window, GLFW.GLFW_KEY_LEFT_SHIFT) == GLFW.GLFW_PRESS
-                || GLFW.glfwGetKey(window, GLFW.GLFW_KEY_RIGHT_SHIFT) == GLFW.GLFW_PRESS;
+        boolean shiftHeld = InputConstants.isKeyDown(InputConstants.KEY_LSHIFT)
+                || InputConstants.isKeyDown(InputConstants.KEY_RSHIFT);
 
         if (!shiftHeld) {
             ci.cancel();

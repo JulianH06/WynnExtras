@@ -9,13 +9,12 @@ import julianh06.wynnextras.features.buildplanner.data.WynnTome;
 import julianh06.wynnextras.utils.UI.SmoothScroll;
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.client.gl.RenderPipelines;
-import net.minecraft.client.gui.Click;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.TextFieldWidget;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 
 public final class TomeScreen extends PlannerScreen {
     private static final Slot[] TOME_SLOTS = {
@@ -41,28 +40,28 @@ public final class TomeScreen extends PlannerScreen {
     private static final int ICON_SIZE = 24;
     private static final int TOME_ICON_GAP = 36;
     private static final Identifier ASPECT_ICONS =
-            Identifier.of("wynnextras", "textures/gui/buildplanner/aspects.png");
+            Identifier.fromNamespaceAndPath("wynnextras", "textures/gui/buildplanner/aspects.png");
     private static final Identifier TOME_ICONS =
-            Identifier.of("wynnextras", "textures/gui/buildplanner/tomes.png");
+            Identifier.fromNamespaceAndPath("wynnextras", "textures/gui/buildplanner/tomes.png");
 
     private final BuilderScreen parent;
     private Slot selectingTome;
     private String selectingAspectSlot;
-    private TextFieldWidget searchField;
+    private EditBox searchField;
     private String searchText = "";
     private String status = "";
     private int workspaceTicks;
     private final SmoothScroll resultScroll = new SmoothScroll();
 
     TomeScreen(BuilderScreen parent) {
-        super(Text.literal("Tomes & Aspects"));
+        super(Component.literal("Tomes & Aspects"));
         this.parent = parent;
     }
 
     @Override
     protected void init() {
         super.init();
-        clearChildren();
+        clearWidgets();
         int panelWidth = Math.min(PANEL_WIDTH, width - 20);
         int left = (width - panelWidth) / 2;
         if (selectingTome != null) {
@@ -92,11 +91,11 @@ public final class TomeScreen extends PlannerScreen {
             int labelX = selected == null ? buttonX : buttonX + TOME_ICON_GAP;
             int labelWidth = selected == null ? slotWidth : slotWidth - TOME_ICON_GAP;
             String label = slot.label() + ": " + value;
-            String clipped = textRenderer.trimToWidth(label, Math.max(20, labelWidth - 12));
+            String clipped = font.plainSubstrByWidth(label, Math.max(20, labelWidth - 12));
             addButton(new ThemedButton(
                     labelX, 46 + row * 32,
                     labelWidth, 26,
-                    Text.literal(clipped),
+                    Component.literal(clipped),
                     () -> openTomeSelector(slot)));
         }
 
@@ -112,7 +111,7 @@ public final class TomeScreen extends PlannerScreen {
                         : selection.aspect().displayName();
                 addButton(new ThemedButton(
                         left + 48, y, rowWidth - 182, 28,
-                        Text.literal((index + 1) + ". " + textRenderer.trimToWidth(
+                        Component.literal((index + 1) + ". " + font.plainSubstrByWidth(
                                 name, rowWidth - 208)),
                         () -> openAspectSelector(slot)));
                 String tier = selection == null
@@ -120,10 +119,10 @@ public final class TomeScreen extends PlannerScreen {
                         : selection.tier() + "/" + selection.aspect().tiers().size();
                 addButton(new ThemedButton(
                         left + rowWidth - 126, y, 68, 28,
-                        Text.literal("Tier " + tier), () -> cycleAspectTier(slot)));
+                        Component.literal("Tier " + tier), () -> cycleAspectTier(slot)));
                 addButton(new ThemedButton(
                         left + rowWidth - 54, y, 42, 28,
-                        Text.literal("Clear"), () -> {
+                        Component.literal("Clear"), () -> {
                             parent.selectAspect(slot, null);
                             init();
                         }));
@@ -132,17 +131,17 @@ public final class TomeScreen extends PlannerScreen {
 
         addButton(new ThemedButton(
                 left + panelWidth - 90, 22, 78, 20,
-                Text.literal("Done"), () -> client.setScreen(parent)));
+                Component.literal("Done"), () -> minecraft.gui.setScreen(parent)));
     }
 
     private void initTomeSelector(int left, int panelWidth) {
-        searchField = new TextFieldWidget(
-                textRenderer, left + 12, 44, panelWidth - 108, 20,
-                Text.literal("Search tomes"));
-        searchField.setPlaceholder(Text.literal("Search " + selectingTome.label() + "..."));
+        searchField = new EditBox(
+                font, left + 12, 44, panelWidth - 108, 20,
+                Component.literal("Search tomes"));
+        searchField.setHint(Component.literal("Search " + selectingTome.label() + "..."));
         configureSearchField();
         addButton(new ThemedButton(
-                left + panelWidth - 88, 44, 76, 20, Text.literal("Remove"),
+                left + panelWidth - 88, 44, 76, 20, Component.literal("Remove"),
                 () -> {
                     parent.selectTome(selectingTome.key(), null);
                     selectingTome = null;
@@ -153,10 +152,10 @@ public final class TomeScreen extends PlannerScreen {
 
     private void initAspectSelector(int left, int panelWidth) {
         CharacterClass abilityClass = parent.selectedAbilityClass();
-        searchField = new TextFieldWidget(
-                textRenderer, left + 12, 44, panelWidth - 24, 20,
-                Text.literal("Search aspects"));
-        searchField.setPlaceholder(Text.literal(
+        searchField = new EditBox(
+                font, left + 12, 44, panelWidth - 24, 20,
+                Component.literal("Search aspects"));
+        searchField.setHint(Component.literal(
                 "Search " + (abilityClass == null ? "" : abilityClass.displayName() + " ")
                         + "aspects..."));
         configureSearchField();
@@ -164,18 +163,18 @@ public final class TomeScreen extends PlannerScreen {
     }
 
     private void configureSearchField() {
-        searchField.setText(searchText);
-        searchField.setChangedListener(value -> {
+        searchField.setValue(searchText);
+        searchField.setResponder(value -> {
             searchText = value;
             resultScroll.jump(0.0F);
         });
-        addDrawableChild(searchField);
+        addRenderableWidget(searchField);
         setInitialFocus(searchField);
     }
 
     private void addBackButton(int left) {
         addButton(new ThemedButton(
-                left + 12, height - 32, 76, 20, Text.literal("Back"),
+                left + 12, height - 32, 76, 20, Component.literal("Back"),
                 () -> {
                     selectingTome = null;
                     selectingAspectSlot = null;
@@ -216,26 +215,26 @@ public final class TomeScreen extends PlannerScreen {
     }
 
     @Override
-    protected void drawPlannerContent(DrawContext context, int mouseX, int mouseY, float delta) {
+    protected void drawPlannerContent(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         ui.fill(0, 0, width, height, 0xA0000000);
         int panelWidth = Math.min(PANEL_WIDTH, width - 20);
         int left = (width - panelWidth) / 2;
         UiTheme.drawPanel(context, ui, left, 18, panelWidth, height - 28);
 
-        Text title;
+        Component title;
         int titleColor = 0xFFE5D6A2;
         if (selectingTome != null) {
-            title = Text.literal("Choose " + selectingTome.label());
+            title = Component.literal("Choose " + selectingTome.label());
         } else if (selectingAspectSlot != null) {
-            title = Text.literal("Choose Aspect");
+            title = Component.literal("Choose Aspect");
             CharacterClass abilityClass = parent.selectedAbilityClass();
             if (abilityClass != null) {
                 titleColor = abilityClass.color();
             }
         } else {
-            title = Text.literal("Tomes & Aspects");
+            title = Component.literal("Tomes & Aspects");
         }
-        ui.drawCenteredTextWithShadow(textRenderer, title, width / 2, 26, titleColor);
+        ui.drawCenteredTextWithShadow(font, title, width / 2, 26, titleColor);
 
         if (selectingTome == null && selectingAspectSlot == null) {
             renderAspectHeading(context, left, panelWidth);
@@ -251,15 +250,15 @@ public final class TomeScreen extends PlannerScreen {
         }
         if (!status.isEmpty()) {
             ui.drawCenteredTextWithShadow(
-                    textRenderer, status, width / 2, height - 30, 0xFFFF5555);
+                    font, status, width / 2, height - 30, 0xFFFF5555);
         }
     }
 
-    private void renderAspectHeading(DrawContext context, int left, int panelWidth) {
+    private void renderAspectHeading(GuiGraphicsExtractor context, int left, int panelWidth) {
         CharacterClass abilityClass = parent.selectedAbilityClass();
         if (abilityClass == null) {
             ui.drawCenteredTextWithShadow(
-                    textRenderer,
+                    font,
                     "Equip a weapon to choose aspects.",
                     left + panelWidth / 2,
                     ASPECT_ROWS_TOP + 12,
@@ -267,7 +266,7 @@ public final class TomeScreen extends PlannerScreen {
             return;
         }
         ui.drawCenteredTextWithShadow(
-                textRenderer,
+                font,
                 abilityClass.displayName() + " Aspects",
                 left + panelWidth / 2,
                 ASPECT_ROWS_TOP - 17,
@@ -275,7 +274,7 @@ public final class TomeScreen extends PlannerScreen {
     }
 
     private void renderSelectedTomeIcons(
-            DrawContext context, int left, int panelWidth
+            GuiGraphicsExtractor context, int left, int panelWidth
     ) {
         int slotWidth = (panelWidth - 38) / 2;
         for (int index = 0; index < TOME_SLOTS.length; index++) {
@@ -293,7 +292,7 @@ public final class TomeScreen extends PlannerScreen {
     }
 
     private void renderSelectedAspectIcons(
-            DrawContext context, int left, int mouseX, int mouseY
+            GuiGraphicsExtractor context, int left, int mouseX, int mouseY
     ) {
         CharacterClass abilityClass = parent.selectedAbilityClass();
         if (abilityClass == null) {
@@ -321,10 +320,10 @@ public final class TomeScreen extends PlannerScreen {
     }
 
     private void renderTomeResults(
-            DrawContext context, int left, int panelWidth, int mouseX, int mouseY, float delta
+            GuiGraphicsExtractor context, int left, int panelWidth, int mouseX, int mouseY, float delta
     ) {
         List<WynnTome> results = TomeDatabase.getInstance().search(
-                selectingTome.type(), searchField == null ? "" : searchField.getText());
+                selectingTome.type(), searchField == null ? "" : searchField.getValue());
         int top = 72;
         int bottom = height - 38;
         int rowHeight = 24;
@@ -346,29 +345,29 @@ public final class TomeScreen extends PlannerScreen {
             ui.fill(left + 12, y, left + panelWidth - 12, y + rowHeight - 2,
                     hovered ? UiTheme.hoverBackground() : UiTheme.SURFACE);
             ui.drawTextWithShadow(
-                    textRenderer,
-                    textRenderer.trimToWidth(tome.nameWithStats(), panelWidth - 132),
+                    font,
+                    font.plainSubstrByWidth(tome.nameWithStats(), panelWidth - 132),
                     left + 20, y + 7, tierColor(tome.tier()));
             ui.drawTextWithShadow(
-                    textRenderer, "Lv. " + tome.level(),
+                    font, "Lv. " + tome.level(),
                     left + panelWidth - 56, y + 7, 0xFFAAAAAA);
         }
         ui.disableScissor();
         if (results.isEmpty()) {
             ui.drawCenteredTextWithShadow(
-                    textRenderer, "No matching tomes", width / 2, top + 14, 0xFFAAAAAA);
+                    font, "No matching tomes", width / 2, top + 14, 0xFFAAAAAA);
         }
     }
 
     private void renderAspectResults(
-            DrawContext context, int left, int panelWidth, int mouseX, int mouseY, float delta
+            GuiGraphicsExtractor context, int left, int panelWidth, int mouseX, int mouseY, float delta
     ) {
         CharacterClass abilityClass = parent.selectedAbilityClass();
         if (abilityClass == null) {
             return;
         }
         List<WynnAspect> results = AspectDatabase.getInstance().search(
-                abilityClass, searchField == null ? "" : searchField.getText());
+                abilityClass, searchField == null ? "" : searchField.getValue());
         int top = 72;
         int bottom = height - 64;
         int rowHeight = 36;
@@ -391,16 +390,16 @@ public final class TomeScreen extends PlannerScreen {
                     left + 12, y, left + panelWidth - 12, y + rowHeight - 3,
                     hovered ? UiTheme.hoverBackground() : UiTheme.SURFACE);
             ui.drawTextWithShadow(
-                    textRenderer,
-                    textRenderer.trimToWidth(aspect.displayName(), panelWidth - 128),
+                    font,
+                    font.plainSubstrByWidth(aspect.displayName(), panelWidth - 128),
                     left + 20, y + 5, rarityColor(aspect.rarity()));
             ui.drawTextWithShadow(
-                    textRenderer,
+                    font,
                     aspect.rarity() + "  T" + aspect.tiers().size(),
                     left + panelWidth - 108, y + 5, 0xFFAAAAAA);
             ui.drawTextWithShadow(
-                    textRenderer,
-                    textRenderer.trimToWidth(
+                    font,
+                    font.plainSubstrByWidth(
                             aspect.tier(aspect.tiers().size()).description(),
                             panelWidth - 48),
                     left + 20, y + 18, 0xFF999999);
@@ -408,11 +407,11 @@ public final class TomeScreen extends PlannerScreen {
         ui.disableScissor();
         if (results.isEmpty()) {
             ui.drawCenteredTextWithShadow(
-                    textRenderer, "No matching aspects", width / 2, top + 14, 0xFFAAAAAA);
+                    font, "No matching aspects", width / 2, top + 14, 0xFFAAAAAA);
         }
     }
 
-    private void drawGlow(DrawContext context, int x, int y, int color) {
+    private void drawGlow(GuiGraphicsExtractor context, int x, int y, int color) {
         int transparent = (color & 0x00FFFFFF) | 0x40000000;
         ui.fill(x - 3, y - 3, x + ICON_SIZE + 3, y + ICON_SIZE + 3, transparent);
         ui.fill(x - 1, y - 1, x + ICON_SIZE + 1, y, color);
@@ -422,7 +421,7 @@ public final class TomeScreen extends PlannerScreen {
     }
 
     private void drawAspectIcon(
-            DrawContext context, CharacterClass abilityClass, int x, int y
+            GuiGraphicsExtractor context, CharacterClass abilityClass, int x, int y
     ) {
         int sourceX = switch (abilityClass) {
             case WARRIOR -> 0;
@@ -433,7 +432,7 @@ public final class TomeScreen extends PlannerScreen {
             case UNKNOWN -> 48;
         };
         ui.drawTexture(
-                RenderPipelines.GUI_TEXTURED,
+                GuiPipeline.TEXTURED,
                 ASPECT_ICONS,
                 x, y,
                 sourceX, 0,
@@ -442,9 +441,9 @@ public final class TomeScreen extends PlannerScreen {
                 96, 16);
     }
 
-    private void drawTomeIcon(DrawContext context, int x, int y) {
+    private void drawTomeIcon(GuiGraphicsExtractor context, int x, int y) {
         ui.drawTexture(
-                RenderPipelines.GUI_TEXTURED,
+                GuiPipeline.TEXTURED,
                 TOME_ICONS,
                 x, y,
                 64, 0,
@@ -454,7 +453,7 @@ public final class TomeScreen extends PlannerScreen {
     }
 
     private void renderAspectTooltip(
-            DrawContext context, AspectSelection selection, int mouseX, int mouseY
+            GuiGraphicsExtractor context, AspectSelection selection, int mouseX, int mouseY
     ) {
         int tooltipWidth = Math.min(330, width - 20);
         List<String> lines = wrap(
@@ -466,14 +465,14 @@ public final class TomeScreen extends PlannerScreen {
         ui.fill(x, y, x + tooltipWidth, y + 1,
                 rarityColor(selection.aspect().rarity()));
         ui.drawTextWithShadow(
-                textRenderer, selection.aspect().displayName(),
+                font, selection.aspect().displayName(),
                 x + 7, y + 6, rarityColor(selection.aspect().rarity()));
         ui.drawTextWithShadow(
-                textRenderer, "Tier " + selection.tier(),
+                font, "Tier " + selection.tier(),
                 x + 7, y + 18, 0xFFAAAAAA);
         int lineY = y + 30;
         for (String line : lines) {
-            ui.drawTextWithShadow(textRenderer, line, x + 7, lineY, 0xFFCCCCCC);
+            ui.drawTextWithShadow(font, line, x + 7, lineY, 0xFFCCCCCC);
             lineY += 11;
         }
     }
@@ -483,7 +482,7 @@ public final class TomeScreen extends PlannerScreen {
         StringBuilder current = new StringBuilder();
         for (String word : text.split("\\s+")) {
             String candidate = current.isEmpty() ? word : current + " " + word;
-            if (!current.isEmpty() && textRenderer.getWidth(candidate) > maxWidth) {
+            if (!current.isEmpty() && font.width(candidate) > maxWidth) {
                 lines.add(current.toString());
                 current.setLength(0);
                 current.append(word);
@@ -501,9 +500,9 @@ public final class TomeScreen extends PlannerScreen {
     }
 
     @Override
-    public boolean mouseClicked(Click click, boolean doubled) {
+    public boolean mouseClicked(MouseButtonEvent click, boolean doubled) {
         clearUiFocus();
-        Click logical = logicalClick(click);
+        MouseButtonEvent logical = logicalClick(click);
         if (selectingTome != null && clickTomeResult(logical)) {
             return true;
         }
@@ -513,7 +512,7 @@ public final class TomeScreen extends PlannerScreen {
         return super.mouseClicked(click, doubled);
     }
 
-    private boolean clickTomeResult(Click click) {
+    private boolean clickTomeResult(MouseButtonEvent click) {
         int panelWidth = Math.min(PANEL_WIDTH, width - 20);
         int left = (width - panelWidth) / 2;
         int top = 72;
@@ -523,7 +522,7 @@ public final class TomeScreen extends PlannerScreen {
             return false;
         }
         List<WynnTome> results = TomeDatabase.getInstance().search(
-                selectingTome.type(), searchField == null ? "" : searchField.getText());
+                selectingTome.type(), searchField == null ? "" : searchField.getValue());
         int index = (int) Math.floor(
                 resultScroll.position() + (click.y() - top) / 24.0D);
         if (index < 0 || index >= results.size()) {
@@ -535,7 +534,7 @@ public final class TomeScreen extends PlannerScreen {
         return true;
     }
 
-    private boolean clickAspectResult(Click click) {
+    private boolean clickAspectResult(MouseButtonEvent click) {
         CharacterClass abilityClass = parent.selectedAbilityClass();
         if (abilityClass == null) {
             return false;
@@ -551,7 +550,7 @@ public final class TomeScreen extends PlannerScreen {
             return false;
         }
         List<WynnAspect> results = AspectDatabase.getInstance().search(
-                abilityClass, searchField == null ? "" : searchField.getText());
+                abilityClass, searchField == null ? "" : searchField.getValue());
         int index = (int) Math.floor(
                 resultScroll.position() + (click.y() - top) / 36.0D);
         if (index < 0 || index >= results.size()) {
@@ -582,14 +581,14 @@ public final class TomeScreen extends PlannerScreen {
             if (selectingTome != null) {
                 resultCount = TomeDatabase.getInstance().search(
                         selectingTome.type(),
-                        searchField == null ? "" : searchField.getText()).size();
+                        searchField == null ? "" : searchField.getValue()).size();
             } else {
                 CharacterClass abilityClass = parent.selectedAbilityClass();
                 resultCount = abilityClass == null
                         ? 0
                         : AspectDatabase.getInstance().search(
                                 abilityClass,
-                                searchField == null ? "" : searchField.getText()).size();
+                                searchField == null ? "" : searchField.getValue()).size();
             }
             resultScroll.move(
                     vertical < 0 ? 1.0F : -1.0F,
@@ -615,14 +614,14 @@ public final class TomeScreen extends PlannerScreen {
     }
 
     @Override
-    public void close() {
+    public void onClose() {
         if (selectingTome != null || selectingAspectSlot != null) {
             selectingTome = null;
             selectingAspectSlot = null;
             status = "";
             init();
-        } else if (client != null) {
-            client.setScreen(parent);
+        } else if (minecraft != null) {
+            minecraft.gui.setScreen(parent);
         }
     }
 

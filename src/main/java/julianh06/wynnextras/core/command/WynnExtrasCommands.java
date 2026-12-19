@@ -20,9 +20,9 @@ import julianh06.wynnextras.utils.UI.WEScreen;
 import julianh06.wynnextras.utils.enums.WEProfessionType;
 import julianh06.wynnextras.wynncraft.state.BombState;
 import julianh06.wynnextras.wynncraft.state.CharacterState;
-import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.network.ClientPlayNetworkHandler;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.neoforged.bus.api.SubscribeEvent;
 
 import java.util.ArrayDeque;
@@ -40,7 +40,7 @@ public final class WynnExtrasCommands {
     private static final Set<String> COMBAT_BOMBS = Set.of("COMBAT_XP");
     private static boolean bombshareDebug;
     private static final ArrayDeque<String> pendingBombshare = new ArrayDeque<>();
-    private static ClientPlayNetworkHandler bombshareConnection;
+    private static ClientPacketListener bombshareConnection;
     private static String bombshareChannel;
     private static int bombshareDelay;
 
@@ -86,7 +86,7 @@ public final class WynnExtrasCommands {
     );
 
     private static final Command GUI = new Command("gui", "", context -> {
-        MinecraftClient.getInstance().send(() -> MinecraftClient.getInstance().setScreen(new HudEditScreen()));
+        Minecraft.getInstance().schedule(() -> Minecraft.getInstance().gui.setScreen(new HudEditScreen()));
         return 1;
     }, List.of("hud"));
 
@@ -146,8 +146,8 @@ public final class WynnExtrasCommands {
                 return 1;
             },
             null,
-            List.of(ClientCommandManager.argument("profession", StringArgumentType.word())
-                    .then(ClientCommandManager.argument("amount", FloatArgumentType.floatArg(0))
+            List.of(ClientCommands.argument("profession", StringArgumentType.word())
+                    .then(ClientCommands.argument("amount", FloatArgumentType.floatArg(0))
                             .executes(context -> setProfessionOverflow(
                                     StringArgumentType.getString(context, "profession"),
                                     FloatArgumentType.getFloat(context, "amount")))))
@@ -162,12 +162,12 @@ public final class WynnExtrasCommands {
                 return 1;
             },
             null,
-            List.of(ClientCommandManager.argument("goalProfession", StringArgumentType.word())
+            List.of(ClientCommands.argument("goalProfession", StringArgumentType.word())
                     .executes(context -> showProfessionGoal(StringArgumentType.getString(context, "goalProfession")))
-                    .then(ClientCommandManager.literal("clear")
+                    .then(ClientCommands.literal("clear")
                             .executes(context -> clearProfessionGoal(
                                     StringArgumentType.getString(context, "goalProfession"))))
-                    .then(ClientCommandManager.argument("goalAmount", FloatArgumentType.floatArg(1))
+                    .then(ClientCommands.argument("goalAmount", FloatArgumentType.floatArg(1))
                             .executes(context -> setProfessionGoal(
                                     StringArgumentType.getString(context, "goalProfession"),
                                     FloatArgumentType.getFloat(context, "goalAmount")))))
@@ -217,7 +217,7 @@ public final class WynnExtrasCommands {
                 return executeBombshare(channel, null);
             },
             null,
-            List.of(ClientCommandManager.argument("channel", StringArgumentType.word())
+            List.of(ClientCommands.argument("channel", StringArgumentType.word())
                     .suggests((context, builder) -> {
                         builder.suggest("all");
                         builder.suggest("guild");
@@ -229,7 +229,7 @@ public final class WynnExtrasCommands {
                     })
                     .executes(context -> executeBombshare(
                             StringArgumentType.getString(context, "channel"), null))
-                    .then(ClientCommandManager.argument("filter", StringArgumentType.word())
+                    .then(ClientCommands.argument("filter", StringArgumentType.word())
                             .suggests((context, builder) -> {
                                 builder.suggest("all");
                                 builder.suggest("prof");
@@ -438,7 +438,7 @@ public final class WynnExtrasCommands {
     private static void queueBombshare(List<String> messages, String channel) {
         pendingBombshare.clear();
         pendingBombshare.addAll(messages);
-        bombshareConnection = MinecraftUtils.player().networkHandler;
+        bombshareConnection = MinecraftUtils.player().connection;
         bombshareChannel = channel;
         sendNextBombshare();
     }
@@ -446,7 +446,7 @@ public final class WynnExtrasCommands {
     @SubscribeEvent
     public void onBombshareTick(TickEvent event) {
         if (pendingBombshare.isEmpty()) return;
-        if (MinecraftUtils.player() == null || MinecraftUtils.player().networkHandler != bombshareConnection) {
+        if (MinecraftUtils.player() == null || MinecraftUtils.player().connection != bombshareConnection) {
             pendingBombshare.clear();
             return;
         }
@@ -455,8 +455,8 @@ public final class WynnExtrasCommands {
 
     private static void sendNextBombshare() {
         String message = pendingBombshare.removeFirst();
-        if (bombshareChannel == null) bombshareConnection.sendChatMessage(message);
-        else bombshareConnection.sendChatCommand(bombshareChannel + " " + message);
+        if (bombshareChannel == null) bombshareConnection.sendChat(message);
+        else bombshareConnection.sendCommand(bombshareChannel + " " + message);
         bombshareDelay = 10;
     }
 
@@ -488,7 +488,7 @@ public final class WynnExtrasCommands {
     }
 
     private static void copyBombshareToClipboard(Set<String> filter) {
-        MinecraftClient.getInstance().keyboard.setClipboard(buildBombshare(filter));
+        Minecraft.getInstance().keyboardHandler.setClipboard(buildBombshare(filter));
         MinecraftUtils.sendMessageToClient(WynnExtras.addWynnExtrasPrefix("Copied bombshare to clipboard."));
     }
 

@@ -10,44 +10,44 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.tooltip.TooltipBackgroundRenderer;
-import net.minecraft.client.gui.tooltip.TooltipComponent;
-import net.minecraft.text.MutableText;
-import net.minecraft.text.Style;
-import net.minecraft.text.StyleSpriteSource;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.inventory.tooltip.TooltipRenderUtil;
+import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.FontDescription;
+import net.minecraft.network.chat.Component;
+import net.minecraft.ChatFormatting;
+import net.minecraft.resources.Identifier;
 
 final class WynnItemTooltip {
     private static final int INGREDIENT_ACCENT = 0xFF7DC97D;
-    private final TextRenderer font;
+    private final Font font;
     private final CharacterClass selectedClass;
     private final int level;
     private final int[] finalSkills;
 
-    private WynnItemTooltip(TextRenderer font, CharacterClass selectedClass, int level, int[] finalSkills) {
+    private WynnItemTooltip(Font font, CharacterClass selectedClass, int level, int[] finalSkills) {
         this.font = font;
         this.selectedClass = selectedClass;
         this.level = level;
         this.finalSkills = finalSkills;
     }
 
-    static void render(PlannerScreen screen, DrawContext context, TextRenderer font, WynnItem item,
+    static void render(PlannerScreen screen, GuiGraphicsExtractor context, Font font, WynnItem item,
             int mouseX, int mouseY, CharacterClass selectedClass, int level, int[] finalSkills,
             boolean skillRequirementWarning) {
         WynnItemTooltip tooltip = new WynnItemTooltip(font, selectedClass, level, finalSkills);
         String tier = item.tier() == null ? "normal" : item.tier().toLowerCase(Locale.ROOT);
         screen.renderPlannerTooltip(context, tooltip.lines(item, item.displayName(), skillRequirementWarning, false),
-                Identifier.ofVanilla(tier), mouseX, mouseY);
+                Identifier.withDefaultNamespace(tier), mouseX, mouseY);
     }
 
-    static void renderIngredient(PlannerScreen screen, DrawContext context, TextRenderer font,
+    static void renderIngredient(PlannerScreen screen, GuiGraphicsExtractor context, Font font,
             CraftedItemCodec.Ingredient ingredient, int mouseX, int mouseY) {
         WynnItemTooltip tooltip = new WynnItemTooltip(font, CharacterClass.ARCHER, 121, new int[5]);
-        Identifier style = Identifier.ofVanilla(switch (ingredient.tier()) {
+        Identifier style = Identifier.withDefaultNamespace(switch (ingredient.tier()) {
             case 1 -> "unique";
             case 2 -> "rare";
             case 3 -> "legendary";
@@ -56,30 +56,30 @@ final class WynnItemTooltip {
         screen.renderPlannerTooltip(context, tooltip.ingredientLines(ingredient), style, mouseX, mouseY);
     }
 
-    static Card itemCard(TextRenderer font, WynnItem item) {
+    static Card itemCard(Font font, WynnItem item) {
         return itemCard(font, item, item.displayName(), false);
     }
 
-    static Card itemCard(TextRenderer font, WynnItem item, String displayName) {
+    static Card itemCard(Font font, WynnItem item, String displayName) {
         return itemCard(font, item, displayName, false);
     }
 
-    static Card itemCard(TextRenderer font, WynnItem item, boolean showLore) {
+    static Card itemCard(Font font, WynnItem item, boolean showLore) {
         return itemCard(font, item, item.displayName(), showLore);
     }
 
-    private static Card itemCard(TextRenderer font, WynnItem item, String displayName, boolean showLore) {
+    private static Card itemCard(Font font, WynnItem item, String displayName, boolean showLore) {
         CharacterClass abilityClass = "weapon".equals(item.type())
                 ? CharacterClass.fromWeaponSubtype(item.subType()) : CharacterClass.UNKNOWN;
         WynnItemTooltip tooltip = new WynnItemTooltip(font, abilityClass, 121,
                 new int[]{200, 200, 200, 200, 200});
         String tier = item.tier() == null ? "normal" : item.tier().toLowerCase(Locale.ROOT);
-        return new Card(font, tooltip.lines(item, displayName, false, showLore), Identifier.ofVanilla(tier));
+        return new Card(font, tooltip.lines(item, displayName, false, showLore), Identifier.withDefaultNamespace(tier));
     }
 
-    static Card ingredientCard(TextRenderer font, CraftedItemCodec.Ingredient ingredient) {
+    static Card ingredientCard(Font font, CraftedItemCodec.Ingredient ingredient) {
         WynnItemTooltip tooltip = new WynnItemTooltip(font, CharacterClass.ARCHER, 121, new int[5]);
-        return new Card(font, tooltip.ingredientLines(ingredient), Identifier.ofVanilla(switch (ingredient.tier()) {
+        return new Card(font, tooltip.ingredientLines(ingredient), Identifier.withDefaultNamespace(switch (ingredient.tier()) {
             case 1 -> "unique";
             case 2 -> "rare";
             case 3 -> "legendary";
@@ -87,42 +87,42 @@ final class WynnItemTooltip {
         }), 4);
     }
 
-    static Card messageCard(TextRenderer font, String title, List<ItemInspection.Row> rows) {
-        List<Text> lines = new ArrayList<>();
-        lines.add(Text.empty());
+    static Card messageCard(Font font, String title, List<ItemInspection.Row> rows) {
+        List<Component> lines = new ArrayList<>();
+        lines.add(Component.empty());
         lines.add(text(title, "language/wynncraft", 0xFFFF5555));
-        lines.add(Text.empty());
+        lines.add(Component.empty());
         for (ItemInspection.Row row : rows) {
             String value = row.value().isEmpty() ? row.label() : row.label() + ": " + row.value();
             lines.add(text(value, "language/wynncraft",
                     row.kind() == ItemInspection.Kind.WARNING ? 0xFFFFAA00 : 0xFFAAAAAA));
         }
-        return new Card(font, lines, Identifier.ofVanilla("normal"));
+        return new Card(font, lines, Identifier.withDefaultNamespace("normal"));
     }
 
-    private List<Text> lines(WynnItem item, String displayName, boolean skillRequirementWarning,
+    private List<Component> lines(WynnItem item, String displayName, boolean skillRequirementWarning,
             boolean showLore) {
         int tooltipWidth = tooltipWidth(item, displayName, identificationClass(item));
-        List<Text> tooltip = lines(item, displayName, skillRequirementWarning, showLore, tooltipWidth);
-        int renderedWidth = tooltip.stream().mapToInt(font::getWidth).max().orElse(tooltipWidth);
+        List<Component> tooltip = lines(item, displayName, skillRequirementWarning, showLore, tooltipWidth);
+        int renderedWidth = tooltip.stream().mapToInt(font::width).max().orElse(tooltipWidth);
         return renderedWidth > tooltipWidth
                 ? lines(item, displayName, skillRequirementWarning, showLore, renderedWidth)
                 : tooltip;
     }
 
-    private List<Text> lines(WynnItem item, String displayName, boolean skillRequirementWarning, boolean showLore,
+    private List<Component> lines(WynnItem item, String displayName, boolean skillRequirementWarning, boolean showLore,
             int tooltipWidth) {
-        List<Text> tooltip = new ArrayList<>();
+        List<Component> tooltip = new ArrayList<>();
         if (skillRequirementWarning) {
-            tooltip.add(Text.literal("§lSkill point requirements are not met!")
-                    .formatted(Formatting.RED));
+            tooltip.add(Component.literal("§lSkill point requirements are not met!")
+                    .withStyle(ChatFormatting.RED));
         }
-        tooltip.add(Text.empty());
+        tooltip.add(Component.empty());
         tooltip.add(nameLine(item, displayName));
         tooltip.add(typeLine(item));
-        Text tags = tagsLine(item);
+        Component tags = tagsLine(item);
         if (!tags.getString().isBlank()) tooltip.add(tags);
-        tooltip.add(Text.empty());
+        tooltip.add(Component.empty());
 
         int dividerColor = dividerColor(item.tier());
         if ("weapon".equals(item.type())) {
@@ -144,7 +144,7 @@ final class WynnItemTooltip {
 
         String[] damagePrefixes = {"n", "e", "t", "w", "f", "a"};
         String[] damageSprites = {"\uE005", "\uE000", "\uE001", "\uE002", "\uE003", "\uE004"};
-        MutableText damages = Text.empty();
+        MutableComponent damages = Component.empty();
         for (int i = 0; i < damagePrefixes.length; i++) {
             int minimum = item.stat(damagePrefixes[i] + "DamMin");
             int maximum = item.stat(damagePrefixes[i] + "DamMax");
@@ -156,7 +156,7 @@ final class WynnItemTooltip {
 
         String[] defensePrefixes = {"e", "t", "w", "f", "a"};
         String[] defenseSprites = {"\uE000", "\uE001", "\uE002", "\uE003", "\uE004"};
-        MutableText defenses = Text.empty();
+        MutableComponent defenses = Component.empty();
         for (int i = 0; i < defensePrefixes.length; i++) {
             int value = item.stat(defensePrefixes[i] + "Def");
             if (value == 0) continue;
@@ -169,11 +169,11 @@ final class WynnItemTooltip {
 
         String[] skillKeys = {"strReq", "dexReq", "intReq", "defReq", "agiReq"};
         if (Arrays.stream(skillKeys).anyMatch(key -> item.stat(key) != 0)) {
-            tooltip.add(Text.empty());
+            tooltip.add(Component.empty());
             tooltip.add(centered(skillIcons(item, skillKeys), tooltipWidth));
-            tooltip.add(Text.empty());
+            tooltip.add(Component.empty());
             tooltip.add(centered(skillValues(item, skillKeys), tooltipWidth));
-            tooltip.add(Text.empty());
+            tooltip.add(Component.empty());
         }
 
         if ("weapon".equals(item.type())) {
@@ -197,7 +197,7 @@ final class WynnItemTooltip {
             }
             if (row.kind() != ItemInspection.Kind.SKILL
                     && row.kind() != ItemInspection.Kind.IDENTIFICATION) continue;
-            if (pendingGap) tooltip.add(Text.empty());
+            if (pendingGap) tooltip.add(Component.empty());
             pendingGap = false;
             hasIdentificationLine = true;
             String value = row.value();
@@ -213,15 +213,15 @@ final class WynnItemTooltip {
                     tooltipWidth));
         }
         for (Map.Entry<String, String> majorId : item.majorIds().entrySet()) {
-            tooltip.add(Text.empty());
+            tooltip.add(Component.empty());
             appendMajorId(tooltip, majorId.getKey(), majorId.getValue(), dividerColor(item.tier()));
         }
         if (showLore && !item.lore().isBlank()) {
-            tooltip.add(Text.empty());
+            tooltip.add(Component.empty());
             appendWrapped(tooltip, item.lore(), 0xFFAAAAAA);
         }
         if (!item.restriction().isBlank() && !"none".equalsIgnoreCase(item.restriction())) {
-            tooltip.add(Text.empty());
+            tooltip.add(Component.empty());
             String restriction = item.restriction().toLowerCase(Locale.ROOT).contains("untrad")
                     ? "Untradable" : readable(item.restriction());
             tooltip.add(centered(text(restriction, "language/wynncraft", 0xFFFF5555), tooltipWidth));
@@ -229,7 +229,7 @@ final class WynnItemTooltip {
         return tooltip;
     }
 
-    private void addCraftedBaseStats(List<Text> tooltip, WynnItem item) {
+    private void addCraftedBaseStats(List<Component> tooltip, WynnItem item) {
         if (!"consumable".equals(item.type())) {
             String durability = range(item.stat("durabilityMin"), item.stat("durabilityMax"));
             tooltip.add(meter(item.tier()).append(text(" Durability " + durability,
@@ -247,7 +247,7 @@ final class WynnItemTooltip {
                 .append(text("Duration", "language/wynncraft", 0xFFAAAAAA)));
     }
 
-    private MutableText meter(String tier) {
+    private MutableComponent meter(String tier) {
         return shadowText("\uE023\uDAFF\uDFF7", "tooltip/identification/meter", 0xFF555555)
                 .append(text("\uE023", "tooltip/identification/meter", dividerColor(tier)));
     }
@@ -267,22 +267,22 @@ final class WynnItemTooltip {
         return minimum == maximum ? Integer.toString(minimum) : minimum + "-" + maximum;
     }
 
-    private List<Text> ingredientLines(CraftedItemCodec.Ingredient ingredient) {
-        Text nameLine = ingredientNameLine(ingredient.name());
-        Text typeLine = ingredientTypeLine(ingredient.tier());
-        int width = Math.max(190, Math.max(font.getWidth(nameLine), font.getWidth(typeLine)));
-        List<Text> tooltip = ingredientLines(ingredient, width);
-        int renderedWidth = tooltip.stream().mapToInt(font::getWidth).max().orElse(width);
+    private List<Component> ingredientLines(CraftedItemCodec.Ingredient ingredient) {
+        Component nameLine = ingredientNameLine(ingredient.name());
+        Component typeLine = ingredientTypeLine(ingredient.tier());
+        int width = Math.max(190, Math.max(font.width(nameLine), font.width(typeLine)));
+        List<Component> tooltip = ingredientLines(ingredient, width);
+        int renderedWidth = tooltip.stream().mapToInt(font::width).max().orElse(width);
         return renderedWidth > width ? ingredientLines(ingredient, renderedWidth) : tooltip;
     }
 
-    private List<Text> ingredientLines(CraftedItemCodec.Ingredient ingredient, int width) {
-        List<Text> tooltip = new ArrayList<>();
-        Text nameLine = ingredientNameLine(ingredient.name());
-        Text typeLine = ingredientTypeLine(ingredient.tier());
+    private List<Component> ingredientLines(CraftedItemCodec.Ingredient ingredient, int width) {
+        List<Component> tooltip = new ArrayList<>();
+        Component nameLine = ingredientNameLine(ingredient.name());
+        Component typeLine = ingredientTypeLine(ingredient.tier());
         tooltip.add(nameLine);
         tooltip.add(typeLine);
-        tooltip.add(Text.empty());
+        tooltip.add(Component.empty());
         if (ingredient.id() == 4000) {
             tooltip.add(centered(text("Empty ingredient slot", "language/wynncraft", 0xFF555555), width));
             return tooltip;
@@ -292,9 +292,9 @@ final class WynnItemTooltip {
                 .append(text(" Crafting Level", "language/wynncraft", 0xFFFFFFFF)));
         tooltip.add(space(2).append(text("Can be used in recipes for", "language/wynncraft", 0xFFAAAAAA)));
         for (int index = 0; index < ingredient.professions().size(); index += 2) {
-            Text left = profession(ingredient.professions().get(index));
-            Text right = index + 1 < ingredient.professions().size()
-                    ? profession(ingredient.professions().get(index + 1)) : Text.empty();
+            Component left = profession(ingredient.professions().get(index));
+            Component right = index + 1 < ingredient.professions().size()
+                    ? profession(ingredient.professions().get(index + 1)) : Component.empty();
             tooltip.add(space(2).append(columns(left, right, width - 2)));
         }
         tooltip.add(centeredPadded(ingredientDivider(), width));
@@ -305,7 +305,7 @@ final class WynnItemTooltip {
         List<ItemInspection.Row> identifications = ingredient.rows().stream()
                 .filter(row -> row.kind() == ItemInspection.Kind.IDENTIFICATION).toList();
         addIngredientStats(tooltip, modifiers, width);
-        if (!modifiers.isEmpty() && !identifications.isEmpty()) tooltip.add(Text.empty());
+        if (!modifiers.isEmpty() && !identifications.isEmpty()) tooltip.add(Component.empty());
         addIngredientStats(tooltip, identifications, width);
 
         List<ItemInspection.Row> effectiveness = ingredient.rows().stream()
@@ -317,7 +317,7 @@ final class WynnItemTooltip {
         return tooltip;
     }
 
-    private Text ingredientNameLine(String name) {
+    private Component ingredientNameLine(String name) {
         return shadowText("\uDAFF\uDFF0", "space", 0xFFFFFFFF)
                 .append(text("\uE031", "tooltip/emblem/frame", 0xFFFFFFFF))
                 .append(text("\uDAFF\uDFCF", "space", 0xFFFFFFFF))
@@ -326,14 +326,14 @@ final class WynnItemTooltip {
                 .append(text(name, "language/wynncraft", 0xFF20AA20));
     }
 
-    private Text ingredientTypeLine(int tier) {
+    private Component ingredientTypeLine(int tier) {
         return space(38)
                 .append(ingredientStarBanner(tier))
                 .append(space(1))
                 .append(ingredientLabelBanner());
     }
 
-    private Text ingredientLabelBanner() {
+    private Component ingredientLabelBanner() {
         String background = "\uE060" + spacingGlyph(-1)
                 + "\uE038" + spacingGlyph(-1)
                 + "\uE03D" + spacingGlyph(-1)
@@ -352,9 +352,9 @@ final class WynnItemTooltip {
                 .append(space(2));
     }
 
-    private Text ingredientStarBanner(int tier) {
+    private Component ingredientStarBanner(int tier) {
         int filled = Math.clamp(tier, 0, 3);
-        MutableText line = Text.empty();
+        MutableComponent line = Component.empty();
         if (filled > 0) line.append(starBanner(filled, ingredientStarColor(filled)));
         int empty = 3 - filled;
         if (empty > 0) {
@@ -364,7 +364,7 @@ final class WynnItemTooltip {
         return line;
     }
 
-    private Text starBanner(int stars, int color) {
+    private Component starBanner(int stars, int color) {
         StringBuilder background = new StringBuilder("\uE060");
         for (int index = 0; index < stars; index++) {
             background.append(spacingGlyph(-1)).append('\uE001');
@@ -386,7 +386,7 @@ final class WynnItemTooltip {
         };
     }
 
-    private void addIngredientStats(List<Text> tooltip, List<ItemInspection.Row> rows, int width) {
+    private void addIngredientStats(List<Component> tooltip, List<ItemInspection.Row> rows, int width) {
         for (ItemInspection.Row row : rows) {
             String label = row.label().replaceFirst(" %$", "");
             tooltip.add(aligned(text(label, "language/wynncraft", 0xFFFFFFFF),
@@ -394,7 +394,7 @@ final class WynnItemTooltip {
         }
     }
 
-    private void addEffectiveness(List<Text> tooltip, List<ItemInspection.Row> rows, int width,
+    private void addEffectiveness(List<Component> tooltip, List<ItemInspection.Row> rows, int width,
             boolean separatedFromStats) {
         Map<String, Integer> modifiers = new java.util.HashMap<>();
         for (ItemInspection.Row row : rows) {
@@ -413,23 +413,23 @@ final class WynnItemTooltip {
         tooltip.add(text("Grants an effectiveness multiplier", "language/wynncraft", 0xFFAAAAAA));
         tooltip.add(text("to nearby ingredients when used in", "language/wynncraft", 0xFFAAAAAA));
         tooltip.add(text("a Crafted Item recipe", "language/wynncraft", 0xFFAAAAAA));
-        Text gridBackground = shadowText("\uF000", "tooltip/attribute/sprite", 0xFFFFFFFF);
+        Component gridBackground = shadowText("\uF000", "tooltip/attribute/sprite", 0xFFFFFFFF);
         boolean expandedWidth = width > 190;
         int gridOffset = Math.max(0, (width - 190) / 2);
         tooltip.add(expandedWidth ? space(22 + gridOffset).append(gridBackground)
                 : centered(gridBackground, width));
         for (int row = -2; row <= 2; row++) {
-            List<Text> cells = new ArrayList<>();
+            List<Component> cells = new ArrayList<>();
             for (int column = -1; column <= 1; column++) {
                 if (row == 0 && column == 0) {
-                    cells.add(Text.empty());
+                    cells.add(Component.empty());
                 } else {
                     int value = effectiveness(modifiers, row, column);
                     int color = value > 0 ? 0xFFACFAC6 : value < 0 ? 0xFFFAACAC : 0xFFAAAAAA;
                     cells.add(shadowText((value > 0 ? "+" : "") + value + "%", "language/five", color));
                 }
             }
-            Text gridRow = effectivenessGridRow(cells, row == 0);
+            Component gridRow = effectivenessGridRow(cells, row == 0);
             tooltip.add(expandedWidth ? space(27 + gridOffset).append(gridRow) : centered(gridRow, width));
         }
     }
@@ -447,32 +447,32 @@ final class WynnItemTooltip {
         return value;
     }
 
-    private Text profession(String profession) {
+    private Component profession(String profession) {
         return text(professionIcon(profession) + " ", "language/wynncraft", 0xFFFFFFFF)
                 .append(text(readable(profession), "language/wynncraft", 0xFFAAAAAA));
     }
 
-    private Text columns(Text left, Text right, int width) {
+    private Component columns(Component left, Component right, int width) {
         int columnWidth = width / 2;
-        return Text.empty().append(left).append(space(Math.max(4, columnWidth - font.getWidth(left)))).append(right);
+        return Component.empty().append(left).append(space(Math.max(4, columnWidth - font.width(left)))).append(right);
     }
 
-    private Text effectivenessGridRow(List<Text> cells, boolean centerRow) {
+    private Component effectivenessGridRow(List<Component> cells, boolean centerRow) {
         int cellWidth = 36;
-        MutableText line = Text.empty();
+        MutableComponent line = Component.empty();
         for (int index = 0; index < cells.size(); index++) {
-            Text cell = cells.get(index);
+            Component cell = cells.get(index);
             if (centerRow && index == 1) {
                 line.append(space(cellWidth));
                 continue;
             }
-            int remaining = Math.max(0, cellWidth - font.getWidth(cell));
+            int remaining = Math.max(0, cellWidth - font.width(cell));
             line.append(space(remaining / 2)).append(cell).append(space(remaining - remaining / 2));
         }
         return line;
     }
 
-    private Text effectivenessBanner() {
+    private Component effectivenessBanner() {
         String background = "\uE060" + spacingGlyph(-1)
                 + "\uE034" + spacingGlyph(-1)
                 + "\uE035" + spacingGlyph(-1)
@@ -508,29 +508,29 @@ final class WynnItemTooltip {
         };
     }
 
-    public static Text ingredientTier(int tier) {
-        MutableText result = ingredientTierText(" [", tier == 1 ? Formatting.GOLD
-                : tier == 2 ? Formatting.DARK_PURPLE : tier == 3 ? Formatting.DARK_AQUA : Formatting.GRAY);
-        if (tier == 1) result.append(ingredientTierText("✫", Formatting.YELLOW))
-                .append(ingredientTierText("✫✫", Formatting.DARK_GRAY));
-        else if (tier == 2) result.append(ingredientTierText("✫✫", Formatting.LIGHT_PURPLE))
-                .append(ingredientTierText("✫", Formatting.DARK_GRAY));
-        else if (tier == 3) result.append(ingredientTierText("✫✫✫", Formatting.AQUA));
-        else result.append(ingredientTierText("✫✫✫", Formatting.DARK_GRAY));
-        return result.append(ingredientTierText("]", tier == 1 ? Formatting.GOLD
-                : tier == 2 ? Formatting.DARK_PURPLE : tier == 3 ? Formatting.DARK_AQUA : Formatting.GRAY));
+    public static Component ingredientTier(int tier) {
+        MutableComponent result = ingredientTierText(" [", tier == 1 ? ChatFormatting.GOLD
+                : tier == 2 ? ChatFormatting.DARK_PURPLE : tier == 3 ? ChatFormatting.DARK_AQUA : ChatFormatting.GRAY);
+        if (tier == 1) result.append(ingredientTierText("✫", ChatFormatting.YELLOW))
+                .append(ingredientTierText("✫✫", ChatFormatting.DARK_GRAY));
+        else if (tier == 2) result.append(ingredientTierText("✫✫", ChatFormatting.LIGHT_PURPLE))
+                .append(ingredientTierText("✫", ChatFormatting.DARK_GRAY));
+        else if (tier == 3) result.append(ingredientTierText("✫✫✫", ChatFormatting.AQUA));
+        else result.append(ingredientTierText("✫✫✫", ChatFormatting.DARK_GRAY));
+        return result.append(ingredientTierText("]", tier == 1 ? ChatFormatting.GOLD
+                : tier == 2 ? ChatFormatting.DARK_PURPLE : tier == 3 ? ChatFormatting.DARK_AQUA : ChatFormatting.GRAY));
     }
 
-    private static MutableText ingredientTierText(String value, Formatting color) {
-        return Text.literal(value).formatted(color).styled(style -> style.withFont(
-                new StyleSpriteSource.Font(Identifier.ofVanilla("default"))));
+    private static MutableComponent ingredientTierText(String value, ChatFormatting color) {
+        return Component.literal(value).withStyle(color).withStyle(style -> style.withFont(
+                new FontDescription.Resource(Identifier.withDefaultNamespace("default"))));
     }
 
     private int tooltipWidth(WynnItem item, String displayName, CharacterClass identificationClass) {
-        int width = Math.max(140, font.getWidth(displayName) + 30);
+        int width = Math.max(140, font.width(displayName) + 30);
         for (ItemInspection.Row row : ItemInspection.rows(item, "", true, identificationClass)) {
             if (row.kind() == ItemInspection.Kind.SKILL || row.kind() == ItemInspection.Kind.IDENTIFICATION) {
-                width = Math.max(width, font.getWidth(row.label() + "  " + row.value()));
+                width = Math.max(width, font.width(row.label() + "  " + row.value()));
             }
         }
         return width;
@@ -541,8 +541,8 @@ final class WynnItemTooltip {
                 ? CharacterClass.fromWeaponSubtype(item.subType()) : selectedClass;
     }
 
-    private Text nameLine(WynnItem item, String displayName) {
-        MutableText line = shadowText("\uDAFF\uDFF0", "language/wynncraft", 0xFFFFFFFF);
+    private Component nameLine(WynnItem item, String displayName) {
+        MutableComponent line = shadowText("\uDAFF\uDFF0", "language/wynncraft", 0xFFFFFFFF);
         line.append(text(emblemFrame(item.emblem()), "tooltip/emblem/frame", 0xFFFFFFFF));
         line.append(text("\uDAFF\uDFCF", "language/wynncraft", 0xFFFFFFFF));
         String sprite = typeSprite(item);
@@ -552,19 +552,19 @@ final class WynnItemTooltip {
         return line;
     }
 
-    private Text typeLine(WynnItem item) {
-        MutableText line = shadowText("", "language/wynncraft", dividerColor(item.tier())).append(space(38));
+    private Component typeLine(WynnItem item) {
+        MutableComponent line = shadowText("", "language/wynncraft", dividerColor(item.tier())).append(space(38));
         line.append(banner(readable(item.tier()), tierColor(item.tier()), 0xFF000000));
         line.append(space(1));
         line.append(banner(itemTypeName(item), dividerColor(item.tier()), 0xFF000000));
         return line;
     }
 
-    private Text tagsLine(WynnItem item) {
+    private Component tagsLine(WynnItem item) {
         String[] prefixes = {"e", "t", "w", "f", "a"};
         String[] base = {"\uE006", "\uE007", "\uE008", "\uE009", "\uE00A"};
         String[] overlay = {"\uF006", "\uF007", "\uF008", "\uF009", "\uF00A"};
-        MutableText line = space(38);
+        MutableComponent line = space(38);
         boolean any = false;
         for (int i = 0; i < prefixes.length; i++) {
             if (item.stat(prefixes[i] + "DamMin") == 0 && item.stat(prefixes[i] + "DamMax") == 0
@@ -574,11 +574,11 @@ final class WynnItemTooltip {
             line.append(text("\uDAFF\uDFF6" + overlay[i], "tooltip/banner", 0xFFFFFFFF));
             any = true;
         }
-        return any ? line : Text.empty();
+        return any ? line : Component.empty();
     }
 
-    private Text skillIcons(WynnItem item, String[] keys) {
-        MutableText line = Text.empty();
+    private Component skillIcons(WynnItem item, String[] keys) {
+        MutableComponent line = Component.empty();
         for (int i = 0; i < keys.length; i++) {
             int required = item.stat(keys[i]);
             String frame = required == 0 ? "\uE007" : String.valueOf((char) ('\uE000' + tierIndex(item.tier())));
@@ -590,8 +590,8 @@ final class WynnItemTooltip {
         return line;
     }
 
-    private Text skillValues(WynnItem item, String[] keys) {
-        MutableText line = Text.empty();
+    private Component skillValues(WynnItem item, String[] keys) {
+        MutableComponent line = Component.empty();
         for (int i = 0; i < keys.length; i++) {
             int required = item.stat(keys[i]);
             boolean fulfilled = required == 0 || finalSkills[i] >= required;
@@ -605,25 +605,25 @@ final class WynnItemTooltip {
         return line;
     }
 
-    private Text requirement(String label, boolean fulfilled) {
+    private Component requirement(String label, boolean fulfilled) {
         return shadowText((fulfilled ? "\uE006" : "\uE007") + "\uDAFF\uDFFF",
                 "tooltip/requirement/sprite", 0xFFFFFFFF)
                 .append(text(label, "language/wynncraft", 0xFFFFFFFF));
     }
 
-    private Text divider(String tier) {
+    private Component divider(String tier) {
         return shadowText("\uE000", "tooltip/divider", dividerColor(tier));
     }
 
-    private Text ingredientDivider() {
+    private Component ingredientDivider() {
         return shadowText("\uE000", "tooltip/divider", INGREDIENT_ACCENT);
     }
 
-    private MutableText sprite(String value) {
+    private MutableComponent sprite(String value) {
         return shadowText(value, "tooltip/attribute/sprite", 0xFFFFFFFF);
     }
 
-    private Text identificationValue(String value, boolean beneficial) {
+    private Component identificationValue(String value, boolean beneficial) {
         int color = beneficial ? 0xFFACFAC6 : 0xFFFAACAC;
         int darkColor = beneficial ? 0xFF6D9E7E : 0xFFA87474;
         int separator = value.indexOf(" to ");
@@ -633,21 +633,21 @@ final class WynnItemTooltip {
                 .append(text(value.substring(separator + 4), "language/wynncraft", color));
     }
 
-    private MutableText aligned(Text left, Text right, int width) {
-        return Text.empty().append(left)
-                .append(space(Math.max(0, width - font.getWidth(left) - font.getWidth(right)))).append(right);
+    private MutableComponent aligned(Component left, Component right, int width) {
+        return Component.empty().append(left)
+                .append(space(Math.max(0, width - font.width(left) - font.width(right)))).append(right);
     }
 
-    private MutableText centered(Text value, int width) {
-        return space(Math.max(0, (width - font.getWidth(value)) / 2)).append(value);
+    private MutableComponent centered(Component value, int width) {
+        return space(Math.max(0, (width - font.width(value)) / 2)).append(value);
     }
 
-    private MutableText centeredPadded(Text value, int width) {
-        MutableText line = centered(value, width);
-        return line.append(space(Math.max(0, width - font.getWidth(line))));
+    private MutableComponent centeredPadded(Component value, int width) {
+        MutableComponent line = centered(value, width);
+        return line.append(space(Math.max(0, width - font.width(line))));
     }
 
-    private MutableText banner(String value, int backgroundColor, int foregroundColor) {
+    private MutableComponent banner(String value, int backgroundColor, int foregroundColor) {
         String lower = value.toLowerCase(Locale.ROOT);
         StringBuilder background = new StringBuilder("\uE060\uDAFF\uDFFF");
         StringBuilder foreground = new StringBuilder();
@@ -662,17 +662,17 @@ final class WynnItemTooltip {
             background.append("\uDAFF\uDFFF");
         }
         background.append('\uE062');
-        MutableText line = text(background.toString(), "banner/box", backgroundColor);
-        line.append(space(2 - font.getWidth(line)));
+        MutableComponent line = text(background.toString(), "banner/box", backgroundColor);
+        line.append(space(2 - font.width(line)));
         line.append(text(foreground.toString(), "banner/box", foregroundColor));
         return line;
     }
 
-    private void appendWrapped(List<Text> tooltip, String value, int color) {
+    private void appendWrapped(List<Component> tooltip, String value, int color) {
         StringBuilder line = new StringBuilder();
         for (String word : value.split("\\s+")) {
             String candidate = line.isEmpty() ? word : line + " " + word;
-            if (!line.isEmpty() && font.getWidth(candidate) > 150) {
+            if (!line.isEmpty() && font.width(candidate) > 150) {
                 tooltip.add(text(line.toString(), "language/wynncraft", color));
                 line.setLength(0);
             }
@@ -682,15 +682,15 @@ final class WynnItemTooltip {
         if (!line.isEmpty()) tooltip.add(text(line.toString(), "language/wynncraft", color));
     }
 
-    private void appendMajorId(List<Text> tooltip, String name, String description, int color) {
+    private void appendMajorId(List<Component> tooltip, String name, String description, int color) {
         String value = name + ": " + plainDescription(description);
         StringBuilder line = new StringBuilder();
         boolean first = true;
-        int iconWidth = font.getWidth(text("\uE000", "tooltip/identification/major", color)) + 2;
+        int iconWidth = font.width(text("\uE000", "tooltip/identification/major", color)) + 2;
         for (String word : value.split("\\s+")) {
             String candidate = line.isEmpty() ? word : line + " " + word;
             int availableWidth = first ? 150 - iconWidth : 150;
-            if (!line.isEmpty() && font.getWidth(candidate) > availableWidth) {
+            if (!line.isEmpty() && font.width(candidate) > availableWidth) {
                 tooltip.add(majorIdLine(line.toString(), color, first));
                 line.setLength(0);
                 first = false;
@@ -701,8 +701,8 @@ final class WynnItemTooltip {
         if (!line.isEmpty()) tooltip.add(majorIdLine(line.toString(), color, first));
     }
 
-    private Text majorIdLine(String value, int color, boolean icon) {
-        MutableText line = Text.empty();
+    private Component majorIdLine(String value, int color, boolean icon) {
+        MutableComponent line = Component.empty();
         if (icon) {
             line.append(shadowText("\uE000", "tooltip/identification/major", color));
             line.append(space(2));
@@ -723,19 +723,19 @@ final class WynnItemTooltip {
                 .trim();
     }
 
-    private static MutableText text(String value, String font, int color) {
-        return Text.literal(value).fillStyle(Style.EMPTY
-                .withFont(new StyleSpriteSource.Font(Identifier.ofVanilla(font))).withColor(color));
+    private static MutableComponent text(String value, String font, int color) {
+        return Component.literal(value).withStyle(Style.EMPTY
+                .withFont(new FontDescription.Resource(Identifier.withDefaultNamespace(font))).withColor(color));
     }
 
-    private static MutableText shadowText(String value, String font, int color) {
-        return Text.literal(value).fillStyle(Style.EMPTY
-                .withFont(new StyleSpriteSource.Font(Identifier.ofVanilla(font)))
+    private static MutableComponent shadowText(String value, String font, int color) {
+        return Component.literal(value).withStyle(Style.EMPTY
+                .withFont(new FontDescription.Resource(Identifier.withDefaultNamespace(font)))
                 .withColor(color).withShadowColor(0xFFFFFF));
     }
 
-    private static MutableText space(int pixels) {
-        if (pixels == 0) return Text.empty();
+    private static MutableComponent space(int pixels) {
+        if (pixels == 0) return Component.empty();
         return text(spacingGlyph(pixels), "space", 0xFFFFFFFF);
     }
 
@@ -875,18 +875,18 @@ final class WynnItemTooltip {
     }
 
     static final class Card {
-        private final List<TooltipComponent> components;
+        private final List<ClientTooltipComponent> components;
         private final Identifier style;
         private final int contentWidth;
         private final int contentHeight;
         private final int topPadding;
 
-        private Card(TextRenderer font, List<Text> lines, Identifier style) {
+        private Card(Font font, List<Component> lines, Identifier style) {
             this(font, lines, style, 0);
         }
 
-        private Card(TextRenderer font, List<Text> lines, Identifier style, int topPadding) {
-            components = lines.stream().map(Text::asOrderedText).map(TooltipComponent::of).toList();
+        private Card(Font font, List<Component> lines, Identifier style, int topPadding) {
+            components = lines.stream().map(Component::getVisualOrderText).map(ClientTooltipComponent::create).toList();
             this.style = style;
             this.topPadding = topPadding;
             contentWidth = components.stream().mapToInt(component -> component.getWidth(font)).max().orElse(1);
@@ -910,44 +910,44 @@ final class WynnItemTooltip {
             return Math.round(height() * scale);
         }
 
-        void render(DrawContext context, TextRenderer font, int x, int y) {
+        void render(GuiGraphicsExtractor context, Font font, int x, int y) {
             render(context, font, x, y, width());
         }
 
-        private void render(DrawContext context, TextRenderer font, int x, int y, int width) {
+        private void render(GuiGraphicsExtractor context, Font font, int x, int y, int width) {
             int contentX = x + 12;
             int contentY = y + 12;
             int renderedContentWidth = Math.max(contentWidth, width - 24);
-            TooltipBackgroundRenderer.render(context, contentX, contentY,
+            TooltipRenderUtil.extractTooltipBackground(context, contentX, contentY,
                     renderedContentWidth, contentHeight, style);
             int lineY = contentY + topPadding;
             for (int i = 0; i < components.size(); i++) {
-                TooltipComponent component = components.get(i);
-                component.drawText(context, font, contentX, lineY);
-                component.drawItems(font, contentX, lineY, renderedContentWidth, contentHeight, context);
+                ClientTooltipComponent component = components.get(i);
+                component.extractText(context, font, contentX, lineY);
+                component.extractImage(font, contentX, lineY, renderedContentWidth, contentHeight, context);
                 lineY += component.getHeight(font) + (i == 0 ? 2 : 0);
             }
         }
 
-        void render(DrawContext context, TextRenderer font, int x, int y, float scale) {
-            context.getMatrices().pushMatrix();
+        void render(GuiGraphicsExtractor context, Font font, int x, int y, float scale) {
+            context.pose().pushMatrix();
             try {
-                context.getMatrices().translate(x, y);
-                context.getMatrices().scale(scale, scale);
+                context.pose().translate(x, y);
+                context.pose().scale(scale, scale);
                 render(context, font, 0, 0);
             } finally {
-                context.getMatrices().popMatrix();
+                context.pose().popMatrix();
             }
         }
 
-        void render(DrawContext context, TextRenderer font, int x, int y, float scale, int width) {
-            context.getMatrices().pushMatrix();
+        void render(GuiGraphicsExtractor context, Font font, int x, int y, float scale, int width) {
+            context.pose().pushMatrix();
             try {
-                context.getMatrices().translate(x, y);
-                context.getMatrices().scale(scale, scale);
+                context.pose().translate(x, y);
+                context.pose().scale(scale, scale);
                 render(context, font, 0, 0, width);
             } finally {
-                context.getMatrices().popMatrix();
+                context.pose().popMatrix();
             }
         }
     }

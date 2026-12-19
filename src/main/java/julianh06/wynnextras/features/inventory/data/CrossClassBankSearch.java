@@ -7,8 +7,8 @@ import julianh06.wynnextras.utils.MinecraftUtils;
 import julianh06.wynnextras.features.inventory.BankOverlay;
 import julianh06.wynnextras.utils.SearchQueryParser;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.item.ItemStack;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.item.ItemStack;
 
 import java.io.IOException;
 import java.io.Reader;
@@ -114,7 +114,7 @@ public class CrossClassBankSearch {
         if (MinecraftUtils.player() == null) return null;
 
         Path configDir = FabricLoader.getInstance().getConfigDir()
-                .resolve("wynnextras/" + MinecraftUtils.player().getUuid().toString());
+                .resolve("wynnextras/" + MinecraftUtils.player().getUUID().toString());
 
         Map<Integer, List<ItemStack>> accountBankPages = includeAccountBank
                 ? snapshotAccountBankPages()
@@ -355,7 +355,7 @@ public class CrossClassBankSearch {
         if (MinecraftUtils.player() == null) return ItemStack.EMPTY;
 
         Path configDir = FabricLoader.getInstance().getConfigDir()
-                .resolve("wynnextras/" + MinecraftUtils.player().getUuid().toString());
+                .resolve("wynnextras/" + MinecraftUtils.player().getUUID().toString());
         if (!Files.exists(configDir)) return ItemStack.EMPTY;
 
         return findLastHeldWeapon(configDir, stableId, name, classType, level, requireUniqueBankMatch);
@@ -790,8 +790,8 @@ public class CrossClassBankSearch {
         if (data.hasIngredientPouchSnapshot()) return;
         if (!(data instanceof CharacterBankData characterData)) return;
 
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client.isOnThread()) {
+        Minecraft client = Minecraft.getInstance();
+        if (client.isSameThread()) {
             characterData.updateIngredientPouchSnapshot(data.getPlayerInventory());
             return;
         }

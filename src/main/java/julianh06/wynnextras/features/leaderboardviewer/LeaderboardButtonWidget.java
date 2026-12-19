@@ -4,16 +4,16 @@ import julianh06.wynnextras.features.profileviewer.PVScreen;
 import julianh06.wynnextras.utils.MinecraftUtils;
 import julianh06.wynnextras.utils.UI.Widget;
 import julianh06.wynnextras.utils.colors.CustomColor;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.resources.Identifier;
 
 import java.util.function.Consumer;
 
 public class LeaderboardButtonWidget extends Widget {
-    private static final Identifier ACTIVE_SEASON = Identifier.of(
+    private static final Identifier ACTIVE_SEASON = Identifier.fromNamespaceAndPath(
             "wynnextras", "textures/gui/profileviewer/onlinecircle.png");
-    private static final Identifier ACTIVE_SEASON_DARK = Identifier.of(
+    private static final Identifier ACTIVE_SEASON_DARK = Identifier.fromNamespaceAndPath(
             "wynnextras", "textures/gui/profileviewer/onlinecircle_dark.png");
     private final LeaderboardDefinition leaderboard;
     private final Consumer<LeaderboardDefinition> onSelected;
@@ -26,7 +26,7 @@ public class LeaderboardButtonWidget extends Widget {
     }
 
     @Override
-    protected void drawContent(DrawContext ctx, int mouseX, int mouseY, float tickDelta) {
+    protected void drawContent(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float tickDelta) {
         ui.drawFixedVanillaPanelButtonFade(x, y, width, height, 10, 2, hovered || active);
         ui.drawCenteredText(leaderboard.displayName(), x + width / 2f, y + height / 2f,
                 active ? CustomColor.fromHexString("FFFF00") : CustomColor.fromHexString("FFFFFF"));

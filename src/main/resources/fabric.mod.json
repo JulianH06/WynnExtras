@@ -57,9 +57,9 @@
       "wynnextras.wynntils.mixins.json"
 	],
 	"depends": {
-		"fabricloader": ">=0.16.10",
-		"minecraft": "~1.21.11",
-		"java": ">=21",
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.4",
+		"java": ">=25",
 		"fabric-api": "*"
 	},
 	"suggests": {

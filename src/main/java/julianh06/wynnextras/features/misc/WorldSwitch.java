@@ -13,12 +13,12 @@ import julianh06.wynnextras.event.TickEvent;
 import julianh06.wynnextras.utils.MinecraftUtils;
 import julianh06.wynnextras.utils.WynncraftAuthManager;
 import julianh06.wynnextras.wynncraft.state.CharacterState;
-import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.network.ClientPlayNetworkHandler;
-import net.minecraft.network.packet.c2s.play.CommandExecutionC2SPacket;
-import net.minecraft.text.Text;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.network.protocol.game.ServerboundChatCommandPacket;
+import net.minecraft.network.chat.Component;
 import net.neoforged.bus.api.SubscribeEvent;
 
 import java.net.URI;
@@ -63,7 +63,7 @@ public class WorldSwitch {
                 }
                 return 1;
             }, null,
-            List.of(ClientCommandManager.argument("player", StringArgumentType.word())),
+            List.of(ClientCommands.argument("player", StringArgumentType.word())),
             List.of("sw")
     );
 
@@ -96,7 +96,7 @@ public class WorldSwitch {
             return;
         }
         send("§7Switching to §f" + world + " §7(" + player + ")...");
-        MinecraftClient.getInstance().execute(() -> sendCommand("switch " + world));
+        Minecraft.getInstance().execute(() -> sendCommand("switch " + world));
     }
 
     private static void findAPI(String player) {
@@ -137,7 +137,7 @@ public class WorldSwitch {
             final String finalFailure = failure;
             final String finalName = name;
 
-            MinecraftClient.getInstance().execute(() -> {
+            Minecraft.getInstance().execute(() -> {
 
                 if (finalWorld != null) {
                     switchToWorld(finalName, finalWorld);
@@ -164,7 +164,7 @@ public class WorldSwitch {
         findTarget = null;
     }
 
-    private static boolean onGameMessage(Text message) {
+    private static boolean onGameMessage(Component message) {
         if (message == null) {
             return false;
         }
@@ -242,7 +242,7 @@ public class WorldSwitch {
     }
 
     private static String selfName() {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         String name = client.player.getGameProfile().name();
 
         if (name == null) {
@@ -253,13 +253,13 @@ public class WorldSwitch {
     }
 
     private static void sendCommand(String cmd) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        ClientPlayNetworkHandler net = client.getNetworkHandler();
+        Minecraft client = Minecraft.getInstance();
+        ClientPacketListener net = client.getConnection();
 
         if (net == null) {
             return;
         } else {
-            net.sendPacket(new CommandExecutionC2SPacket(cmd));
+            net.send(new ServerboundChatCommandPacket(cmd));
         }
     }
 

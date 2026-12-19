@@ -4,9 +4,9 @@ import julianh06.wynnextras.utils.UI.Widget;
 import julianh06.wynnextras.utils.UI.TextInputWidget;
 import julianh06.wynnextras.utils.MinecraftUtils;
 import julianh06.wynnextras.utils.colors.CustomColor;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.text.Text;
-import net.minecraft.sound.SoundEvents;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -97,7 +97,7 @@ public class LeaderboardListWidget extends Widget {
     }
 
     @Override
-    protected void drawContent(DrawContext ctx, int mouseX, int mouseY, float tickDelta) {
+    protected void drawContent(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float tickDelta) {
         LeaderboardDefinition leaderboard = owner.getActiveLeaderboard();
         LeaderboardDefinition group = owner.getActiveLeaderboardGroup();
         if (displayedSeason != null) {
@@ -125,11 +125,11 @@ public class LeaderboardListWidget extends Widget {
     }
 
     @Override
-    protected void drawForeground(DrawContext ctx, int mouseX, int mouseY, float tickDelta) {
+    protected void drawForeground(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float tickDelta) {
         if (rewardsWidget.isVisible()) return;
         for (LeaderboardEntryWidget entry : entryWidgets) {
             if (!entry.isHovered()) continue;
-            List<Text> tooltip = entry.getSeasonTooltip();
+            List<Component> tooltip = entry.getSeasonTooltip();
             if (!tooltip.isEmpty()) TextInputWidget.drawFittingTooltip(ctx, tooltip, mouseX, mouseY);
             return;
         }
@@ -214,7 +214,7 @@ public class LeaderboardListWidget extends Widget {
 
     private class RewardsButtonWidget extends Widget {
         @Override
-        protected void drawContent(DrawContext ctx, int mouseX, int mouseY, float tickDelta) {
+        protected void drawContent(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float tickDelta) {
             ui.drawFixedVanillaPanelButtonFade(x, y, width, height, 10, 2,
                     hovered || rewardsWidget.isVisible());
             ui.drawCenteredText(rewardsWidget.isVisible() ? "Close" : "Rewards",

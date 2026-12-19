@@ -1,8 +1,8 @@
 package julianh06.wynnextras.features.leaderboardviewer;
 
 import julianh06.wynnextras.utils.UI.Widget;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -63,7 +63,7 @@ public class TypeWidget extends Widget {
     }
 
     @Override
-    protected void drawContent(DrawContext ctx, int mouseX, int mouseY, float tickDelta) {
+    protected void drawContent(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float tickDelta) {
     }
 
     private void selectCategory(CategoryWidget categoryWidget) {
@@ -108,7 +108,7 @@ public class TypeWidget extends Widget {
         long generation = ++requestGeneration;
 
         LeaderboardService.fetchLeaderboard(leaderboard.id()).whenComplete((entries, error) ->
-                MinecraftClient.getInstance().execute(() -> {
+                Minecraft.getInstance().execute(() -> {
                     if (generation != requestGeneration || !leaderboard.equals(activeLeaderboard)) return;
                     leaderboardLoading = false;
                     if (error != null) {

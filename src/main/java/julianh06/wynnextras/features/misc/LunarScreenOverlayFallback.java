@@ -1,5 +1,6 @@
 package julianh06.wynnextras.features.misc;
 
+import julianh06.wynnextras.utils.InputUtils;
 import julianh06.wynnextras.wynncraft.menu.MenuType;
 import julianh06.wynnextras.wynncraft.menu.WynncraftMenuService;
 import julianh06.wynnextras.config.WynnExtrasConfig;
@@ -14,10 +15,10 @@ import julianh06.wynnextras.utils.LunarCompat;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
-import net.minecraft.client.gui.Click;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.screen.ingame.HandledScreen;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 
 import java.util.WeakHashMap;
 
@@ -28,23 +29,23 @@ public final class LunarScreenOverlayFallback {
 
     public static void register() {
         ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
-            if (!(screen instanceof HandledScreen<?> handledScreen)) return;
+            if (!(screen instanceof AbstractContainerScreen<?> handledScreen)) return;
 
-            ScreenEvents.afterRender(screen).register((s, context, mouseX, mouseY, tickDelta) ->
-                    render(screen, handledScreen, context, mouseX, mouseY, tickDelta));
+            ScreenEvents.afterExtract(screen).register((s, context) ->
+                    render(screen, handledScreen, context, context.mouseX(), context.mouseY(), context.partialTicks()));
             ScreenKeyboardEvents.allowKeyPress(screen).register((s, input) ->
-                    !keyPressed(screen, input.key(), input.scancode(), input.modifiers()));
+                    !keyPressed(screen, input.key(), input.keycode(), input.modifiers()));
             ScreenMouseEvents.allowMouseClick(screen).register((s, click) ->
                     !mouseClicked(screen, click));
             ScreenMouseEvents.allowMouseRelease(screen).register((s, click) ->
-                    !mouseReleased(screen, click.x(), click.y(), click.button()));
+                    !mouseReleased(screen, click.x(), click.y(), InputUtils.button(click.button())));
             ScreenMouseEvents.allowMouseDrag(screen).register((s, click, deltaX, deltaY) ->
-                    !mouseDragged(screen, click.x(), click.y(), click.button(), deltaX, deltaY));
+                    !mouseDragged(screen, click.x(), click.y(), InputUtils.button(click.button()), deltaX, deltaY));
             ScreenEvents.remove(screen).register(s -> STATES.remove(screen));
         });
     }
 
-    private static void render(Screen screen, HandledScreen<?> handledScreen, DrawContext context, int mouseX, int mouseY, float delta) {
+    private static void render(Screen screen, AbstractContainerScreen<?> handledScreen, GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         if (!shouldRender(screen)) return;
         State state = state(screen);
 
@@ -74,7 +75,7 @@ public final class LunarScreenOverlayFallback {
         if (isBankContainer() || BankOverlay.currentOverlayType != BankOverlayType.NONE) {
             if (state.bankOverlay == null) state.bankOverlay = new BankOverlay2(null, handledScreen);
             state.bankOverlay.updateRenderContext(null, handledScreen, close -> {
-                handledScreen.close();
+                handledScreen.onClose();
                 return null;
             });
             state.bankOverlay.render(context, mouseX, mouseY, delta);
@@ -111,14 +112,14 @@ public final class LunarScreenOverlayFallback {
         }
     }
 
-    private static boolean mouseClicked(Screen screen, Click click) {
+    private static boolean mouseClicked(Screen screen, MouseButtonEvent click) {
         if (!shouldRender(screen)) return false;
         State state = state(screen);
         double mouseX = click.x();
         double mouseY = click.y();
-        int button = click.button();
+        int button = InputUtils.button(click.button());
 
-        if (GuildAttackOverlay.handleVanillaToggleClick(mouseX, mouseY, (HandledScreen<?>) screen)) return true;
+        if (GuildAttackOverlay.handleVanillaToggleClick(mouseX, mouseY, (AbstractContainerScreen<?>) screen)) return true;
         if (state.guildAttackOverlay != null) {
             state.guildAttackOverlay.mouseClicked(click);
             return true;

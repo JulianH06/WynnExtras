@@ -17,10 +17,10 @@ import julianh06.wynnextras.core.command.Command;
 import julianh06.wynnextras.features.aspects.LocalAspectStorage;
 import julianh06.wynnextras.features.guildviewer.data.GuildData;
 import julianh06.wynnextras.features.profileviewer.data.*;
-import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
-import net.minecraft.text.*;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.Pair;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
+import net.minecraft.network.chat.*;
+import net.minecraft.resources.Identifier;
+import com.mojang.datafixers.util.Pair;
 
 import java.lang.reflect.Type;
 import java.net.URI;
@@ -308,24 +308,24 @@ public class WynncraftApiHandler {
                 String key = StringArgumentType.getString(context, "key");
                 if(key.equals("clear")) {
                     WynncraftAuthManager.clearApiKey();
-                    MinecraftUtils.sendMessageToClient(WynnExtras.addWynnExtrasPrefix(Text.of("You have successfully cleared your api key.")));
+                    MinecraftUtils.sendMessageToClient(WynnExtras.addWynnExtrasPrefix(Component.nullToEmpty("You have successfully cleared your api key.")));
                     return 1;
                 }
 
                 WynncraftAuthManager.setApiKey(key);
-                MinecraftUtils.sendMessageToClient(WynnExtras.addWynnExtrasPrefix(Text.of("You have successfully set your api key." +
+                MinecraftUtils.sendMessageToClient(WynnExtras.addWynnExtrasPrefix(Component.nullToEmpty("You have successfully set your api key." +
                         " It has been saved in your config. Don't share it publicly.")));
                 return 1;
             },
             null,
-            List.of(ClientCommandManager.argument("key", StringArgumentType.word()))
+            List.of(ClientCommands.argument("key", StringArgumentType.word()))
     );
 
     private static Command apiKeyCmdNoArgs = new Command(
             "apikey",
             "",
             context -> {
-                MinecraftUtils.sendMessageToClient(WynnExtras.addWynnExtrasPrefix(Text.of("""
+                MinecraftUtils.sendMessageToClient(WynnExtras.addWynnExtrasPrefix(Component.nullToEmpty("""
                         You can use either OAuth or an api key to authorize. OAuth is easier to setup but an api key
                         might give you more access (like for the semi-private stats of friends or guild members)
                         You can add an API key like this: "/WynnExtras apikey <your key>".
@@ -349,7 +349,7 @@ public class WynncraftApiHandler {
     public static CompletableFuture<String> fetchUUID(String playerName) {
         if (MinecraftUtils.player() != null
                 && playerName.equalsIgnoreCase(MinecraftUtils.player().getGameProfile().name())) {
-            return CompletableFuture.completedFuture(MinecraftUtils.player().getUuidAsString().replace("-", ""));
+            return CompletableFuture.completedFuture(MinecraftUtils.player().getStringUUID().replace("-", ""));
         }
 
         HttpRequest request = HttpRequest.newBuilder()
@@ -580,7 +580,7 @@ public class WynncraftApiHandler {
         return fetchUUID(playerName).thenCompose(rawUUID -> {
             if (rawUUID == null) {
                 if (verbose) {
-                    MinecraftUtils.sendMessageToClient(WynnExtras.addWynnExtrasPrefix(Text.of("§cPlayername is incorrect or unknown.")));
+                    MinecraftUtils.sendMessageToClient(WynnExtras.addWynnExtrasPrefix(Component.nullToEmpty("§cPlayername is incorrect or unknown.")));
                 }
                 return CompletableFuture.completedFuture(null);
             }
@@ -753,7 +753,7 @@ public class WynncraftApiHandler {
 
     public static CompletableFuture<FetchResult> fetchPlayerAspectData(String playerUUID) {
         if (playerUUID == null) {
-            MinecraftUtils.sendMessageToClient(Text.of("§cUUID is null!"));
+            MinecraftUtils.sendMessageToClient(Component.nullToEmpty("§cUUID is null!"));
             return CompletableFuture.completedFuture(null);
         }
 
@@ -824,7 +824,7 @@ public class WynncraftApiHandler {
 
     private static FetchResult loadLocalAspectData(String playerUUID) {
         if (MinecraftUtils.player() == null
-                || !MinecraftUtils.player().getUuidAsString().equalsIgnoreCase(playerUUID)) {
+                || !MinecraftUtils.player().getStringUUID().equalsIgnoreCase(playerUUID)) {
             return null;
         }
 
@@ -900,7 +900,7 @@ public class WynncraftApiHandler {
                         int amount = parseAspectAmount(aspectData);
                         JsonObject aspectJson = new JsonObject();
                         aspectJson.addProperty("name", entry);
-                        aspectJson.addProperty("rarity", aspectData.getRight());
+                        aspectJson.addProperty("rarity", aspectData.getSecond());
                         aspectJson.addProperty("amount", amount);
                         aspectsArray.add(aspectJson);
                         processedCount++;
@@ -1034,8 +1034,8 @@ public class WynncraftApiHandler {
     }
 
     public static int parseAspectAmount(Pair<String, String> aspect) {
-        String tierText = aspect.getLeft();
-        String rarity = aspect.getRight();
+        String tierText = aspect.getFirst();
+        String rarity = aspect.getSecond();
 
         int[] tier1 = {1, 1, 1};
         int[] tier2 = {4, 14, 4};
@@ -1470,7 +1470,7 @@ public class WynncraftApiHandler {
         WynncraftAuthManager.save();
     }
 
-    public static List<Text> parseStyledHtml(List<String> htmlLines) {
+    public static List<Component> parseStyledHtml(List<String> htmlLines) {
         return htmlLines.stream()
                 .map(line -> parseSpan(line, Style.EMPTY))
                 .collect(Collectors.toList());
@@ -1482,8 +1482,8 @@ public class WynncraftApiHandler {
     }
 
 
-    private static Text parseSpan(String html, Style inheritedStyle) {
-        MutableText result = Text.empty();
+    private static Component parseSpan(String html, Style inheritedStyle) {
+        MutableComponent result = Component.empty();
 
         int index = 0;
         while (index < html.length()) {
@@ -1491,7 +1491,7 @@ public class WynncraftApiHandler {
             if (spanStart == -1) {
                 String remaining = stripHtml(html.substring(index));
                 if (!remaining.isEmpty()) {
-                    MutableText piece = Text.literal(remaining).setStyle(inheritedStyle);
+                    MutableComponent piece = Component.literal(remaining).setStyle(inheritedStyle);
                     result.append(piece);
                 }
                 break;
@@ -1499,7 +1499,7 @@ public class WynncraftApiHandler {
 
             String before = stripHtml(html.substring(index, spanStart));
             if (!before.isEmpty()) {
-                MutableText piece = Text.literal(before).setStyle(inheritedStyle);
+                MutableComponent piece = Component.literal(before).setStyle(inheritedStyle);
                 result.append(piece);
             }
 
@@ -1532,19 +1532,19 @@ public class WynncraftApiHandler {
                 newStyle = newStyle.withBold(true);
             }
             if (style.contains("text-decoration: underline")) {
-                newStyle = newStyle.withUnderline(true);
+                newStyle = newStyle.withUnderlined(true);
             }
 
             if (classAttr != null && !classAttr.isEmpty()) {
                 if (classAttr.contains("font-common")) {
-                    newStyle = newStyle.withFont(new StyleSpriteSource.Font(Identifier.of("minecraft", "common")));
+                    newStyle = newStyle.withFont(new FontDescription.Resource(Identifier.fromNamespaceAndPath("minecraft", "common")));
                 } else if (classAttr.contains("font-ascii")) {
-                    newStyle = newStyle.withFont(new StyleSpriteSource.Font(Identifier.of("minecraft", "default")));
+                    newStyle = newStyle.withFont(new FontDescription.Resource(Identifier.fromNamespaceAndPath("minecraft", "default")));
                 }
             }
 
-            Text parsedInner = parseSpan(inner, newStyle);
-            MutableText piece = parsedInner instanceof MutableText ? (MutableText) parsedInner : Text.literal(parsedInner.getString()).setStyle(newStyle);
+            Component parsedInner = parseSpan(inner, newStyle);
+            MutableComponent piece = parsedInner instanceof MutableComponent ? (MutableComponent) parsedInner : Component.literal(parsedInner.getString()).setStyle(newStyle);
             result.append(piece);
 
             index = spanEnd + "</span>".length();

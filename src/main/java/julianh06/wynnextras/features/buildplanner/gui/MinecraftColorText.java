@@ -1,25 +1,25 @@
 package julianh06.wynnextras.features.buildplanner.gui;
 
-import net.minecraft.text.MutableText;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.ChatFormatting;
 
 final class MinecraftColorText {
     private MinecraftColorText() {
     }
 
-    static Text parse(String input) {
+    static Component parse(String input) {
         String value = input == null ? "" : input;
-        MutableText result = Text.empty();
+        MutableComponent result = Component.empty();
         StringBuilder segment = new StringBuilder();
-        Formatting current = Formatting.WHITE;
+        ChatFormatting current = ChatFormatting.WHITE;
         for (int index = 0; index < value.length(); index++) {
             char character = value.charAt(index);
             if ((character == '&' || character == '\u00a7') && index + 1 < value.length()) {
-                Formatting next = Formatting.byCode(value.charAt(index + 1));
+                ChatFormatting next = ChatFormatting.getByCode(value.charAt(index + 1));
                 if (next != null) {
                     append(result, segment, current);
-                    current = next == Formatting.RESET ? Formatting.WHITE : next;
+                    current = next == ChatFormatting.RESET ? ChatFormatting.WHITE : next;
                     index++;
                     continue;
                 }
@@ -37,7 +37,7 @@ final class MinecraftColorText {
             char character = value.charAt(index);
             if ((character == '&' || character == '\u00a7')
                     && index + 1 < value.length()
-                    && Formatting.byCode(value.charAt(index + 1)) != null) {
+                    && ChatFormatting.getByCode(value.charAt(index + 1)) != null) {
                 index++;
                 continue;
             }
@@ -47,12 +47,12 @@ final class MinecraftColorText {
     }
 
     private static void append(
-            MutableText result, StringBuilder segment, Formatting formatting
+            MutableComponent result, StringBuilder segment, ChatFormatting formatting
     ) {
         if (segment.isEmpty()) {
             return;
         }
-        result.append(Text.literal(segment.toString()).formatted(formatting));
+        result.append(Component.literal(segment.toString()).withStyle(formatting));
         segment.setLength(0);
     }
 }

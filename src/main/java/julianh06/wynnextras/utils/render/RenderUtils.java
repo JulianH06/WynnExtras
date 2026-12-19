@@ -1,10 +1,9 @@
 package julianh06.wynnextras.utils.render;
 
-import com.mojang.blaze3d.pipeline.RenderPipeline;
 import julianh06.wynnextras.utils.colors.CustomColor;
-import net.minecraft.client.gl.RenderPipelines;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.resources.Identifier;
 
 import java.lang.reflect.Method;
 import net.fabricmc.loader.api.FabricLoader;
@@ -12,11 +11,11 @@ import net.fabricmc.loader.api.FabricLoader;
 public final class RenderUtils {
     private RenderUtils() {}
 
-    public static void drawRect(DrawContext context, CustomColor color, float x, float y, float width, float height) {
+    public static void drawRect(GuiGraphicsExtractor context, CustomColor color, float x, float y, float width, float height) {
         context.fill(Math.round(x), Math.round(y), Math.round(x + width), Math.round(y + height), color.asInt());
     }
 
-    public static void drawRectBorders(DrawContext context, CustomColor color, float x, float y,
+    public static void drawRectBorders(GuiGraphicsExtractor context, CustomColor color, float x, float y,
                                        float width, float height, float thickness) {
         drawRect(context, color, x, y, width, thickness);
         drawRect(context, color, x, y + height - thickness, width, thickness);
@@ -24,14 +23,14 @@ public final class RenderUtils {
         drawRect(context, color, x + width - thickness, y, thickness, height);
     }
 
-    public static void drawLine(DrawContext context, CustomColor color, float x1, float y1,
+    public static void drawLine(GuiGraphicsExtractor context, CustomColor color, float x1, float y1,
                                 float x2, float y2, float thickness) {
         if (x1 != x2 && y1 != y2) {
-            context.getMatrices().pushMatrix();
-            context.getMatrices().translate(x1, y1);
-            context.getMatrices().rotate((float) Math.atan2(y2 - y1, x2 - x1));
+            context.pose().pushMatrix();
+            context.pose().translate(x1, y1);
+            context.pose().rotate((float) Math.atan2(y2 - y1, x2 - x1));
             drawRect(context, color, 0, -thickness / 2, (float) Math.hypot(x2 - x1, y2 - y1), thickness);
-            context.getMatrices().popMatrix();
+            context.pose().popMatrix();
             return;
         }
         if (Math.abs(x2 - x1) >= Math.abs(y2 - y1)) {
@@ -41,34 +40,34 @@ public final class RenderUtils {
         }
     }
 
-    public static void drawTexturedRect(DrawContext context, Identifier texture, CustomColor color,
+    public static void drawTexturedRect(GuiGraphicsExtractor context, Identifier texture, CustomColor color,
                                         float x, float y, float width, float height, int textureWidth, int textureHeight) {
         drawTexturedRect(context, texture, color, x, y, width, height, 0, 0,
                 textureWidth, textureHeight, textureWidth, textureHeight);
     }
 
-    public static void drawTexturedRect(DrawContext context, Identifier texture, CustomColor color,
+    public static void drawTexturedRect(GuiGraphicsExtractor context, Identifier texture, CustomColor color,
                                         float x, float y, float width, float height, float u, float v,
                                         float uWidth, float vHeight, int textureWidth, int textureHeight) {
-        drawTexturedRect(context, RenderPipelines.GUI_TEXTURED, texture, color, x, y, width, height,
+        drawTexturedRect(context, GuiPipeline.TEXTURED, texture, color, x, y, width, height,
                 u, v, uWidth, vHeight, textureWidth, textureHeight);
     }
 
-    public static void drawTexturedRect(DrawContext context, Identifier texture,
+    public static void drawTexturedRect(GuiGraphicsExtractor context, Identifier texture,
                                         float x, float y, float width, float height, float u, float v,
                                         float uWidth, float vHeight, int textureWidth, int textureHeight) {
         drawTexturedRect(context, texture, CustomColor.NONE, x, y, width, height,
                 u, v, uWidth, vHeight, textureWidth, textureHeight);
     }
 
-    public static void drawTexturedRect(DrawContext context, RenderPipeline pipeline, Identifier texture,
+    public static void drawTexturedRect(GuiGraphicsExtractor context, GuiPipeline pipeline, Identifier texture,
                                         CustomColor color, float x, float y, float width, float height, float u, float v,
                                         float uWidth, float vHeight, int textureWidth, int textureHeight) {
-        context.drawTexture(pipeline, texture, Math.round(x), Math.round(y), u, v, Math.round(width),
+        context.blit(pipeline, texture, Math.round(x), Math.round(y), u, v, Math.round(width),
                 Math.round(height), Math.round(uWidth), Math.round(vHeight), textureWidth, textureHeight, color.asInt());
     }
 
-    public static void drawTexturedRect(DrawContext context, Object texture, CustomColor color,
+    public static void drawTexturedRect(GuiGraphicsExtractor context, Object texture, CustomColor color,
                                         float x, float y, float width, float height, float u, float v,
                                         float uWidth, float vHeight, int textureWidth, int textureHeight) {
         Identifier identifier = identifier(texture);
@@ -76,48 +75,48 @@ public final class RenderUtils {
                 u, v, uWidth, vHeight, textureWidth, textureHeight);
     }
 
-    public static void drawTexturedRect(DrawContext context, Object texture,
+    public static void drawTexturedRect(GuiGraphicsExtractor context, Object texture,
                                         float x, float y, float width, float height, float u, float v,
                                         float uWidth, float vHeight, int textureWidth, int textureHeight) {
         drawTexturedRect(context, texture, CustomColor.NONE, x, y, width, height,
                 u, v, uWidth, vHeight, textureWidth, textureHeight);
     }
 
-    public static void drawTexturedRect(DrawContext context, Object texture, CustomColor color,
+    public static void drawTexturedRect(GuiGraphicsExtractor context, Object texture, CustomColor color,
                                         float x, float y, float width, float height, int textureWidth, int textureHeight) {
         drawTexturedRect(context, texture, color, x, y, width, height, 0, 0,
                 textureWidth, textureHeight, textureWidth, textureHeight);
     }
 
-    public static void drawTexturedRect(DrawContext context, Object texture, float x, float y) {
+    public static void drawTexturedRect(GuiGraphicsExtractor context, Object texture, float x, float y) {
         Identifier identifier = identifier(texture);
         int width = dimension(texture, "width");
         int height = dimension(texture, "height");
         if (identifier != null) drawTexturedRect(context, identifier, CustomColor.NONE, x, y, width, height, width, height);
     }
 
-    public static void drawScalingTexturedRect(DrawContext context, Object texture, CustomColor color,
+    public static void drawScalingTexturedRect(GuiGraphicsExtractor context, Object texture, CustomColor color,
                                                float x, float y, float width, float height) {
         int textureWidth = dimension(texture, "width");
         int textureHeight = dimension(texture, "height");
         drawTexturedRect(context, texture, color, x, y, width, height, textureWidth, textureHeight);
     }
 
-    public static void drawScalingTexturedRect(DrawContext context, Identifier texture,
+    public static void drawScalingTexturedRect(GuiGraphicsExtractor context, Identifier texture,
                                                float x, float y, float width, float height, int textureWidth, int textureHeight) {
         drawTexturedRect(context, texture, CustomColor.NONE, x, y, width, height, textureWidth, textureHeight);
     }
 
-    public static void drawSprite(DrawContext context, Object texture, CustomColor color,
+    public static void drawSprite(GuiGraphicsExtractor context, Object texture, CustomColor color,
                                   float x, float y, float width, float height) {
         drawScalingTexturedRect(context, texture, color, x, y, width, height);
     }
 
-    public static void drawSprite(DrawContext context, Object texture, CustomColor color, float x, float y) {
+    public static void drawSprite(GuiGraphicsExtractor context, Object texture, CustomColor color, float x, float y) {
         drawScalingTexturedRect(context, texture, color, x, y, dimension(texture, "width"), dimension(texture, "height"));
     }
 
-    public static void drawArc(DrawContext context, CustomColor color, float x, float y,
+    public static void drawArc(GuiGraphicsExtractor context, CustomColor color, float x, float y,
                                float fraction, int innerRadius, int outerRadius) {
         int segments = Math.max(1, Math.round(Math.clamp(fraction, 0, 1) * 32));
         for (int i = 0; i < segments; i++) {

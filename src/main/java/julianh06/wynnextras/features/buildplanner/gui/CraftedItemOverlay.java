@@ -15,12 +15,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.Text;
-import org.lwjgl.glfw.GLFW;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.network.chat.Component;
 
 final class CraftedItemOverlay extends Widget {
     private static final int PADDING = 20;
@@ -36,7 +35,7 @@ final class CraftedItemOverlay extends Widget {
     private final Consumer<WynnItem> equip;
     private final Runnable cancel;
     private final SmoothScroll scroll = new SmoothScroll();
-    private final TextRenderer textRenderer = MinecraftClient.getInstance().textRenderer;
+    private final Font textRenderer = Minecraft.getInstance().font;
     private final int panelWidth;
     private final int panelHeight;
     private final int left;
@@ -67,7 +66,7 @@ final class CraftedItemOverlay extends Widget {
         codeField.setInputAndMoveCursorToEnd(current != null && current.isCrafted() ? current.craftedCode() : "");
         codeField.setOnChange(this::updatePreview);
         addChild(new ThemedButton(left + panelWidth - PADDING - 96, top + 43, 96, INPUT_HEIGHT,
-                Text.literal("Load"), this::loadInput).setTextScale(TEXT_SCALE));
+                Component.literal("Load"), this::loadInput).setTextScale(TEXT_SCALE));
 
         searchField = input(left + PADDING, top + 118, panelWidth - PADDING * 2, 30,
                 "Search saved crafts...");
@@ -80,9 +79,9 @@ final class CraftedItemOverlay extends Widget {
 
         int footer = top + panelHeight - BUTTON_HEIGHT - 12;
         addChild(new ThemedButton(left + PADDING, footer, 150, BUTTON_HEIGHT,
-                Text.literal("Open Crafter"), this::openCrafter).setTextScale(TEXT_SCALE));
+                Component.literal("Open Crafter"), this::openCrafter).setTextScale(TEXT_SCALE));
         addChild(new ThemedButton(left + panelWidth - PADDING - 110, footer, 110, BUTTON_HEIGHT,
-                Text.literal("Cancel"), this::cancel).setTextScale(TEXT_SCALE));
+                Component.literal("Cancel"), this::cancel).setTextScale(TEXT_SCALE));
         loadCrafts();
         updatePreview(codeField.getInput());
     }
@@ -150,7 +149,7 @@ final class CraftedItemOverlay extends Widget {
     }
 
     @Override
-    protected void drawContent(DrawContext context, int mouseX, int mouseY, float delta) {
+    protected void drawContent(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         ui.fill(0, 0, width, height, 0x99000000);
         UiTheme.drawPanel(context, ui, left, top, panelWidth, panelHeight);
         drawScaled("Paste a WynnBuilder crafted link or hash", left + PADDING, top + 27, TEXT_SCALE, UiTheme.TEXT);
@@ -191,7 +190,7 @@ final class CraftedItemOverlay extends Widget {
         }
 
         @Override
-        protected void drawContent(DrawContext context, int mouseX, int mouseY, float delta) {
+        protected void drawContent(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
             maxScroll = Math.max(0, entries.size() * ROW_HEIGHT - height);
             scroll.clamp(0.0F, maxScroll);
             int offset = Math.round(scroll.update(delta));
@@ -219,7 +218,7 @@ final class CraftedItemOverlay extends Widget {
             }
         }
 
-        private boolean drawEntry(DrawContext context, CraftEntry entry, int rowY, int mouseX, int mouseY) {
+        private boolean drawEntry(GuiGraphicsExtractor context, CraftEntry entry, int rowY, int mouseX, int mouseY) {
             int contentWidth = width - 9;
             boolean hovered = mouseX >= x && mouseX < x + contentWidth
                     && mouseY >= rowY && mouseY < rowY + ROW_HEIGHT - 4;
@@ -244,7 +243,7 @@ final class CraftedItemOverlay extends Widget {
 
         @Override
         public boolean mouseClicked(double mouseX, double mouseY, int button) {
-            if (button != GLFW.GLFW_MOUSE_BUTTON_LEFT || !contains((int) mouseX, (int) mouseY)) return false;
+            if (button != 0 || !contains((int) mouseX, (int) mouseY)) return false;
             if (scrollbar.mouseClicked(mouseX, mouseY, button)) return true;
             int index = (int) (mouseY - y + scroll.position()) / ROW_HEIGHT;
             if (index < 0 || index >= entries.size()) return true;
@@ -271,10 +270,10 @@ final class CraftedItemOverlay extends Widget {
     }
 
     private String fit(String value, int maxWidth) {
-        if (textRenderer.getWidth(value) <= maxWidth) return value;
+        if (textRenderer.width(value) <= maxWidth) return value;
         String ellipsis = "...";
         int end = value.length();
-        while (end > 0 && textRenderer.getWidth(value.substring(0, end) + ellipsis) > maxWidth) end--;
+        while (end > 0 && textRenderer.width(value.substring(0, end) + ellipsis) > maxWidth) end--;
         return value.substring(0, end) + ellipsis;
     }
 

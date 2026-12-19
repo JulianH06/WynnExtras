@@ -1,12 +1,12 @@
 package julianh06.wynnextras.features.buildplanner.gui;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import julianh06.wynnextras.utils.MinecraftUtils;
 import julianh06.wynnextras.utils.UI.Widget;
 import java.util.function.IntConsumer;
 import java.util.function.IntSupplier;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.sound.SoundEvents;
-import org.lwjgl.glfw.GLFW;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.sounds.SoundEvents;
 
 final class PlannerSlider extends Widget {
     private static final int KNOB_WIDTH = 16;
@@ -24,7 +24,7 @@ final class PlannerSlider extends Widget {
     }
 
     @Override
-    protected void drawContent(DrawContext context, int mouseX, int mouseY, float delta) {
+    protected void drawContent(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         int trackHeight = 4;
         int trackY = y + (height - trackHeight) / 2;
         int maximum = maximum();
@@ -39,7 +39,7 @@ final class PlannerSlider extends Widget {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (!visible || !enabled || button != GLFW.GLFW_MOUSE_BUTTON_LEFT
+        if (!visible || !enabled || button != 0
                 || !contains((int) mouseX, (int) mouseY)) return false;
         dragging = true;
         setFocused(true);
@@ -50,33 +50,33 @@ final class PlannerSlider extends Widget {
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
-        if (!dragging || button != GLFW.GLFW_MOUSE_BUTTON_LEFT) return false;
+        if (!dragging || button != 0) return false;
         update(mouseX);
         return true;
     }
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        if (!dragging || button != GLFW.GLFW_MOUSE_BUTTON_LEFT) return false;
+        if (!dragging || button != 0) return false;
         dragging = false;
         return true;
     }
 
     @Override
     protected boolean onKeyPressed(int keyCode, int scanCode, int modifiers) {
-        if (keyCode == GLFW.GLFW_KEY_LEFT || keyCode == GLFW.GLFW_KEY_DOWN) {
+        if (keyCode == InputConstants.KEY_LEFT || keyCode == InputConstants.KEY_DOWN) {
             setValue(current() - 1);
             return true;
         }
-        if (keyCode == GLFW.GLFW_KEY_RIGHT || keyCode == GLFW.GLFW_KEY_UP) {
+        if (keyCode == InputConstants.KEY_RIGHT || keyCode == InputConstants.KEY_UP) {
             setValue(current() + 1);
             return true;
         }
-        if (keyCode == GLFW.GLFW_KEY_HOME) {
+        if (keyCode == InputConstants.KEY_HOME) {
             setValue(0);
             return true;
         }
-        if (keyCode == GLFW.GLFW_KEY_END) {
+        if (keyCode == InputConstants.KEY_END) {
             setValue(maximum());
             return true;
         }

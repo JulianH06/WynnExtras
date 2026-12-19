@@ -1,20 +1,20 @@
 package julianh06.wynnextras.mixin.Accessor;
 
-import net.minecraft.client.gui.hud.ChatHud;
-import net.minecraft.client.gui.hud.ChatHudLine;
+import net.minecraft.client.gui.components.ChatComponent;
+import net.minecraft.client.multiplayer.chat.GuiMessage;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
 import java.util.List;
 
-@Mixin(ChatHud.class)
+@Mixin(ChatComponent.class)
 public interface ChatHudAccessor {
-    @Accessor("messages")
-    List<ChatHudLine> getMessages();
+    @Accessor("allMessages")
+    List<GuiMessage> getMessages();
 
-    @Accessor("visibleMessages")
-    List<ChatHudLine.Visible> getVisibleMessages();
+    @Accessor("trimmedMessages")
+    List<GuiMessage.Line> getVisibleMessages();
 
-    @Accessor("scrolledLines")
+    @Accessor("chatScrollbarPos")
     int getScrolledLines();
 }

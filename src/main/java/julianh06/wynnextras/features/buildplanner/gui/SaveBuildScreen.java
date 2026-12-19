@@ -3,9 +3,9 @@ package julianh06.wynnextras.features.buildplanner.gui;
 import julianh06.wynnextras.wynncraft.state.CharacterClass;
 import julianh06.wynnextras.features.buildplanner.config.SavedBuildManager;
 import julianh06.wynnextras.features.buildplanner.config.ToolWorkspaceManager;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.widget.TextFieldWidget;
-import net.minecraft.text.Text;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.network.chat.Component;
 
 final class SaveBuildScreen extends PlannerScreen {
     private static final int PANEL_WIDTH = 300;
@@ -13,13 +13,13 @@ final class SaveBuildScreen extends PlannerScreen {
 
     private final BuilderScreen parent;
     private CharacterClass selectedClass;
-    private TextFieldWidget nameField;
+    private EditBox nameField;
     private ThemedButton classButton;
     private ThemedButton saveButton;
     private String status = "";
 
     SaveBuildScreen(BuilderScreen parent, CharacterClass defaultClass) {
-        super(Text.literal("Save Build"));
+        super(Component.literal("Save Build"));
         this.parent = parent;
         this.selectedClass = defaultClass;
     }
@@ -27,18 +27,18 @@ final class SaveBuildScreen extends PlannerScreen {
     @Override
     protected void init() {
         String name = nameField == null ? ToolWorkspaceManager.getInstance().find(parent.toolTabId()).name()
-                : nameField.getText();
+                : nameField.getValue();
         super.init();
-        clearChildren();
+        clearWidgets();
         int left = (width - PANEL_WIDTH) / 2;
         int top = (height - PANEL_HEIGHT) / 2;
 
-        nameField = new TextFieldWidget(
-                textRenderer, left + 18, top + 42, PANEL_WIDTH - 36, 20, Text.literal("Build name"));
-        nameField.setPlaceholder(Text.literal("Build name"));
+        nameField = new EditBox(
+                font, left + 18, top + 42, PANEL_WIDTH - 36, 20, Component.literal("Build name"));
+        nameField.setHint(Component.literal("Build name"));
         nameField.setMaxLength(64);
-        nameField.setText(name);
-        addDrawableChild(nameField);
+        nameField.setValue(name);
+        addRenderableWidget(nameField);
 
         classButton = new ThemedButton(
                 left + 18, top + 72, PANEL_WIDTH - 36, 20,
@@ -47,18 +47,18 @@ final class SaveBuildScreen extends PlannerScreen {
 
         addButton(new ThemedButton(
                 left + 18, top + PANEL_HEIGHT - 30, 92, 20,
-                Text.literal("Cancel"), this::close));
+                Component.literal("Cancel"), this::onClose));
         saveButton = new ThemedButton(
                 left + PANEL_WIDTH - 110, top + PANEL_HEIGHT - 30, 92, 20,
-                Text.literal("Save"), this::save);
+                Component.literal("Save"), this::save);
         saveButton.setEnabled(!name.isBlank());
         addButton(saveButton);
-        nameField.setChangedListener(value -> saveButton.setEnabled(!value.trim().isEmpty()));
+        nameField.setResponder(value -> saveButton.setEnabled(!value.trim().isEmpty()));
         setInitialFocus(nameField);
     }
 
-    private Text classLabel() {
-        return Text.literal("Class: " + selectedClass.displayName());
+    private Component classLabel() {
+        return Component.literal("Class: " + selectedClass.displayName());
     }
 
     private void nextClass() {
@@ -68,46 +68,46 @@ final class SaveBuildScreen extends PlannerScreen {
     }
 
     private void save() {
-        String name = nameField.getText().trim();
+        String name = nameField.getValue().trim();
         if (name.isEmpty()) {
             status = "Enter a build name.";
             return;
         }
         if (SavedBuildManager.getInstance().contains(name, selectedClass.apiName())) {
-            client.setScreen(new ThemedConfirmScreen(confirmed -> {
-                client.setScreen(this);
+            minecraft.gui.setScreen(new ThemedConfirmScreen(confirmed -> {
+                minecraft.gui.setScreen(this);
                 if (confirmed) write(name);
-            }, Text.literal("Overwrite saved build?"),
-                    Text.literal("Overwrite \"" + name + "\" [" + selectedClass.displayName() + "]?")));
+            }, Component.literal("Overwrite saved build?"),
+                    Component.literal("Overwrite \"" + name + "\" [" + selectedClass.displayName() + "]?")));
         } else write(name);
     }
 
     private void write(String name) {
         if (parent.saveBuild(name, selectedClass)) {
-            close();
+            onClose();
         } else {
             status = "Could not write the saved build file.";
         }
     }
 
     @Override
-    protected void drawPlannerContent(DrawContext context, int mouseX, int mouseY, float delta) {
+    protected void drawPlannerContent(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         int left = (width - PANEL_WIDTH) / 2;
         int top = (height - PANEL_HEIGHT) / 2;
         UiTheme.drawPanel(context, ui, left, top, PANEL_WIDTH, PANEL_HEIGHT);
         ui.drawCenteredTextWithShadow(
-                textRenderer, "Save Build", width / 2, top + 14, UiTheme.TEXT & 0xFFFFFF);
+                font, "Save Build", width / 2, top + 14, UiTheme.TEXT & 0xFFFFFF);
         if (!status.isEmpty()) {
             ui.drawCenteredTextWithShadow(
-                    textRenderer, status, width / 2, top + 98, 0xFFFF5555);
+                    font, status, width / 2, top + 98, 0xFFFF5555);
         }
         renderVanillaChildren(context, mouseX, mouseY, delta);
     }
 
     @Override
-    public void close() {
-        if (client != null) {
-            client.setScreen(parent);
+    public void onClose() {
+        if (minecraft != null) {
+            minecraft.gui.setScreen(parent);
         }
     }
 }

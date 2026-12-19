@@ -1,5 +1,7 @@
 package julianh06.wynnextras.config;
 
+import julianh06.wynnextras.utils.InputUtils;
+import com.mojang.blaze3d.platform.InputConstants;
 import julianh06.wynnextras.features.buildplanner.BuildPlannerFeature;
 import julianh06.wynnextras.features.buildplanner.config.ToolWorkspaceManager;
 import julianh06.wynnextras.features.leaderboardviewer.LV;
@@ -21,17 +23,16 @@ import julianh06.wynnextras.features.tetris.TetrisScreen;
 import julianh06.wynnextras.utils.LinkUtils;
 import julianh06.wynnextras.utils.WynncraftApiHandler;
 import julianh06.wynnextras.utils.UI.WEScreen;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.Click;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.input.CharInput;
-import net.minecraft.client.input.KeyInput;
-import net.minecraft.sound.SoundEvent;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.MathHelper;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -55,7 +56,7 @@ import java.util.function.Supplier;
  * 3. To add subcategories: category.sub("SubcategoryName").add(...)
  */
 public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContext {
-    private static Identifier logoTexture = Identifier.of("wynnextras", "textures/general/wynnextrasbanner.png");
+    private static Identifier logoTexture = Identifier.fromNamespaceAndPath("wynnextras", "textures/general/wynnextrasbanner.png");
     private static final WynnExtrasConfig DEFAULT_CONFIG = new WynnExtrasConfig();
 
     private final Screen parent;
@@ -104,7 +105,7 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
     private static final int SEARCH_BAR_HEIGHT = 28;
 
     public WynnExtrasConfigScreen(Screen parent) {
-        super(Text.literal("WynnExtras Configuration"));
+        super(Component.literal("WynnExtras Configuration"));
         this.parent = parent;
         this.config = WynnExtrasConfig.INSTANCE;
         this.originalTelemetryMode = config.telemetryMode;
@@ -144,18 +145,18 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
                     PV.open(MinecraftUtils.playerName());
                 }, "Open"))
                 .add(button("Waypoints", "Open the Waypoints screen", (x) -> {
-                    MinecraftClient.getInstance().setScreen(null);
-                    if (MinecraftClient.getInstance().player != null) {
-                        MinecraftClient.getInstance().player.networkHandler.sendChatCommand("we waypoints");
+                    Minecraft.getInstance().gui.setScreen(null);
+                    if (Minecraft.getInstance().player != null) {
+                        Minecraft.getInstance().player.connection.sendCommand("we waypoints");
                     }
                 }, "Open"))
                 .add(button("Achievements", "Open achievements and badge customization", (x) -> {
                     WEScreen.open(AchievementScreen::new);
                 }, "Open"))
                 .add(button("Raid List", "Open the Raid List", (x) -> {
-                    MinecraftClient.getInstance().setScreen(null);
-                    if (MinecraftClient.getInstance().player != null) {
-                        MinecraftClient.getInstance().player.networkHandler.sendChatCommand("we raidlist");
+                    Minecraft.getInstance().gui.setScreen(null);
+                    if (Minecraft.getInstance().player != null) {
+                        Minecraft.getInstance().player.connection.sendCommand("we raidlist");
                     }
                 }, "Open"))
             .endSub()
@@ -736,7 +737,7 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
                 .add(slider("Pitch", "Sound pitch",
                         0, 200, () -> (int)(config.soundPitch), v -> config.soundPitch = v))
                 .add(button("Sound Test", "Click the button to test the sound",
-                        v -> MinecraftUtils.playSoundAmbient(SoundEvent.of(Identifier.of(config.notificationSound.getSoundId())), config.soundVolume / 100, config.soundPitch / 100), "Test")).endSub()
+                        v -> MinecraftUtils.playSoundAmbient(SoundEvent.createVariableRangeEvent(Identifier.parse(config.notificationSound.getSoundId())), config.soundVolume / 100, config.soundPitch / 100), "Test")).endSub()
             .sub("Direct Messages")
                 .add(toggle("Play Sound On Message", "Play a sound when another player sends you a direct message",
                         () -> config.privateMessageSound, v -> config.privateMessageSound = v))
@@ -750,7 +751,7 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
                                 0, 200, () -> (int)(config.privateMessageSoundPitch), v -> config.privateMessageSoundPitch = v),
                         () -> config.privateMessageSound))
                 .add(visibleWhen(button("Sound Test", "Click the button to test the sound",
-                                v -> MinecraftUtils.playSoundAmbient(SoundEvent.of(Identifier.of(config.privateMessageSoundType.getSoundId())), config.privateMessageSoundVolume / 100, config.privateMessageSoundPitch / 100), "Test"),
+                                v -> MinecraftUtils.playSoundAmbient(SoundEvent.createVariableRangeEvent(Identifier.parse(config.privateMessageSoundType.getSoundId())), config.privateMessageSoundVolume / 100, config.privateMessageSoundPitch / 100), "Test"),
                         () -> config.privateMessageSound)).endSub()
             .sub("Premade Notifications")
                 .add(toggle("Lost Eye", "Lost Eye in TNA light room",
@@ -1393,7 +1394,7 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
     // ==================== SCREEN LIFECYCLE ====================
     @Override
     protected void init() {
-        selectedCategory = MathHelper.clamp(lastSelectedCategory, 0, categories.size() - 1);
+        selectedCategory = Math.clamp(lastSelectedCategory, 0, categories.size() - 1);
         for (Category cat : categories) {
             for (Object item : cat.items) {
                 if (item instanceof SubCategory sub) {
@@ -1403,7 +1404,7 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
             }
         }
         updateMaxScroll();
-        scrollTarget = MathHelper.clamp(lastScrollTarget, 0, maxScroll);
+        scrollTarget = Math.clamp(lastScrollTarget, 0, maxScroll);
         scrollOffset = scrollTarget;
     }
 
@@ -1418,15 +1419,18 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
 
     // ==================== RENDERING ====================
     @Override
-    public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor ctx) {
+        int mouseX = ctx.mouseX();
+        int mouseY = ctx.mouseY();
+        float delta = ctx.partialTicks();
         updateMaxScroll();
-        scrollTarget = MathHelper.clamp(scrollTarget, 0, maxScroll);
+        scrollTarget = Math.clamp(scrollTarget, 0, maxScroll);
         double scrollDiff = scrollTarget - scrollOffset;
         if (Math.abs(scrollDiff) < SCROLL_SNAP) scrollOffset = scrollTarget;
         else scrollOffset += scrollDiff * SCROLL_SPEED * delta;
 
         double sidebarMax = getSidebarMaxScroll();
-        sidebarScrollTarget = MathHelper.clamp(sidebarScrollTarget, 0, sidebarMax);
+        sidebarScrollTarget = Math.clamp(sidebarScrollTarget, 0, sidebarMax);
         double sidebarDiff = sidebarScrollTarget - sidebarScrollOffset;
         if (Math.abs(sidebarDiff) < SCROLL_SNAP) sidebarScrollOffset = sidebarScrollTarget;
         else sidebarScrollOffset += sidebarDiff * SCROLL_SPEED * delta;
@@ -1447,7 +1451,7 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
         }
     }
 
-    private void drawDiamond(DrawContext context, int cx, int cy, int size, int color) {
+    private void drawDiamond(GuiGraphicsExtractor context, int cx, int cy, int size, int color) {
         for (int i = 0; i <= size; i++) {
             context.fill(cx - i, cy - size + i, cx + i + 1, cy - size + i + 1, color);
             context.fill(cx - i, cy + size - i, cx + i + 1, cy + size - i + 1, color);
@@ -1461,11 +1465,11 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
         return Math.max(0, count * 28 - listH);
     }
 
-    private void drawSidebar(DrawContext ctx, int mouseX, int mouseY) {
+    private void drawSidebar(GuiGraphicsExtractor ctx, int mouseX, int mouseY) {
         ctx.fill(0, 0, SIDEBAR_WIDTH, height, BG_MEDIUM);
         ctx.fill(SIDEBAR_WIDTH - 2, 0, SIDEBAR_WIDTH, height, BORDER_DARK);
 
-        SubpixTextRenderer.drawCenteredTextWithShadow(ctx, textRenderer, "Categories", SIDEBAR_WIDTH / 2, 18, GOLD);
+        SubpixTextRenderer.drawCenteredTextWithShadow(ctx, font, "Categories", SIDEBAR_WIDTH / 2, 18, GOLD);
         ctx.fill(20, 32, SIDEBAR_WIDTH - 20, 33, GOLD_DARK);
 
         // Search bar
@@ -1481,7 +1485,7 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
         int searchTextColor = searchQuery.isEmpty() && !searchFocused ? TEXT_DIM : TEXT_LIGHT;
         String displayText = searchText;
         if (displayText.length() > 12) displayText = displayText.substring(0, 10) + "..";
-        SubpixTextRenderer.drawTextWithShadow(ctx, textRenderer, displayText + (searchFocused ? "_" : ""),
+        SubpixTextRenderer.drawTextWithShadow(ctx, font, displayText + (searchFocused ? "_" : ""),
                 14, searchY + 10, searchTextColor);
 
         if (!searchQuery.isEmpty()) {
@@ -1489,7 +1493,7 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
             boolean clearHovered = mouseX >= clearX && mouseX < clearX + 20
                     && mouseY >= searchY + 4 && mouseY < searchY + 24;
             ctx.fill(clearX, searchY + 4, clearX + 20, searchY + 24, clearHovered ? ACCENT_RED : BG_DARK);
-            SubpixTextRenderer.drawCenteredTextWithShadow(ctx, textRenderer, "X", clearX + 10, searchY + 10, TEXT_LIGHT);
+            SubpixTextRenderer.drawCenteredTextWithShadow(ctx, font, "X", clearX + 10, searchY + 10, TEXT_LIGHT);
         }
 
         int listStartY = searchY + SEARCH_BAR_HEIGHT + 8;
@@ -1497,7 +1501,7 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
         int listH = listEndY - listStartY;
 
         double sidebarMaxScroll = getSidebarMaxScroll();
-        sidebarScrollOffset = MathHelper.clamp(sidebarScrollOffset, 0, sidebarMaxScroll);
+        sidebarScrollOffset = Math.clamp(sidebarScrollOffset, 0, sidebarMaxScroll);
 
         ctx.enableScissor(0, listStartY, SIDEBAR_WIDTH - 2, listEndY);
 
@@ -1518,7 +1522,7 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
             }
 
             drawDiamond(ctx, 20, y + 10, 4, cat.color);
-            SubpixTextRenderer.drawTextWithShadow(ctx, textRenderer, cat.name, 30, y + 7, selected ? TEXT_LIGHT : TEXT_DIM);
+            SubpixTextRenderer.drawTextWithShadow(ctx, font, cat.name, 30, y + 7, selected ? TEXT_LIGHT : TEXT_DIM);
 
             y += 28;
         }
@@ -1537,7 +1541,7 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
         }
     }
 
-    private void drawMainPanel(DrawContext ctx, int mouseX, int mouseY) {
+    private void drawMainPanel(GuiGraphicsExtractor ctx, int mouseX, int mouseY) {
         int panelX = SIDEBAR_WIDTH + 5;
         int panelW = width - SIDEBAR_WIDTH - 10;
 
@@ -1552,8 +1556,8 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
         // Header
         ctx.fill(panelX + 5, 10, panelX + panelW - 5, HEADER_HEIGHT, PARCHMENT);
         ctx.fill(panelX + 5, 10, panelX + panelW - 5, 12, cat.color);
-        SubpixTextRenderer.drawCenteredTextWithShadow(ctx, textRenderer, "WynnExtras", panelX + panelW / 2, 19, TEXT_LIGHT);
-        SubpixTextRenderer.drawCenteredTextWithShadow(ctx, textRenderer, "Configuration - v" + CurrentVersionData.INSTANCE.version, panelX + panelW / 2, 32, TEXT_DIM);
+        SubpixTextRenderer.drawCenteredTextWithShadow(ctx, font, "WynnExtras", panelX + panelW / 2, 19, TEXT_LIGHT);
+        SubpixTextRenderer.drawCenteredTextWithShadow(ctx, font, "Configuration - v" + CurrentVersionData.INSTANCE.version, panelX + panelW / 2, 32, TEXT_DIM);
         ctx.fill(panelX + 15, 48, panelX + panelW - 15, 50, cat.color);
 
         drawDiamond(ctx, panelX + 11, 4 + HEADER_HEIGHT / 2, 3, cat.color);
@@ -1565,7 +1569,7 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
         int listBottom = height - FOOTER_HEIGHT - 10;
 
         drawDiamond(ctx, contentX + 5, listTop + 2, 5, cat.color);
-        SubpixTextRenderer.drawTextWithShadow(ctx, textRenderer, cat.name, contentX + 16, listTop - 1, cat.color);
+        SubpixTextRenderer.drawTextWithShadow(ctx, font, cat.name, contentX + 16, listTop - 1, cat.color);
         ctx.fill(contentX, listTop + 12, contentX + contentW, listTop + 13, cat.color);
 
         ctx.enableScissor(panelX, listTop + 15, panelX + panelW - 15, listBottom);
@@ -1603,8 +1607,8 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
             ctx.fill(contentX, stickyY, contentX + contentW, stickyY + 1, BORDER_LIGHT);
             ctx.fill(contentX, stickyY + SUBCATEGORY_HEADER_HEIGHT - 1, contentX + contentW, stickyY + SUBCATEGORY_HEADER_HEIGHT, BORDER_DARK);
             String arrow = stickySub.isExpanded() ? "▼" : "▶";
-            SubpixTextRenderer.drawTextWithShadow(ctx, textRenderer, arrow, contentX + 8, stickyY + 8, selectedCategoryColor);
-            SubpixTextRenderer.drawTextWithShadow(ctx, textRenderer, stickySub.name, contentX + 22, stickyY + 8, TEXT_LIGHT);
+            SubpixTextRenderer.drawTextWithShadow(ctx, font, arrow, contentX + 8, stickyY + 8, selectedCategoryColor);
+            SubpixTextRenderer.drawTextWithShadow(ctx, font, stickySub.name, contentX + 22, stickyY + 8, TEXT_LIGHT);
         }
 
         if (maxScroll > 0) {
@@ -1619,7 +1623,7 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
         }
     }
 
-    private int renderSubCategory(DrawContext ctx, SubCategory sub, int x, int y, int w, int mX, int mY, int top, int bot) {
+    private int renderSubCategory(GuiGraphicsExtractor ctx, SubCategory sub, int x, int y, int w, int mX, int mY, int top, int bot) {
         if (y + SUBCATEGORY_HEADER_HEIGHT > top && y < bot) {
             boolean hovered = mX >= x && mX < x + w && mY >= y && mY < y + SUBCATEGORY_HEADER_HEIGHT;
             ctx.fill(x, y, x + w, y + SUBCATEGORY_HEADER_HEIGHT, hovered ? PARCHMENT_LIGHT : SUBCATEGORY_BG);
@@ -1627,8 +1631,8 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
             ctx.fill(x, y + SUBCATEGORY_HEADER_HEIGHT - 1, x + w, y + SUBCATEGORY_HEADER_HEIGHT, BORDER_DARK);
 
             String arrow = sub.isExpanded() ? "\u25BC" : "\u25B6";
-            SubpixTextRenderer.drawTextWithShadow(ctx, textRenderer, arrow, x + 8, y + 8, selectedCategoryColor);
-            SubpixTextRenderer.drawTextWithShadow(ctx, textRenderer, sub.name, x + 22, y + 8, TEXT_LIGHT);
+            SubpixTextRenderer.drawTextWithShadow(ctx, font, arrow, x + 8, y + 8, selectedCategoryColor);
+            SubpixTextRenderer.drawTextWithShadow(ctx, font, sub.name, x + 22, y + 8, TEXT_LIGHT);
         }
         y += SUBCATEGORY_HEADER_HEIGHT + 5;
 
@@ -1648,7 +1652,7 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
         return y;
     }
 
-    private void renderDropdownOverlay(DrawContext ctx, int mouseX, int mouseY) {
+    private void renderDropdownOverlay(GuiGraphicsExtractor ctx, int mouseX, int mouseY) {
         Object[] values = activeDropdown.getValues();
         int totalContentH = values.length * DROPDOWN_ITEM_HEIGHT;
         int visibleH = Math.min(totalContentH, DROPDOWN_MAX_HEIGHT);
@@ -1665,7 +1669,7 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
         }
 
         double maxScroll = Math.max(0, totalContentH - visibleH);
-        dropdownScroll = MathHelper.clamp(dropdownScroll, 0, maxScroll);
+        dropdownScroll = Math.clamp(dropdownScroll, 0, maxScroll);
 
         ctx.fill(ddX - 3, ddY - 3, ddX + ddW + 3, ddY + visibleH + 3, BORDER_DARK);
         ctx.fill(ddX - 2, ddY - 2, ddX + ddW + 2, ddY + visibleH + 2, selectedCategoryColor);
@@ -1691,7 +1695,7 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
             }
 
             String text = trimDropdownText(values[i].toString(), itemW - 16);
-            SubpixTextRenderer.drawTextWithShadow(ctx, textRenderer, text, ddX + 8, iy + 7, selected ? GOLD : TEXT_LIGHT);
+            SubpixTextRenderer.drawTextWithShadow(ctx, font, text, ddX + 8, iy + 7, selected ? GOLD : TEXT_LIGHT);
         }
 
         ctx.disableScissor();
@@ -1711,7 +1715,7 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
         int scrollW = needsScroll ? 10 : 0;
         int longestTextW = 0;
         for (Object value : values) {
-            longestTextW = Math.max(longestTextW, textRenderer.getWidth(value.toString()));
+            longestTextW = Math.max(longestTextW, font.width(value.toString()));
         }
 
         int desiredW = Math.max(dropdownWidth, longestTextW + 16 + scrollW);
@@ -1722,17 +1726,17 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
     }
 
     private String trimDropdownText(String text, int maxTextW) {
-        if (textRenderer.getWidth(text) <= maxTextW) return text;
+        if (font.width(text) <= maxTextW) return text;
 
         String suffix = "..";
-        int suffixW = textRenderer.getWidth(suffix);
-        if (maxTextW <= suffixW) return textRenderer.trimToWidth(text, maxTextW);
-        return textRenderer.trimToWidth(text, maxTextW - suffixW) + suffix;
+        int suffixW = font.width(suffix);
+        if (maxTextW <= suffixW) return font.plainSubstrByWidth(text, maxTextW);
+        return font.plainSubstrByWidth(text, maxTextW - suffixW) + suffix;
     }
 
     private record DropdownBounds(int x, int width, int itemWidth) {}
 
-    private void drawFooter(DrawContext ctx, int mouseX, int mouseY) {
+    private void drawFooter(GuiGraphicsExtractor ctx, int mouseX, int mouseY) {
         int footerY = height - FOOTER_HEIGHT + 5;
 
         if (selectedCategory < 0 || selectedCategory >= categories.size()) return;
@@ -1754,20 +1758,20 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
         drawButton(ctx, editX, btnY, 100, 24, "Edit HUD positions", editHover, PARCHMENT_LIGHT);
     }
 
-    private void drawButton(DrawContext ctx, int x, int y, int w, int h, String text, boolean hover, int accent) {
+    private void drawButton(GuiGraphicsExtractor ctx, int x, int y, int w, int h, String text, boolean hover, int accent) {
         ctx.fill(x, y, x + w, y + h, hover ? PARCHMENT_HOVER : PARCHMENT);
         ctx.fill(x, y, x + w, y + 1, hover ? GOLD : BORDER_LIGHT);
         ctx.fill(x, y + h - 1, x + w, y + h, BORDER_DARK);
         ctx.fill(x + 2, y + h - 3, x + w - 2, y + h - 2, accent);
-        SubpixTextRenderer.drawCenteredTextWithShadow(ctx, textRenderer, text, x + w / 2, y + 8, TEXT_LIGHT);
+        SubpixTextRenderer.drawCenteredTextWithShadow(ctx, font, text, x + w / 2, y + 8, TEXT_LIGHT);
     }
 
     // ==================== INPUT HANDLING ====================
     @Override
-    public boolean mouseClicked(Click click, boolean doubleClick) {
+    public boolean mouseClicked(MouseButtonEvent click, boolean doubleClick) {
         double mx = click.x();
         double my = click.y();
-        int btn = click.button();
+        int btn = InputUtils.button(click.button());
 
         if (activeDropdown != null) {
             Object[] values = activeDropdown.getValues();
@@ -1815,7 +1819,7 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
                 WynnExtrasConfig.save();
                 WynnExtrasConfig.load();
                 applyPrivacyChanges();
-                client.setScreen(parent);
+                minecraft.gui.setScreen(parent);
                 MinecraftUtils.playSoundUI(SoundEvents.UI_BUTTON_CLICK.value());
                 return true;
             }
@@ -1823,7 +1827,7 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
             if (mx >= width - 225 && mx < width - 125) {
                 saveCurrentScreenState();
                 WynnExtrasConfig.load();
-                client.setScreen(parent);
+                minecraft.gui.setScreen(parent);
                 MinecraftUtils.playSoundUI(SoundEvents.UI_BUTTON_CLICK.value());
                 return true;
             }
@@ -1831,7 +1835,7 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
             if (mx >= width - 335 && mx < width - 235) {
                 WynnExtrasConfig.save();
                 WynnExtrasConfig.load();
-                client.setScreen(new HudEditScreen(this));
+                minecraft.gui.setScreen(new HudEditScreen(this));
                 MinecraftUtils.playSoundUI(SoundEvents.UI_BUTTON_CLICK.value());
                 return true;
             }
@@ -1885,7 +1889,7 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
                 return true;
             } else if (my >= sidebarScrollbarY && my < sidebarScrollbarY + sidebarScrollbarHeight) {
                 double clickPercent = (my - sidebarScrollbarY - sidebarScrollbarThumbH / 2.0) / (sidebarScrollbarHeight - sidebarScrollbarThumbH);
-                sidebarScrollTarget = MathHelper.clamp(clickPercent * sidebarMaxScroll, 0, sidebarMaxScroll);
+                sidebarScrollTarget = Math.clamp(clickPercent * sidebarMaxScroll, 0, sidebarMaxScroll);
                 MinecraftUtils.playSoundUI(SoundEvents.UI_BUTTON_CLICK.value());
                 return true;
             }
@@ -1900,7 +1904,7 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
                 return true;
             } else if (my >= scrollbarY && my < scrollbarY + scrollbarHeight) {
                 double clickPercent = (my - scrollbarY - scrollbarThumbH / 2.0) / (scrollbarHeight - scrollbarThumbH);
-                scrollTarget = MathHelper.clamp(clickPercent * maxScroll, 0, maxScroll);
+                scrollTarget = Math.clamp(clickPercent * maxScroll, 0, maxScroll);
                 MinecraftUtils.playSoundUI(SoundEvents.UI_BUTTON_CLICK.value());
                 return true;
             }
@@ -1932,7 +1936,7 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
                             contentY += opt.getHeight(contentW) + OPTION_SPACING;
                         }
                     }
-                    scrollTarget = MathHelper.clamp(contentY + 5, 0, maxScroll);
+                    scrollTarget = Math.clamp(contentY + 5, 0, maxScroll);
                     scrollOffset = scrollTarget;
                 }
                 MinecraftUtils.playSoundUI(SoundEvents.UI_BUTTON_CLICK.value());
@@ -1992,10 +1996,10 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
     }
 
     @Override
-    public boolean mouseReleased(Click click) {
+    public boolean mouseReleased(MouseButtonEvent click) {
         double mx = click.x();
         double my = click.y();
-        int btn = click.button();
+        int btn = InputUtils.button(click.button());
 
         scrollbarDragging = false;
         sidebarScrollbarDragging = false;
@@ -2015,17 +2019,17 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
     }
 
     @Override
-    public boolean mouseDragged(Click click, double dx, double dy) {
+    public boolean mouseDragged(MouseButtonEvent click, double dx, double dy) {
         double mx = click.x();
         double my = click.y();
-        int btn = click.button();
+        int btn = InputUtils.button(click.button());
 
         if (sidebarScrollbarDragging) {
             double sidebarMaxScroll = getSidebarMaxScroll();
             if (sidebarMaxScroll > 0) {
                 double newThumbY = my - sidebarScrollbarDragOffset;
                 double percent = (newThumbY - sidebarScrollbarY) / (sidebarScrollbarHeight - sidebarScrollbarThumbH);
-                sidebarScrollTarget = MathHelper.clamp(percent * sidebarMaxScroll, 0, sidebarMaxScroll);
+                sidebarScrollTarget = Math.clamp(percent * sidebarMaxScroll, 0, sidebarMaxScroll);
             }
             return true;
         }
@@ -2033,7 +2037,7 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
         if (scrollbarDragging && maxScroll > 0) {
             double newThumbY = my - scrollbarDragOffset;
             double percent = (newThumbY - scrollbarY) / (scrollbarHeight - scrollbarThumbH);
-            scrollTarget = MathHelper.clamp(percent * maxScroll, 0, maxScroll);
+            scrollTarget = Math.clamp(percent * maxScroll, 0, maxScroll);
             return true;
         }
 
@@ -2074,21 +2078,21 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
             int totalContentH = values.length * DROPDOWN_ITEM_HEIGHT;
             int visibleH = Math.min(totalContentH, DROPDOWN_MAX_HEIGHT);
             double maxDropScroll = Math.max(0, totalContentH - visibleH);
-            dropdownScroll = MathHelper.clamp(dropdownScroll - vAmt * 20, 0, maxDropScroll);
+            dropdownScroll = Math.clamp(dropdownScroll - vAmt * 20, 0, maxDropScroll);
             return true;
         }
         if (mx > SIDEBAR_WIDTH) {
-            scrollTarget = MathHelper.clamp(scrollTarget - vAmt * 30, 0, maxScroll);
+            scrollTarget = Math.clamp(scrollTarget - vAmt * 30, 0, maxScroll);
         } else {
-            sidebarScrollTarget = MathHelper.clamp(sidebarScrollTarget - vAmt * 20, 0, getSidebarMaxScroll());
+            sidebarScrollTarget = Math.clamp(sidebarScrollTarget - vAmt * 20, 0, getSidebarMaxScroll());
         }
         return true;
     }
 
     @Override
-    public boolean keyPressed(KeyInput input) {
+    public boolean keyPressed(KeyEvent input) {
         for (ConfigOption opt : getCurrentOptions()) {
-            if (opt.keyPressed(input.key(), input.scancode(), input.modifiers())) return true;
+            if (opt.keyPressed(input.key(), input.keycode(), input.modifiers())) return true;
         }
 
         // Relay to any listening KeybindOption
@@ -2105,38 +2109,38 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
         }
 
         int key = input.key();
-        if (activeDropdown != null && key == 256) {
+        if (activeDropdown != null && key == InputConstants.KEY_ESCAPE) {
             activeDropdown = null;
             return true;
         }
 
         if (searchFocused) {
-            boolean ctrl = (input.modifiers() & org.lwjgl.glfw.GLFW.GLFW_MOD_CONTROL) != 0;
-            if (ctrl && key == org.lwjgl.glfw.GLFW.GLFW_KEY_V) {
-                String clipboard = net.minecraft.client.MinecraftClient.getInstance().keyboard.getClipboard();
+            boolean ctrl = (input.modifiers() & InputConstants.MOD_CONTROL) != 0;
+            if (ctrl && key == InputConstants.KEY_V) {
+                String clipboard = net.minecraft.client.Minecraft.getInstance().keyboardHandler.getClipboard();
                 if (clipboard != null && !clipboard.isEmpty()) {
                     searchQuery += clipboard.replaceAll("[\\r\\n\\t]", "");
                     onSearchQueryChanged();
                 }
                 return true;
-            } else if (ctrl && key == org.lwjgl.glfw.GLFW.GLFW_KEY_C) {
-                net.minecraft.client.MinecraftClient.getInstance().keyboard.setClipboard(searchQuery);
+            } else if (ctrl && key == InputConstants.KEY_C) {
+                net.minecraft.client.Minecraft.getInstance().keyboardHandler.setClipboard(searchQuery);
                 return true;
-            } else if (ctrl && key == org.lwjgl.glfw.GLFW.GLFW_KEY_X) {
-                net.minecraft.client.MinecraftClient.getInstance().keyboard.setClipboard(searchQuery);
+            } else if (ctrl && key == InputConstants.KEY_X) {
+                net.minecraft.client.Minecraft.getInstance().keyboardHandler.setClipboard(searchQuery);
                 searchQuery = "";
                 onSearchQueryChanged();
                 return true;
-            } else if (key == 259) { // Backspace
+            } else if (key == InputConstants.KEY_BACKSPACE) { // Backspace
                 if (!searchQuery.isEmpty()) {
                     searchQuery = searchQuery.substring(0, searchQuery.length() - 1);
                     onSearchQueryChanged();
                 }
                 return true;
-            } else if (key == 256) { // Escape
+            } else if (key == InputConstants.KEY_ESCAPE) { // Escape
                 searchFocused = false;
                 return true;
-            } else if (key == 257) { // Enter
+            } else if (key == InputConstants.KEY_RETURN) { // Enter
                 searchFocused = false;
                 return true;
             }
@@ -2146,16 +2150,15 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
     }
 
     @Override
-    public boolean charTyped(CharInput charInput) {
+    public boolean charTyped(CharacterEvent charInput) {
         char c = (char) charInput.codepoint();
         for (ConfigOption opt : getCurrentOptions()) {
-            if (opt.charTyped(c, charInput.modifiers())) return true;
+            if (opt.charTyped(c, org.lwjgl.sdl.SDLKeyboard.SDL_GetModState())) return true;
         }
 
         // Block character input when Ctrl is held (Ctrl+V etc.)
-        long window = net.minecraft.client.MinecraftClient.getInstance().getWindow().getHandle();
-        boolean ctrlHeld = org.lwjgl.glfw.GLFW.glfwGetKey(window, org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT_CONTROL) == org.lwjgl.glfw.GLFW.GLFW_PRESS
-                || org.lwjgl.glfw.GLFW.glfwGetKey(window, org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT_CONTROL) == org.lwjgl.glfw.GLFW.GLFW_PRESS;
+        boolean ctrlHeld = InputConstants.isKeyDown(InputConstants.KEY_LCONTROL)
+                || InputConstants.isKeyDown(InputConstants.KEY_RCONTROL);
         if (ctrlHeld) return true;
 
         if (searchFocused) {
@@ -2255,9 +2258,9 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
     }
 
     @Override
-    public void close() {
+    public void onClose() {
         saveCurrentScreenState();
-        client.setScreen(parent);
+        minecraft.gui.setScreen(parent);
     }
 
     private void saveCurrentScreenState() {

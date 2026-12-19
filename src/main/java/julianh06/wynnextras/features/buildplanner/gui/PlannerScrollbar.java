@@ -3,8 +3,8 @@ package julianh06.wynnextras.features.buildplanner.gui;
 import julianh06.wynnextras.utils.MinecraftUtils;
 import julianh06.wynnextras.utils.UI.SmoothScroll;
 import julianh06.wynnextras.utils.UI.Widget;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.sound.SoundEvents;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.sounds.SoundEvents;
 
 final class PlannerScrollbar extends Widget {
     private final SmoothScroll scroll;
@@ -30,7 +30,7 @@ final class PlannerScrollbar extends Widget {
     }
 
     @Override
-    protected void drawContent(DrawContext context, int mouseX, int mouseY, float delta) {
+    protected void drawContent(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         if (maxScroll <= 0) return;
         int thumbHeight = thumbHeight();
         int thumbY = y + Math.round(scroll.position() / maxScroll * (height - thumbHeight));

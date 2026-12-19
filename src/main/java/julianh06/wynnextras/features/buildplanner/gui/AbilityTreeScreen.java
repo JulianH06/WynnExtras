@@ -16,13 +16,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
-import net.minecraft.client.gl.RenderPipelines;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.TextFieldWidget;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.network.chat.Component;
+import net.minecraft.ChatFormatting;
+import net.minecraft.resources.Identifier;
 
 public final class AbilityTreeScreen extends PlannerScreen {
     private static final int HEADER_HEIGHT = 42;
@@ -33,7 +33,7 @@ public final class AbilityTreeScreen extends PlannerScreen {
     private static final int SECTION_COLOR = 0xFFE5D6A2;
     private static final int PRESET_PANEL_WIDTH = 390;
     private static final int PRESET_PANEL_HEIGHT = 270;
-    private static final Identifier TREE_BACKGROUND = Identifier.of(
+    private static final Identifier TREE_BACKGROUND = Identifier.fromNamespaceAndPath(
             "wynnextras", "textures/gui/profileviewer/treetabbackground.png");
 
     private final Screen parent;
@@ -45,7 +45,7 @@ public final class AbilityTreeScreen extends PlannerScreen {
     private final AbilityTreeWidget abilityWidget;
     private final List<ThemedButton> presetButtons = new ArrayList<>();
     private List<SavedAbilityTree> visiblePresets = List.of();
-    private TextFieldWidget presetField;
+    private EditBox presetField;
     private PresetOverlay presetOverlay = PresetOverlay.NONE;
     private String presetText = "";
     private int presetScroll;
@@ -60,7 +60,7 @@ public final class AbilityTreeScreen extends PlannerScreen {
             CharacterClass abilityClass,
             int combatLevel
     ) {
-        super(Text.literal("Ability Tree"));
+        super(Component.literal("Ability Tree"));
         this.parent = parent;
         this.state = state;
         this.abilityClass = abilityClass;
@@ -72,7 +72,7 @@ public final class AbilityTreeScreen extends PlannerScreen {
 
     @Override
     protected void init() {
-        clearChildren();
+        clearWidgets();
         presetButtons.clear();
         super.init();
         AbilityTreeDatabase.getInstance().loadAsync(abilityClass);
@@ -82,29 +82,29 @@ public final class AbilityTreeScreen extends PlannerScreen {
         if (presetOverlay == PresetOverlay.NONE) {
             addButton(new ThemedButton(
                     sidebar.x() + 10, presetButtonY, presetButtonWidth, 20,
-                    Text.literal("Save"), () -> openPresetOverlay(PresetOverlay.SAVE)));
+                    Component.literal("Save"), () -> openPresetOverlay(PresetOverlay.SAVE)));
             addButton(new ThemedButton(
                     sidebar.x() + 14 + presetButtonWidth, presetButtonY, presetButtonWidth, 20,
-                    Text.literal("Saved"), () -> openPresetOverlay(PresetOverlay.SAVED)));
+                    Component.literal("Saved"), () -> openPresetOverlay(PresetOverlay.SAVED)));
             addButton(new ThemedButton(
-                    10, this.height - 27, 64, 20, Text.literal("Reset"), () -> {
+                    10, this.height - 27, 64, 20, Component.literal("Reset"), () -> {
                         state.reset(abilityClass);
                         setStatus("Tree reset");
                     }));
             addButton(new ThemedButton(
-                    78, this.height - 27, 64, 20, Text.literal("Copy"), this::copyTree));
+                    78, this.height - 27, 64, 20, Component.literal("Copy"), this::copyTree));
             addButton(new ThemedButton(
-                    146, this.height - 27, 64, 20, Text.literal("Paste"), this::pasteTree));
+                    146, this.height - 27, 64, 20, Component.literal("Paste"), this::pasteTree));
             addButton(new ThemedButton(
                     this.width - 74, this.height - 27, 64, 20,
-                    Text.literal("Done"), this::close));
+                    Component.literal("Done"), this::onClose));
         } else {
             initPresetOverlay();
         }
     }
 
     @Override
-    protected void drawPlannerContent(DrawContext context, int mouseX, int mouseY, float delta) {
+    protected void drawPlannerContent(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         definition = AbilityTreeDatabase.getInstance().get(abilityClass);
         int contentWidth = Math.min(this.width - 16, TREE_WIDTH + SIDEBAR_WIDTH + 8);
         int left = (this.width - contentWidth) / 2;
@@ -149,7 +149,7 @@ public final class AbilityTreeScreen extends PlannerScreen {
     }
 
     @Override
-    protected void drawPlannerForeground(DrawContext context, int mouseX, int mouseY, float delta) {
+    protected void drawPlannerForeground(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         if (presetOverlay != PresetOverlay.NONE || definition == null) return;
         AbilityMapData.Node hovered = abilityWidget.getCurrentHoveredNode();
         hoveredNode = hovered == null || hovered.meta == null
@@ -170,35 +170,35 @@ public final class AbilityTreeScreen extends PlannerScreen {
         abilityWidget.setSelectedIds(state.selected(abilityClass));
     }
 
-    private void renderLoading(DrawContext context, int left, int top, int width, int bottom) {
+    private void renderLoading(GuiGraphicsExtractor context, int left, int top, int width, int bottom) {
         AbilityTreeDatabase database = AbilityTreeDatabase.getInstance();
         String error = database.error(abilityClass);
         String message = error.isEmpty() ? "Loading live Wynncraft ability tree..." : error;
         ui.drawCenteredTextWithShadow(
-                this.textRenderer, message, left + width / 2, (top + bottom) / 2,
+                this.font, message, left + width / 2, (top + bottom) / 2,
                 error.isEmpty() ? 0xFFAAAAAA : 0xFFFF5555);
     }
 
-    private void renderHeader(DrawContext context) {
+    private void renderHeader(GuiGraphicsExtractor context) {
         String points = definition == null
                 ? ""
                 : "  AP " + state.spent(definition) + "/"
                         + AbilityTreeState.abilityPointsForLevel(combatLevel);
-        Text title = Text.literal(abilityClass.displayName() + " Ability Tree" + points)
-                .styled(style -> style.withColor(abilityClass.color()));
+        Component title = Component.literal(abilityClass.displayName() + " Ability Tree" + points)
+                .withStyle(style -> style.withColor(abilityClass.color()));
         ui.drawCenteredTextWithShadow(
-                this.textRenderer,
+                this.font,
                 title,
                 this.width / 2, 16, 0xFFFFFFFF);
         if (!status.isEmpty() && System.currentTimeMillis() < statusUntil) {
             ui.drawCenteredTextWithShadow(
-                    this.textRenderer, status, this.width / 2, this.height - 18,
+                    this.font, status, this.width / 2, this.height - 18,
                     status.startsWith("Tree") ? 0xFF55FF55 : 0xFFFF5555);
         }
     }
 
     private static void drawTextureRegion(
-            DrawContext context,
+            GuiGraphicsExtractor context,
             Identifier texture,
             int x,
             int y,
@@ -213,7 +213,7 @@ public final class AbilityTreeScreen extends PlannerScreen {
     ) {
         var ui = new julianh06.wynnextras.utils.UI.UIUtils(context, 1.0, 0, 0);
         ui.drawTexture(
-                RenderPipelines.GUI_TEXTURED,
+                GuiPipeline.TEXTURED,
                 texture,
                 x, y,
                 sourceX, sourceY,
@@ -222,33 +222,33 @@ public final class AbilityTreeScreen extends PlannerScreen {
                 textureWidth, textureHeight);
     }
 
-    private void renderSidebar(DrawContext context, int x, int top, int width, int bottom) {
+    private void renderSidebar(GuiGraphicsExtractor context, int x, int top, int width, int bottom) {
         int textX = x + 10;
         int y = top + 10;
         ui.drawTextWithShadow(
-                this.textRenderer,
-                Text.literal("Archetypes").formatted(Formatting.BOLD),
+                this.font,
+                Component.literal("Archetypes").withStyle(ChatFormatting.BOLD),
                 textX, y, 0xFFFFFFFF);
         y += 16;
         Map<String, Integer> counts = state.archetypeCounts(definition);
         for (AbilityTreeDefinition.Archetype archetype : definition.archetypes().values()) {
             ui.drawTextWithShadow(
-                    this.textRenderer,
+                    this.font,
                     archetype.name() + ": " + counts.getOrDefault(archetype.id(), 0),
                     textX, y, archetype.color());
             y += 13;
         }
         y += 9;
         ui.drawTextWithShadow(
-                this.textRenderer,
+                this.font,
                 "Use Save to store the current tree.",
                 textX, y, 0xFFFFFFFF);
         ui.drawTextWithShadow(
-                this.textRenderer,
+                this.font,
                 "Use Saved to browse presets.",
                 textX, y + 13, 0xFFAAAAAA);
         ui.drawTextWithShadow(
-                this.textRenderer,
+                this.font,
                 state.selected(abilityClass).size() + " selected abilities",
                 textX, y + 31, abilityClass.color());
     }
@@ -263,37 +263,37 @@ public final class AbilityTreeScreen extends PlannerScreen {
 
     private void initPresetOverlay() {
         PresetPanel panel = presetPanel();
-        presetField = new TextFieldWidget(
-                textRenderer,
+        presetField = new EditBox(
+                font,
                 panel.x() + 16,
                 panel.y() + 38,
                 panel.width() - 32,
                 20,
-                Text.literal(presetOverlay == PresetOverlay.SAVE
+                Component.literal(presetOverlay == PresetOverlay.SAVE
                         ? "Tree preset name" : "Search saved trees"));
-        presetField.setPlaceholder(Text.literal(
+        presetField.setHint(Component.literal(
                 presetOverlay == PresetOverlay.SAVE
                         ? "Name (&a and \u00a7a colors supported)..."
                         : "Search saved trees..."));
         presetField.setMaxLength(64);
-        presetField.setText(presetText);
-        presetField.setChangedListener(value -> {
+        presetField.setValue(presetText);
+        presetField.setResponder(value -> {
             presetText = value;
             presetScroll = 0;
             rebuildPresetButtons();
         });
-        addDrawableChild(presetField);
+        addRenderableWidget(presetField);
 
         addButton(new ThemedButton(
                 panel.x() + 16, panel.y() + panel.height() - 32, 80, 20,
-                Text.literal("Back"), this::closePresetOverlay));
+                Component.literal("Back"), this::closePresetOverlay));
         if (presetOverlay == PresetOverlay.SAVE) {
             addButton(new ThemedButton(
                     panel.x() + panel.width() - 96,
                     panel.y() + panel.height() - 32,
                     80,
                     20,
-                    Text.literal("Save"),
+                    Component.literal("Save"),
                     this::savePreset));
         } else {
             rebuildPresetButtons();
@@ -308,7 +308,7 @@ public final class AbilityTreeScreen extends PlannerScreen {
     }
 
     private void savePreset() {
-        String name = presetField == null ? "" : presetField.getText().trim();
+        String name = presetField == null ? "" : presetField.getValue().trim();
         if (MinecraftColorText.plain(name).isBlank()) {
             setStatus("Enter a preset name");
             return;
@@ -334,7 +334,7 @@ public final class AbilityTreeScreen extends PlannerScreen {
             return;
         }
         String query = MinecraftColorText.plain(
-                presetField.getText()).trim().toLowerCase(Locale.ROOT);
+                presetField.getValue()).trim().toLowerCase(Locale.ROOT);
         visiblePresets = SavedAbilityTreeManager.getInstance().getAll(abilityClass).stream()
                 .filter(tree -> query.isEmpty()
                         || MinecraftColorText.plain(tree.name())
@@ -351,17 +351,17 @@ public final class AbilityTreeScreen extends PlannerScreen {
         for (int index = 0; index < count; index++) {
             SavedAbilityTree preset = visiblePresets.get(index + presetScroll);
             int y = top + index * rowHeight;
-            Text label = MinecraftColorText.parse(preset.name())
+            Component label = MinecraftColorText.parse(preset.name())
                     .copy()
-                    .append(Text.literal("  (" + preset.selectedNodes().size() + ")")
-                            .formatted(Formatting.GRAY));
+                    .append(Component.literal("  (" + preset.selectedNodes().size() + ")")
+                            .withStyle(ChatFormatting.GRAY));
             ThemedButton equip = new ThemedButton(
                     panel.x() + 16, y, panel.width() - 66, rowHeight - 3,
                     label,
                     () -> equipPreset(preset));
             ThemedButton remove = new ThemedButton(
                     panel.x() + panel.width() - 42, y, 26, rowHeight - 3,
-                    Text.literal("x").formatted(Formatting.RED),
+                    Component.literal("x").withStyle(ChatFormatting.RED),
                     () -> removePreset(preset));
             presetButtons.add(addButton(equip));
             presetButtons.add(addButton(remove));
@@ -390,42 +390,42 @@ public final class AbilityTreeScreen extends PlannerScreen {
         rebuildPresetButtons();
     }
 
-    private void renderPresetOverlay(DrawContext context) {
+    private void renderPresetOverlay(GuiGraphicsExtractor context) {
         PresetPanel panel = presetPanel();
         ui.fill(0, 0, width, height, 0x99000000);
         UiTheme.drawPanel(context, ui, panel.x(), panel.y(), panel.width(), panel.height());
         String title = presetOverlay == PresetOverlay.SAVE
                 ? "Save Ability Tree" : "Saved Ability Trees";
         ui.drawCenteredTextWithShadow(
-                textRenderer,
+                font,
                 title,
                 panel.x() + panel.width() / 2,
                 panel.y() + 14,
                 UiTheme.TEXT & 0xFFFFFF);
         if (presetOverlay == PresetOverlay.SAVE) {
             ui.drawCenteredTextWithShadow(
-                    textRenderer,
+                    font,
                     state.selected(abilityClass).size() + " selected abilities",
                     panel.x() + panel.width() / 2,
                     panel.y() + 70,
                     abilityClass.color());
             ui.drawCenteredTextWithShadow(
-                    textRenderer,
+                    font,
                     "Example: &aBoss Tree  or  \u00a7dMythic Tree",
                     panel.x() + panel.width() / 2,
                     panel.y() + 89,
                     0xFFAAAAAA);
-            if (presetField != null && !presetField.getText().isBlank()) {
+            if (presetField != null && !presetField.getValue().isBlank()) {
                 ui.drawCenteredTextWithShadow(
-                        textRenderer,
-                        MinecraftColorText.parse(presetField.getText()),
+                        font,
+                        MinecraftColorText.parse(presetField.getValue()),
                         panel.x() + panel.width() / 2,
                         panel.y() + 110,
                         0xFFFFFFFF);
             }
         } else if (visiblePresets.isEmpty()) {
             ui.drawCenteredTextWithShadow(
-                    textRenderer,
+                    font,
                     presetText.isBlank()
                             ? "No saved trees yet."
                             : "No saved trees match this search.",
@@ -455,7 +455,7 @@ public final class AbilityTreeScreen extends PlannerScreen {
     }
 
     private void renderAbilityTooltip(
-            DrawContext context,
+            GuiGraphicsExtractor context,
             int mouseX,
             int mouseY,
             int treeLeft,
@@ -493,28 +493,28 @@ public final class AbilityTreeScreen extends PlannerScreen {
         int x = tooltipX + 6;
         int y = tooltipY + 5;
         ui.drawTextWithShadow(
-                textRenderer, Text.literal(node.name()).formatted(Formatting.BOLD),
+                font, Component.literal(node.name()).withStyle(ChatFormatting.BOLD),
                 x, y, node.color());
         y += 16;
         for (ColoredLine line : lines) {
             if (!line.text().isEmpty()) {
-                Text text = line.color() == SECTION_COLOR
-                        ? Text.literal(line.text()).formatted(Formatting.BOLD)
-                        : Text.literal(line.text());
-                ui.drawTextWithShadow(textRenderer, text, x, y, line.color());
+                Component text = line.color() == SECTION_COLOR
+                        ? Component.literal(line.text()).withStyle(ChatFormatting.BOLD)
+                        : Component.literal(line.text());
+                ui.drawTextWithShadow(font, text, x, y, line.color());
             }
             y += 11;
         }
 
         int remaining = state.remaining(definition, combatLevel);
         boolean selected = state.selected(abilityClass).contains(node.id());
-        Text points = Text.literal(selected ? "\u2714 " : "\u25CB ")
-                .styled(style -> style.withColor(selected ? 0x55FF55 : 0xAAAAAA))
-                .append(Text.literal(
+        Component points = Component.literal(selected ? "\u2714 " : "\u25CB ")
+                .withStyle(style -> style.withColor(selected ? 0x55FF55 : 0xAAAAAA))
+                .append(Component.literal(
                                 "Available: " + remaining + "  Cost: " + node.abilityPointCost())
-                        .formatted(Formatting.GRAY));
+                        .withStyle(ChatFormatting.GRAY));
         ui.drawTextWithShadow(
-                textRenderer, points, x, tooltipY + tooltipHeight - 14, 0xFFFFFFFF);
+                font, points, x, tooltipY + tooltipHeight - 14, 0xFFFFFFFF);
     }
 
     private List<ColoredLine> organizedDescription(
@@ -676,7 +676,7 @@ public final class AbilityTreeScreen extends PlannerScreen {
         StringBuilder current = new StringBuilder();
         for (String word : text.split("\\s+")) {
             String candidate = current.isEmpty() ? word : current + " " + word;
-            if (!current.isEmpty() && this.textRenderer.getWidth(candidate) > safeWidth) {
+            if (!current.isEmpty() && this.font.width(candidate) > safeWidth) {
                 lines.add(current.toString());
                 current.setLength(0);
                 current.append(word);
@@ -758,11 +758,11 @@ public final class AbilityTreeScreen extends PlannerScreen {
     }
 
     private void copyTree() {
-        if (this.client == null || definition == null) {
+        if (this.minecraft == null || definition == null) {
             return;
         }
         try {
-            this.client.keyboard.setClipboard(state.exportTree(definition));
+            this.minecraft.keyboardHandler.setClipboard(state.exportTree(definition));
             setStatus("WynnBuilder tree copied");
         } catch (IllegalArgumentException exception) {
             setStatus(exception.getMessage());
@@ -773,12 +773,12 @@ public final class AbilityTreeScreen extends PlannerScreen {
     }
 
     private void pasteTree() {
-        if (this.client == null || definition == null) {
+        if (this.minecraft == null || definition == null) {
             return;
         }
         try {
             AbilityTreeState.SelectionResult result = state.importTree(
-                    definition, this.client.keyboard.getClipboard(), combatLevel);
+                    definition, this.minecraft.keyboardHandler.getClipboard(), combatLevel);
             setStatus(result.changed() ? abilityClass.displayName() + " tree imported" : result.message());
         } catch (IllegalStateException exception) {
             PlannerLog.LOGGER.error("Failed to paste WynnBuilder ability tree.", exception);
@@ -803,13 +803,13 @@ public final class AbilityTreeScreen extends PlannerScreen {
     }
 
     @Override
-    public void close() {
+    public void onClose() {
         if (presetOverlay != PresetOverlay.NONE) {
             closePresetOverlay();
             return;
         }
-        if (this.client != null) {
-            this.client.setScreen(parent);
+        if (this.minecraft != null) {
+            this.minecraft.gui.setScreen(parent);
         }
     }
 }

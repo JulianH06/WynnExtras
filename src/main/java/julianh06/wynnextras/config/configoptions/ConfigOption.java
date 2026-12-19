@@ -2,10 +2,10 @@ package julianh06.wynnextras.config.configoptions;
 
 import julianh06.wynnextras.utils.render.SubpixTextRenderer;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.text.Style;
-import net.minecraft.text.Text;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.Component;
 
 import java.util.List;
 import java.util.function.BooleanSupplier;
@@ -19,7 +19,7 @@ public abstract class ConfigOption {
 
     protected ConfigOption(String name, String desc) { this.name = name; this.desc = desc; }
 
-    public abstract void render(DrawContext ctx, int x, int y, int w, int h, int mx, int my, boolean hovered, int categoryColor);
+    public abstract void render(GuiGraphicsExtractor ctx, int x, int y, int w, int h, int mx, int my, boolean hovered, int categoryColor);
     public boolean mouseClicked(double mx, double my, int x, int y, int w, int h, int btn) { return false; }
     public boolean mouseReleased(double mx, double my, int btn) { return false; }
     public boolean mouseDragged(double mx, double my, int x, int y, int w, int h) { return false; }
@@ -43,34 +43,34 @@ public abstract class ConfigOption {
     public int controlWidth() { return 0; }
 
     public int getHeight(int contentW) {
-        var tr = MinecraftClient.getInstance().textRenderer;
+        var tr = Minecraft.getInstance().font;
         int textW = Math.max(20, contentW - 16 - controlWidth());
-        int nameLines = tr.wrapLines(Text.literal(name), textW).size();
+        int nameLines = tr.split(Component.literal(name), textW).size();
         if (richDesc != null && !richDesc.isEmpty()) {
             int richH = calcRichDescHeight(tr, richDesc, textW);
             return 8 + nameLines * 10 + 4 + richH + 13;
         }
-        int descLineCount = (desc == null || desc.isEmpty()) ? 0 : tr.wrapLines(Text.literal(desc), textW).size();
+        int descLineCount = (desc == null || desc.isEmpty()) ? 0 : tr.split(Component.literal(desc), textW).size();
         int extraLines = (nameLines - 1) + Math.max(0, descLineCount - 1);
         return OPTION_HEIGHT + extraLines * 10;
     }
 
-    public static int calcRichDescHeight(net.minecraft.client.font.TextRenderer tr, List<DescLine> lines, int availW) {
+    public static int calcRichDescHeight(net.minecraft.client.gui.Font tr, List<DescLine> lines, int availW) {
         int total = 0;
         for (DescLine dl : lines) {
-            var txt = Text.literal(dl.text).setStyle(Style.EMPTY
-                .withBold(dl.bold).withItalic(dl.italic).withUnderline(dl.underline));
+            var txt = Component.literal(dl.text).setStyle(Style.EMPTY
+                .withBold(dl.bold).withItalic(dl.italic).withUnderlined(dl.underline));
             int wrapW = Math.max(1, (int)(availW / dl.scale));
-            int numWrapped = Math.max(1, tr.wrapLines(txt, wrapW).size());
+            int numWrapped = Math.max(1, tr.split(txt, wrapW).size());
             total += (int)(10 * dl.scale) * numWrapped;
         }
         return total;
     }
 
-    public static int drawWrappedTexts(DrawContext ctx, int x, int y, int w, int controlW, String name, String desc, List<DescLine> richDesc, int nameColor, int descColor) {
-        var tr = MinecraftClient.getInstance().textRenderer;
+    public static int drawWrappedTexts(GuiGraphicsExtractor ctx, int x, int y, int w, int controlW, String name, String desc, List<DescLine> richDesc, int nameColor, int descColor) {
+        var tr = Minecraft.getInstance().font;
         int textW = Math.max(20, w - 16 - controlW);
-        var nameLines = tr.wrapLines(Text.literal(name), textW);
+        var nameLines = tr.split(Component.literal(name), textW);
         int ny = y + 8;
         for (var line : nameLines) {
             SubpixTextRenderer.drawTextWithShadow(ctx, tr, line, x + 8, ny, nameColor);
@@ -82,7 +82,7 @@ public abstract class ConfigOption {
                 dy += renderRichDescLine(ctx, dl, x + 8, dy, textW, descColor);
             }
         } else if (desc != null && !desc.isEmpty()) {
-            var descLines = tr.wrapLines(Text.literal(desc), textW);
+            var descLines = tr.split(Component.literal(desc), textW);
             for (var line : descLines) {
                 SubpixTextRenderer.drawTextWithShadow(ctx, tr, line, x + 8, dy, descColor);
                 dy += 10;
@@ -91,32 +91,32 @@ public abstract class ConfigOption {
         return dy;
     }
 
-    public static int renderRichDescLine(DrawContext ctx, DescLine dl, int x, int y, int availW, int color) {
-        var tr = MinecraftClient.getInstance().textRenderer;
-        var style = Style.EMPTY.withBold(dl.bold).withItalic(dl.italic).withUnderline(dl.underline);
-        var txt = Text.literal(dl.text).setStyle(style);
+    public static int renderRichDescLine(GuiGraphicsExtractor ctx, DescLine dl, int x, int y, int availW, int color) {
+        var tr = Minecraft.getInstance().font;
+        var style = Style.EMPTY.withBold(dl.bold).withItalic(dl.italic).withUnderlined(dl.underline);
+        var txt = Component.literal(dl.text).setStyle(style);
         float s = dl.scale;
         int lineH = Math.max(1, (int)(10 * s));
         int wrapW = Math.max(1, (int)(availW / s));
         int drawColor = dl.color != null ? dl.color.asInt() : color;
-        var wrapped = tr.wrapLines(txt, wrapW);
+        var wrapped = tr.split(txt, wrapW);
         int curY = y;
         for (var wl : wrapped) {
-            int textPxW = (int)(tr.getWidth(wl) * s);
+            int textPxW = (int)(tr.width(wl) * s);
             int drawX = switch (dl.align) {
                 case LEFT   -> x;
                 case CENTER -> x + (availW - textPxW) / 2;
                 case RIGHT  -> x + availW - textPxW;
             };
             if (s != 1.0f) {
-                ctx.getMatrices().pushMatrix();
-                ctx.getMatrices().translate(drawX, curY);
-                ctx.getMatrices().scale(s, s);
-                if (dl.vanillaText) ctx.drawTextWithShadow(tr, wl, 0, 0, drawColor);
+                ctx.pose().pushMatrix();
+                ctx.pose().translate(drawX, curY);
+                ctx.pose().scale(s, s);
+                if (dl.vanillaText) ctx.text(tr, wl, 0, 0, drawColor);
                 else SubpixTextRenderer.drawTextWithShadow(ctx, tr, wl, 0, 0, drawColor);
-                ctx.getMatrices().popMatrix();
+                ctx.pose().popMatrix();
             } else {
-                if (dl.vanillaText) ctx.drawTextWithShadow(tr, wl, drawX, curY, drawColor);
+                if (dl.vanillaText) ctx.text(tr, wl, drawX, curY, drawColor);
                 else SubpixTextRenderer.drawTextWithShadow(ctx, tr, wl, drawX, curY, drawColor);
             }
             curY += lineH;

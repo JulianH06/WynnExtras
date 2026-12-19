@@ -1,5 +1,7 @@
 package julianh06.wynnextras.features.buildplanner.gui;
 
+import julianh06.wynnextras.utils.InputUtils;
+import com.mojang.blaze3d.platform.InputConstants;
 import julianh06.wynnextras.features.aspects.AspectUtils;
 import julianh06.wynnextras.features.abilitytree.TreeLoader;
 import julianh06.wynnextras.features.buildplanner.PlannerLog;
@@ -61,30 +63,30 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
-import net.minecraft.client.gui.Click;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.TextWidget;
-import net.minecraft.client.input.KeyInput;
-import net.minecraft.client.gl.RenderPipelines;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.tooltip.TooltipType;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.MutableText;
-import net.minecraft.text.Style;
-import net.minecraft.text.StyleSpriteSource;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.Identifier;
-import org.lwjgl.glfw.GLFW;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.components.StringWidget;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.FontDescription;
+import net.minecraft.network.chat.Component;
+import net.minecraft.ChatFormatting;
+import net.minecraft.resources.Identifier;
 
 public final class BuilderScreen extends PlannerScreen {
     private static final Identifier ASPECT_ICONS =
-            Identifier.of("wynnextras", "textures/gui/buildplanner/aspects.png");
+            Identifier.fromNamespaceAndPath("wynnextras", "textures/gui/buildplanner/aspects.png");
     private static final Identifier TOME_ICONS =
-            Identifier.of("wynnextras", "textures/gui/buildplanner/tomes.png");
+            Identifier.fromNamespaceAndPath("wynnextras", "textures/gui/buildplanner/tomes.png");
     private static final TomeSlot[] TOME_SLOTS = {
             new TomeSlot("weaponTome1", "Weapon 1", "weaponTome"),
             new TomeSlot("weaponTome2", "Weapon 2", "weaponTome"),
@@ -105,10 +107,10 @@ public final class BuilderScreen extends PlannerScreen {
     private static String boostSectionSession = "Aspects";
     private static final SmoothScroll ABILITY_TREE_SCROLL = new SmoothScroll(1.0F);
     private static final SmoothScroll ABILITY_SIDEBAR_SCROLL = new SmoothScroll();
-    private static final Identifier EQUIPMENT_TEXTURE = Identifier.of("wynnextras", "textures/gui/buildplanner/equipment.png");
-    private static final Identifier TREE_BACKGROUND = Identifier.of(
+    private static final Identifier EQUIPMENT_TEXTURE = Identifier.fromNamespaceAndPath("wynnextras", "textures/gui/buildplanner/equipment.png");
+    private static final Identifier TREE_BACKGROUND = Identifier.fromNamespaceAndPath(
             "wynnextras", "textures/gui/profileviewer/treetabbackground.png");
-    private static final Identifier ARCHETYPE_ICONS = Identifier.of(
+    private static final Identifier ARCHETYPE_ICONS = Identifier.fromNamespaceAndPath(
             "wynnextras", "textures/gui/buildplanner/archetypes.png");
     private static final int MARGIN = 8;
     private static final int GAP = 8;
@@ -175,14 +177,14 @@ public final class BuilderScreen extends PlannerScreen {
     private static final String[] SKILL_NAMES = {"Strength", "Dexterity", "Intelligence", "Defense", "Agility"};
     private static final String[] SKILL_EFFECTS = {"damage", "crit", "cost red.", "resist", "dodge"};
     private static final Identifier[] SKILL_ICONS = {
-            Identifier.of("wynnextras", "textures/gui/profileviewer/skillpoints/strength.png"),
-            Identifier.of("wynnextras", "textures/gui/profileviewer/skillpoints/dexterity.png"),
-            Identifier.of("wynnextras", "textures/gui/profileviewer/skillpoints/intelligence.png"),
-            Identifier.of("wynnextras", "textures/gui/profileviewer/skillpoints/defence.png"),
-            Identifier.of("wynnextras", "textures/gui/profileviewer/skillpoints/agility.png")
+            Identifier.fromNamespaceAndPath("wynnextras", "textures/gui/profileviewer/skillpoints/strength.png"),
+            Identifier.fromNamespaceAndPath("wynnextras", "textures/gui/profileviewer/skillpoints/dexterity.png"),
+            Identifier.fromNamespaceAndPath("wynnextras", "textures/gui/profileviewer/skillpoints/intelligence.png"),
+            Identifier.fromNamespaceAndPath("wynnextras", "textures/gui/profileviewer/skillpoints/defence.png"),
+            Identifier.fromNamespaceAndPath("wynnextras", "textures/gui/profileviewer/skillpoints/agility.png")
     };
-    private static final Formatting[] SKILL_COLORS = {
-            Formatting.GREEN, Formatting.YELLOW, Formatting.AQUA, Formatting.RED, Formatting.WHITE
+    private static final ChatFormatting[] SKILL_COLORS = {
+            ChatFormatting.GREEN, ChatFormatting.YELLOW, ChatFormatting.AQUA, ChatFormatting.RED, ChatFormatting.WHITE
     };
     private static final StatDisplay[] SUMMARY_STATS = {
             stat("manaRegen", "Mana Regen:", "/5s"),
@@ -303,7 +305,7 @@ public final class BuilderScreen extends PlannerScreen {
     private final List<TextInputWidget> dynamicFields = new ArrayList<>();
     private final List<PlannerSlider> powderBoostSliders = new ArrayList<>();
     private final List<TextInputWidget> skillFields = new ArrayList<>();
-    private final List<TextWidget> dynamicLabels = new ArrayList<>();
+    private final List<StringWidget> dynamicLabels = new ArrayList<>();
     private BuildSlot pickerSlot;
     private int pickerOffhandIndex = -1;
     private WynnItem detailItem;
@@ -373,7 +375,7 @@ public final class BuilderScreen extends PlannerScreen {
     }
 
     BuilderScreen(Screen parent, String toolTabId) {
-        super(Text.literal("Builder"));
+        super(Component.literal("Builder"));
         this.parent = parent;
         this.toolTabId = toolTabId;
         this.abilityTreeVisible = abilityTreeVisibleSession;
@@ -413,13 +415,13 @@ public final class BuilderScreen extends PlannerScreen {
         if (pendingBuild != null) {
             restorePendingBuild();
         }
-        rebuildWidgets();
+        rebuildPlannerWidgets();
         if (lastHistoryState == null && pendingBuild == null) {
             lastHistoryState = historySnapshot();
         }
     }
 
-    private void rebuildWidgets() {
+    private void rebuildPlannerWidgets() {
         for (ThemedButton button : dynamicButtons) {
             removeButton(button);
         }
@@ -449,8 +451,8 @@ public final class BuilderScreen extends PlannerScreen {
         abilityTreeWarningDismissButton = null;
         loadTreeButton = null;
         abilityPresetButtons.clear();
-        for (TextWidget label : dynamicLabels) {
-            this.remove(label);
+        for (StringWidget label : dynamicLabels) {
+            this.removeWidget(label);
         }
         dynamicLabels.clear();
         searchField = null;
@@ -458,7 +460,7 @@ public final class BuilderScreen extends PlannerScreen {
         if (pendingBuild != null) {
             buildTabWidgets(layout());
             addDynamic(new ThemedButton(
-                    this.width - 74, this.height - 28, 64, 20, Text.literal("Done"), this::close));
+                    this.width - 74, this.height - 28, 64, 20, Component.literal("Done"), this::onClose));
             return;
         }
         Layout layout = layout();
@@ -470,8 +472,8 @@ public final class BuilderScreen extends PlannerScreen {
             String displayName = item == null ? slot.label + ": Empty" : item.displayName();
             String fittedName = fitText(
                     displayName, Math.round((controlWidth - 10) / EQUIPMENT_CONTROL_TEXT_SCALE));
-            Text name = Text.literal(fittedName).formatted(
-                    item == null ? Formatting.GRAY : tierColor(item.tier()));
+            Component name = Component.literal(fittedName).withStyle(
+                    item == null ? ChatFormatting.GRAY : tierColor(item.tier()));
             addDynamic(new ThemedButton(
                     position.x + ITEM_INFO_WIDTH + 5, position.y + 3,
                     controlWidth, 21, name, () -> openPicker(slot))
@@ -510,13 +512,13 @@ public final class BuilderScreen extends PlannerScreen {
                     Math.round((itemButtonWidth - 10) / EQUIPMENT_CONTROL_TEXT_SCALE));
             addDynamic(new ThemedButton(
                     position.x + ITEM_INFO_WIDTH + 5, position.y + 3,
-                    itemButtonWidth, 21, Text.literal(fittedName).formatted(tierColor(offhand.item().tier())),
+                    itemButtonWidth, 21, Component.literal(fittedName).withStyle(tierColor(offhand.item().tier())),
                     () -> openOffhandPicker(index))
                     .setTextScale(EQUIPMENT_CONTROL_TEXT_SCALE));
             addDynamic(new ThemedButton(
                     position.x + ITEM_INFO_WIDTH + 9 + itemButtonWidth, position.y + 3,
-                    removeWidth, 20, Text.literal("x"), () -> removeOffhand(index))
-                    .setHoverText(Text.literal("Remove this offhand from the build")));
+                    removeWidth, 20, Component.literal("x"), () -> removeOffhand(index))
+                    .setHoverText(Component.literal("Remove this offhand from the build")));
 
             TextInputWidget powderField = textInput(
                     position.x + ITEM_INFO_WIDTH + 5, position.y + 25,
@@ -573,23 +575,23 @@ public final class BuilderScreen extends PlannerScreen {
         if (offhands.isEmpty()) {
             addDynamic(new ThemedButton(
                     MARGIN + 8, layout.skillTop + layout.skillHeight - 29,
-                    AUTO_ASSIGN_WIDTH, 24, Text.literal("Auto Assign"),
+                    AUTO_ASSIGN_WIDTH, 24, Component.literal("Auto Assign"),
                     () -> autoAssignSkillPoints(false))
                     .setTextScale(1.2F));
         } else {
             addDynamic(new ThemedButton(
                     MARGIN + 8, layout.skillTop + layout.skillHeight - 29,
-                    AUTO_ASSIGN_MAIN_WIDTH, 24, Text.literal("Auto SP: Main Weapon Only"),
+                    AUTO_ASSIGN_MAIN_WIDTH, 24, Component.literal("Auto SP: Main Weapon Only"),
                     () -> autoAssignSkillPoints(false))
                     .setTextScale(1.1F)
-                    .setHoverText(Text.literal("Assign skill points for the main weapon only.")));
+                    .setHoverText(Component.literal("Assign skill points for the main weapon only.")));
             addDynamic(new ThemedButton(
                     MARGIN + 12 + AUTO_ASSIGN_MAIN_WIDTH, layout.skillTop + layout.skillHeight - 29,
                     AUTO_ASSIGN_ALL_WIDTH, 24,
-                    Text.literal("Auto SP: Main + Offhand" + (offhands.size() > 1 ? "s" : "")),
+                    Component.literal("Auto SP: Main + Offhand" + (offhands.size() > 1 ? "s" : "")),
                     () -> autoAssignSkillPoints(true))
                     .setTextScale(1.1F)
-                    .setHoverText(Text.literal(
+                    .setHoverText(Component.literal(
                             "Assign enough skill points for the main weapon and every offhand.")));
         }
 
@@ -601,15 +603,15 @@ public final class BuilderScreen extends PlannerScreen {
             addDynamic(new ThemedButton(
                     position.x + (position.width - buttonWidth) / 2,
                     position.y + (ITEM_ROW_HEIGHT - buttonHeight) / 2,
-                    buttonWidth, buttonHeight, Text.literal("Add Offhand"),
+                    buttonWidth, buttonHeight, Component.literal("Add Offhand"),
                     () -> openOffhandPicker(offhands.size()))
                     .setTextScale(1.25F)
                     .setHoverLines(List.of(
-                            Text.literal("§lOffhand info:"),
-                            Text.literal("§7Offhands are supported only in the WynnExtras builder."),
-                            Text.literal("§7They are excluded from stat and damage calculations."),
-                            Text.literal("§7They are not available when opening the build in WynnBuilder"),
-                            Text.literal("§7using the Browser button in the bottom right."))));
+                            Component.literal("§lOffhand info:"),
+                            Component.literal("§7Offhands are supported only in the WynnExtras builder."),
+                            Component.literal("§7They are excluded from stat and damage calculations."),
+                            Component.literal("§7They are not available when opening the build in WynnBuilder"),
+                            Component.literal("§7using the Browser button in the bottom right."))));
         }
 
         AbilityTreeLayout treeLayout = abilityTreeLayout(layout);
@@ -622,7 +624,7 @@ public final class BuilderScreen extends PlannerScreen {
         int viewSwitchY = layout.equipmentTop + PANEL_CONTROL_INSET;
         addDynamic(new ThemedButton(
                 viewSwitchX, viewSwitchY, viewSwitchWidth, VIEW_SWITCH_HEIGHT,
-                Text.literal(abilityTreeVisible
+                Component.literal(abilityTreeVisible
                         ? "Switch to Stats & Damage"
                         : "Switch to Ability Tree"),
                 () -> setAbilityTreeVisible(!abilityTreeVisible))
@@ -640,14 +642,14 @@ public final class BuilderScreen extends PlannerScreen {
                     layout.middleX + PANEL_CONTROL_INSET,
                     layout.equipmentTop + PANEL_CONTROL_INSET + VIEW_SWITCH_OFFSET,
                     summaryButtonWidth, SECONDARY_BUTTON_HEIGHT,
-                    Text.literal("Summary"), () -> selectStatsView(StatsView.SUMMARY))
+                    Component.literal("Summary"), () -> selectStatsView(StatsView.SUMMARY))
                     .setSelected(statsView == StatsView.SUMMARY).setSelectedBorderHighlight()
                     .setTextScale(SECONDARY_BUTTON_TEXT_SCALE));
             addDynamic(new ThemedButton(
                     layout.middleX + PANEL_CONTROL_INSET + summaryButtonWidth + summaryButtonGap,
                     layout.equipmentTop + PANEL_CONTROL_INSET + VIEW_SWITCH_OFFSET,
                     summaryButtonWidth, SECONDARY_BUTTON_HEIGHT,
-                    Text.literal("Detailed"), () -> selectStatsView(StatsView.DETAILED))
+                    Component.literal("Detailed"), () -> selectStatsView(StatsView.DETAILED))
                     .setSelected(statsView == StatsView.DETAILED).setSelectedBorderHighlight()
                     .setTextScale(SECONDARY_BUTTON_TEXT_SCALE));
             if (!activeSets.isEmpty()) {
@@ -656,7 +658,7 @@ public final class BuilderScreen extends PlannerScreen {
                                 + (summaryButtonWidth + summaryButtonGap) * 2,
                         layout.equipmentTop + PANEL_CONTROL_INSET + VIEW_SWITCH_OFFSET,
                         summaryButtonWidth, SECONDARY_BUTTON_HEIGHT,
-                        Text.literal("Sets"), () -> selectStatsView(StatsView.SETS))
+                        Component.literal("Sets"), () -> selectStatsView(StatsView.SETS))
                         .setSelected(statsView == StatsView.SETS).setSelectedBorderHighlight()
                         .setTextScale(SECONDARY_BUTTON_TEXT_SCALE));
                 if (statsView == StatsView.SETS) {
@@ -671,45 +673,45 @@ public final class BuilderScreen extends PlannerScreen {
         int footerButtonWidth = footerLayout.buttonWidth();
         addDynamic(new ThemedButton(
                 footerX, footerY, footerButtonWidth, SECONDARY_BUTTON_HEIGHT,
-                Text.literal("Import"), this::importWynnBuilderLink)
+                Component.literal("Import"), this::importWynnBuilderLink)
                 .setTextScale(SECONDARY_BUTTON_TEXT_SCALE));
         addDynamic(new ThemedButton(
                 footerX + footerButtonWidth + footerGap, footerY, footerButtonWidth, SECONDARY_BUTTON_HEIGHT,
-                Text.literal("WynnBuilder"), this::openInWynnBuilder)
+                Component.literal("WynnBuilder"), this::openInWynnBuilder)
                 .setTextScale(SECONDARY_BUTTON_TEXT_SCALE)
                 .setHoverLines(List.of(
-                        Text.literal("WynnBuilder link export"),
-                        Text.empty(),
-                        Text.literal("Included:").formatted(Formatting.GRAY),
-                        Text.literal("\u2714 Equipment and Powders").formatted(Formatting.GREEN),
-                        Text.literal("\u2714 Level and Skill Points").formatted(Formatting.GREEN),
-                        Text.literal("\u2714 Tomes, Aspects and Ability Tree").formatted(Formatting.GREEN),
-                        Text.empty(),
-                        Text.literal("Not included:").formatted(Formatting.GRAY),
-                        Text.literal("\u2716 Offhands").formatted(Formatting.RED),
-                        Text.literal("\u2716 Ability Boosts").formatted(Formatting.RED),
-                        Text.literal("\u2716 Powder Specials").formatted(Formatting.RED),
-                        Text.literal("\u2716 Raid Buffs").formatted(Formatting.RED))));
+                        Component.literal("WynnBuilder link export"),
+                        Component.empty(),
+                        Component.literal("Included:").withStyle(ChatFormatting.GRAY),
+                        Component.literal("\u2714 Equipment and Powders").withStyle(ChatFormatting.GREEN),
+                        Component.literal("\u2714 Level and Skill Points").withStyle(ChatFormatting.GREEN),
+                        Component.literal("\u2714 Tomes, Aspects and Ability Tree").withStyle(ChatFormatting.GREEN),
+                        Component.empty(),
+                        Component.literal("Not included:").withStyle(ChatFormatting.GRAY),
+                        Component.literal("\u2716 Offhands").withStyle(ChatFormatting.RED),
+                        Component.literal("\u2716 Ability Boosts").withStyle(ChatFormatting.RED),
+                        Component.literal("\u2716 Powder Specials").withStyle(ChatFormatting.RED),
+                        Component.literal("\u2716 Raid Buffs").withStyle(ChatFormatting.RED))));
         addDynamic(new ThemedButton(
                 footerX + (footerButtonWidth + footerGap) * 2, footerY,
                 footerButtonWidth, SECONDARY_BUTTON_HEIGHT,
-                Text.literal("Share"), this::copyWynnBuilderLink)
+                Component.literal("Share"), this::copyWynnBuilderLink)
                 .setTextScale(SECONDARY_BUTTON_TEXT_SCALE)
-                .setHoverText(Text.literal("Copy the current build as a WynnBuilder link to the clipboard.")));
+                .setHoverText(Component.literal("Copy the current build as a WynnBuilder link to the clipboard.")));
         addDynamic(new ThemedButton(
                 footerX + (footerButtonWidth + footerGap) * 3, footerY,
                 footerButtonWidth, SECONDARY_BUTTON_HEIGHT,
-                Text.literal("Saved Builds"), this::openSavedBuilds)
+                Component.literal("Saved Builds"), this::openSavedBuilds)
                 .setTextScale(SECONDARY_BUTTON_TEXT_SCALE));
         addDynamic(new ThemedButton(
                 footerX + (footerButtonWidth + footerGap) * 4, footerY,
                 footerButtonWidth, SECONDARY_BUTTON_HEIGHT,
-                Text.literal("Save Build"), this::openSaveBuild)
+                Component.literal("Save Build"), this::openSaveBuild)
                 .setTextScale(SECONDARY_BUTTON_TEXT_SCALE));
         int doneX = footerX + (footerButtonWidth + footerGap) * 5;
         addDynamic(new ThemedButton(
                 doneX, footerY, footerLayout.buttonRight() - doneX, SECONDARY_BUTTON_HEIGHT,
-                Text.literal("Close"), this::close)
+                Component.literal("Close"), this::onClose)
                 .setTextScale(SECONDARY_BUTTON_TEXT_SCALE));
 
         int boostButtonY = layout.boostTop + 4;
@@ -781,23 +783,23 @@ public final class BuilderScreen extends PlannerScreen {
         addPicker(new ThemedButton(
                 left + pickerWidth - PICKER_PADDING - 96,
                 top + pickerHeight - PICKER_BUTTON_HEIGHT - 12,
-                96, PICKER_BUTTON_HEIGHT, Text.literal("Cancel"), () -> {
+                96, PICKER_BUTTON_HEIGHT, Component.literal("Cancel"), () -> {
                     closePicker();
-                    rebuildWidgets();
+                    rebuildPlannerWidgets();
                 }).setTextScale(PICKER_TEXT_SCALE));
         if (currentPickerItem() != null) {
             addPicker(new ThemedButton(
                     left + PICKER_PADDING, top + pickerHeight - PICKER_BUTTON_HEIGHT - 12,
-                    96, PICKER_BUTTON_HEIGHT, Text.literal("Remove"), () -> {
+                    96, PICKER_BUTTON_HEIGHT, Component.literal("Remove"), () -> {
                         removePickerItem();
-                        rebuildWidgets();
+                        rebuildPlannerWidgets();
                     }).setTextScale(PICKER_TEXT_SCALE));
         }
         addPicker(new ThemedButton(
                 left + PICKER_PADDING + (currentPickerItem() == null ? 0 : 108), top + pickerHeight - PICKER_BUTTON_HEIGHT - 12,
-                116, PICKER_BUTTON_HEIGHT, Text.literal("Crafted"), () -> {
+                116, PICKER_BUTTON_HEIGHT, Component.literal("Crafted"), () -> {
                     craftedSelectionOpen = true;
-                    rebuildWidgets();
+                    rebuildPlannerWidgets();
                 }).setTextScale(PICKER_TEXT_SCALE));
         rebuildPickerResults(left, top, pickerWidth);
     }
@@ -860,7 +862,7 @@ public final class BuilderScreen extends PlannerScreen {
         powderCodes.put(slot, powders.substring(0, Math.min(powders.length(), item.stat("powderSlots") * 2)));
         recalculateSkillPointPlan();
         closePicker();
-        rebuildWidgets();
+        rebuildPlannerWidgets();
         commitBuildChange();
     }
 
@@ -868,14 +870,14 @@ public final class BuilderScreen extends PlannerScreen {
         pickerSlot = slot;
         pickerOffhandIndex = -1;
         pickerScroll.jump(0.0F);
-        rebuildWidgets();
+        rebuildPlannerWidgets();
     }
 
     private void openOffhandPicker(int index) {
         closePicker();
         pickerOffhandIndex = index;
         pickerScroll.jump(0.0F);
-        rebuildWidgets();
+        rebuildPlannerWidgets();
     }
 
     private void equipSelectedPickerItem(WynnItem item) {
@@ -909,7 +911,7 @@ public final class BuilderScreen extends PlannerScreen {
         }
         recalculateSkillPointPlan();
         closePicker();
-        rebuildWidgets();
+        rebuildPlannerWidgets();
         commitBuildChange();
     }
 
@@ -925,7 +927,7 @@ public final class BuilderScreen extends PlannerScreen {
         offhands.remove(index);
         recalculateSkillPointPlan();
         commitBuildChange();
-        rebuildWidgets();
+        rebuildPlannerWidgets();
     }
 
     private void removePickerItem() {
@@ -960,7 +962,7 @@ public final class BuilderScreen extends PlannerScreen {
 
     private void closeCraftedSelection() {
         craftedSelectionOpen = false;
-        rebuildWidgets();
+        rebuildPlannerWidgets();
     }
 
     private String pickerLabel() {
@@ -992,7 +994,7 @@ public final class BuilderScreen extends PlannerScreen {
     ) {
         addDynamic(new ThemedButton(
                 MARGIN + 5 + index * (width + gap), y, width, 28,
-                Text.literal(fitText(label, Math.round((width - 8) / BOOST_TAB_TEXT_SCALE))), action)
+                Component.literal(fitText(label, Math.round((width - 8) / BOOST_TAB_TEXT_SCALE))), action)
                 .setSelected(label.equals(boostSection))
                 .setSelectedBorderHighlight()
                 .setTextScale(BOOST_TAB_TEXT_SCALE));
@@ -1002,7 +1004,7 @@ public final class BuilderScreen extends PlannerScreen {
         if (section.equals(boostSection)) return;
         boostSection = section;
         boostSectionSession = section;
-        rebuildWidgets();
+        rebuildPlannerWidgets();
     }
 
     private void buildBoostWidgets(Layout layout) {
@@ -1038,7 +1040,7 @@ public final class BuilderScreen extends PlannerScreen {
             int selectWidth = cellWidth - clearWidth - gap;
             ThemedButton button = new ThemedButton(
                     cellX, rowTop, selectWidth, rowHeight,
-                    Text.literal(fitText(label, Math.round((selectWidth - 38) / BOOST_TEXT_SCALE))),
+                    Component.literal(fitText(label, Math.round((selectWidth - 38) / BOOST_TEXT_SCALE))),
                     () -> openTomeChoice(slot))
                     .setIcon(TOME_ICONS, 64, 0, 80, 16)
                     .setTextScale(BOOST_TEXT_SCALE)
@@ -1047,9 +1049,9 @@ public final class BuilderScreen extends PlannerScreen {
             addDynamic(button);
             ThemedButton clearButton = new ThemedButton(
                     cellX + selectWidth + gap, rowTop, clearWidth, rowHeight,
-                    Text.literal("x"), () -> clearTomeSlot(slot.key()));
+                    Component.literal("x"), () -> clearTomeSlot(slot.key()));
             clearButton.setEnabled(selected != null);
-            addDynamic(clearButton.setHoverText(Text.literal("Clear this tome slot")));
+            addDynamic(clearButton.setHoverText(Component.literal("Clear this tome slot")));
         }
     }
 
@@ -1069,7 +1071,7 @@ public final class BuilderScreen extends PlannerScreen {
             ThemedButton button = new ThemedButton(
                     MARGIN + 5, top + index * (rowHeight + gap),
                     selectWidth, rowHeight,
-                    Text.literal(fitText(label,
+                    Component.literal(fitText(label,
                             Math.round((selectWidth - 38) / BOOST_TEXT_SCALE))),
                     () -> openAspectChoice(aspectIndex))
                     .setIcon(icon.texture(), icon.u(), icon.v(), icon.textureWidth(), icon.textureHeight())
@@ -1077,20 +1079,20 @@ public final class BuilderScreen extends PlannerScreen {
                     .setTextColor(selected == null ? UiTheme.MUTED : tierRgb(selected.aspect().rarity()));
             button.setEnabled(abilityClass != null);
             if (selected != null) button.setHoverLines(aspectTooltip(selected.aspect(), selected.tier()));
-            else if (abilityClass == null) button.setHoverText(Text.literal("Equip a weapon to choose aspects"));
+            else if (abilityClass == null) button.setHoverText(Component.literal("Equip a weapon to choose aspects"));
             addDynamic(button);
             ThemedButton tierButton = new ThemedButton(
                     MARGIN + 5 + selectWidth + gap, top + index * (rowHeight + gap), tierWidth, rowHeight,
-                    Text.literal(selected == null ? "T-" : "T" + selected.tier()),
+                    Component.literal(selected == null ? "T-" : "T" + selected.tier()),
                     () -> cycleAspectTierInline(slot)).setTextScale(1.35F);
             tierButton.setEnabled(selected != null);
-            addDynamic(tierButton.setHoverText(Text.literal("Cycle this aspect's tier")));
+            addDynamic(tierButton.setHoverText(Component.literal("Cycle this aspect's tier")));
             ThemedButton clearButton = new ThemedButton(
                     MARGIN + 5 + selectWidth + gap + tierWidth + gap,
                     top + index * (rowHeight + gap), clearWidth, rowHeight,
-                    Text.literal("x"), () -> clearAspectSlot(slot));
+                    Component.literal("x"), () -> clearAspectSlot(slot));
             clearButton.setEnabled(selected != null);
-            addDynamic(clearButton.setHoverText(Text.literal("Clear this aspect slot")));
+            addDynamic(clearButton.setHoverText(Component.literal("Clear this aspect slot")));
         }
     }
 
@@ -1098,14 +1100,14 @@ public final class BuilderScreen extends PlannerScreen {
         selectTome(slot, null);
         invalidateStats();
         commitBuildChange();
-        rebuildWidgets();
+        rebuildPlannerWidgets();
     }
 
     private void clearAspectSlot(String slot) {
         selectAspect(slot, null);
         invalidateStats();
         commitBuildChange();
-        rebuildWidgets();
+        rebuildPlannerWidgets();
     }
 
     private void cycleAspectTierInline(String slot) {
@@ -1114,7 +1116,7 @@ public final class BuilderScreen extends PlannerScreen {
         int tier = selection.tier() >= selection.aspect().tiers().size() ? 1 : selection.tier() + 1;
         selectAspect(slot, new AspectSelection(selection.aspect(), tier));
         commitBuildChange();
-        rebuildWidgets();
+        rebuildPlannerWidgets();
     }
 
     private void openTomeChoice(TomeSlot slot) {
@@ -1130,7 +1132,7 @@ public final class BuilderScreen extends PlannerScreen {
                     index, tome.displayName(), "Level " + tome.level(), tierRgb(tome.tier()),
                     new CraftingChoiceScreen.ChoiceIcon(TOME_ICONS, 64, 0, 80, 16), tomeTooltip(tome)));
         }
-        client.setScreen(new CraftingChoiceScreen(this, "Choose " + slot.label(), choices, choice -> {
+        minecraft.gui.setScreen(new CraftingChoiceScreen(this, "Choose " + slot.label(), choices, choice -> {
             selectTome(slot.key(), choice.id() < 0 ? null : tomes.get(choice.id()));
             invalidateStats();
             commitBuildChange();
@@ -1149,55 +1151,55 @@ public final class BuilderScreen extends PlannerScreen {
         return new CraftingChoiceScreen.ChoiceIcon(ASPECT_ICONS, sourceX, 0, 96, 16);
     }
 
-    private List<Text> aspectTooltip(WynnAspect aspect, int tier) {
+    private List<Component> aspectTooltip(WynnAspect aspect, int tier) {
         var apiAspect = AspectUtils.findApiAspectByName(aspect.displayName());
         if (apiAspect != null) {
             ItemStack stack = AspectUtils.toItemStack(apiAspect, false, tier);
             if (!stack.isEmpty()) {
-                List<Text> tooltip = new ArrayList<>(stack.getTooltip(
-                        Item.TooltipContext.DEFAULT, MinecraftUtils.player(), TooltipType.BASIC));
+                List<Component> tooltip = new ArrayList<>(stack.getTooltipLines(
+                        Item.TooltipContext.EMPTY, MinecraftUtils.player(), TooltipFlag.NORMAL));
                 if (!tooltip.isEmpty()) {
                     tooltip.set(0, tooltip.getFirst().copy().append(
-                            Text.literal(" Tier " + romanNumeral(tier)).formatted(Formatting.GRAY)
-                                    .styled(style -> style.withItalic(false))));
+                            Component.literal(" Tier " + romanNumeral(tier)).withStyle(ChatFormatting.GRAY)
+                                    .withStyle(style -> style.withItalic(false))));
                     return List.copyOf(tooltip);
                 }
             }
         }
 
         WynnAspect.Tier selectedTier = aspect.tier(tier);
-        List<Text> lines = new ArrayList<>();
-        lines.add(Text.literal(aspect.displayName()).styled(style -> style.withColor(tierRgb(aspect.rarity())))
-                .append(Text.literal(" Tier " + romanNumeral(tier)).formatted(Formatting.GRAY)
-                        .styled(style -> style.withItalic(false))));
-        lines.add(Text.empty());
+        List<Component> lines = new ArrayList<>();
+        lines.add(Component.literal(aspect.displayName()).withStyle(style -> style.withColor(tierRgb(aspect.rarity())))
+                .append(Component.literal(" Tier " + romanNumeral(tier)).withStyle(ChatFormatting.GRAY)
+                        .withStyle(style -> style.withItalic(false))));
+        lines.add(Component.empty());
         StringBuilder line = new StringBuilder();
         for (String word : selectedTier.description().split("\\s+")) {
             String candidate = line.isEmpty() ? word : line + " " + word;
-            if (!line.isEmpty() && textRenderer.getWidth(candidate) > 300) {
-                lines.add(Text.literal(line.toString()).formatted(Formatting.WHITE));
+            if (!line.isEmpty() && font.width(candidate) > 300) {
+                lines.add(Component.literal(line.toString()).withStyle(ChatFormatting.WHITE));
                 line.setLength(0);
             }
             if (!line.isEmpty()) line.append(' ');
             line.append(word);
         }
-        if (!line.isEmpty()) lines.add(Text.literal(line.toString()).formatted(Formatting.WHITE));
+        if (!line.isEmpty()) lines.add(Component.literal(line.toString()).withStyle(ChatFormatting.WHITE));
         return List.copyOf(lines);
     }
 
-    private List<Text> tomeTooltip(WynnTome tome) {
+    private List<Component> tomeTooltip(WynnTome tome) {
         WynnDataService.ItemData apiTome = resolveTomeData(tome);
         if (apiTome != null) return lootPoolTomeTooltip(tome, apiTome);
 
-        List<Text> lines = new ArrayList<>();
-        lines.add(Text.literal(tome.displayName()).styled(style -> style.withColor(tierRgb(tome.tier()))));
-        lines.add(Text.literal(tome.tier() + " Tome - Level " + tome.level()).formatted(Formatting.GRAY));
-        if (!tome.identifications().isEmpty()) lines.add(Text.empty());
+        List<Component> lines = new ArrayList<>();
+        lines.add(Component.literal(tome.displayName()).withStyle(style -> style.withColor(tierRgb(tome.tier()))));
+        lines.add(Component.literal(tome.tier() + " Tome - Level " + tome.level()).withStyle(ChatFormatting.GRAY));
+        if (!tome.identifications().isEmpty()) lines.add(Component.empty());
         tome.identifications().entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(entry -> {
             int value = entry.getValue();
-            Text line = Text.literal(IdentificationUnits.format(entry.getKey(), value) + " ")
-                    .formatted(value >= 0 ? Formatting.GREEN : Formatting.RED)
-                    .append(Text.literal(readableIdentification(entry.getKey())).formatted(Formatting.GRAY));
+            Component line = Component.literal(IdentificationUnits.format(entry.getKey(), value) + " ")
+                    .withStyle(value >= 0 ? ChatFormatting.GREEN : ChatFormatting.RED)
+                    .append(Component.literal(readableIdentification(entry.getKey())).withStyle(ChatFormatting.GRAY));
             lines.add(line);
         });
         return List.copyOf(lines);
@@ -1219,28 +1221,28 @@ public final class BuilderScreen extends PlannerScreen {
                 .orElse(matches.isEmpty() ? null : matches.getFirst());
     }
 
-    private List<Text> lootPoolTomeTooltip(WynnTome tome, WynnDataService.ItemData apiTome) {
-        List<Text> lines = new ArrayList<>();
-        lines.add(Text.literal(tome.displayName()).formatted(Formatting.LIGHT_PURPLE));
+    private List<Component> lootPoolTomeTooltip(WynnTome tome, WynnDataService.ItemData apiTome) {
+        List<Component> lines = new ArrayList<>();
+        lines.add(Component.literal(tome.displayName()).withStyle(ChatFormatting.LIGHT_PURPLE));
         String tier = formatTomeType(apiTome.tier());
         String subtype = formatTomeType(apiTome.subType());
         if (!tier.isBlank() || !subtype.isBlank()) {
-            lines.add(Text.literal((tier + " " + subtype).trim()).formatted(Formatting.GRAY));
+            lines.add(Component.literal((tier + " " + subtype).trim()).withStyle(ChatFormatting.GRAY));
         }
         String apiLevel = apiTome.requirements().get("level");
         if (apiLevel != null || tome.level() > 0 || apiTome.requirements().containsKey("classRequirement")) {
-            lines.add(Text.empty());
+            lines.add(Component.empty());
             String level = apiLevel != null ? apiLevel : Integer.toString(tome.level());
-            lines.add(Text.literal("Combat Lv. Min: ").formatted(Formatting.GRAY).append(Text.literal(level)));
+            lines.add(Component.literal("Combat Lv. Min: ").withStyle(ChatFormatting.GRAY).append(Component.literal(level)));
             addTomeRequirement(lines, apiTome.requirements(), "classRequirement", "Class Req");
         }
         if (!apiTome.identifications().isEmpty()) {
-            lines.add(Text.empty());
+            lines.add(Component.empty());
             for (Map.Entry<String, WynnDataService.StatValue> entry : apiTome.identifications().entrySet()) {
                 String value = formatTomeStat(entry.getValue(), entry.getKey());
-                lines.add(Text.literal(value + " ").formatted(value.startsWith("-")
-                                ? Formatting.RED : Formatting.GREEN)
-                        .append(Text.literal(lootPoolIdentificationName(entry.getKey())).formatted(Formatting.GRAY)));
+                lines.add(Component.literal(value + " ").withStyle(value.startsWith("-")
+                                ? ChatFormatting.RED : ChatFormatting.GREEN)
+                        .append(Component.literal(lootPoolIdentificationName(entry.getKey())).withStyle(ChatFormatting.GRAY)));
             }
         }
         return List.copyOf(lines);
@@ -1258,11 +1260,11 @@ public final class BuilderScreen extends PlannerScreen {
     }
 
     private static void addTomeRequirement(
-            List<Text> lines, Map<String, String> requirements, String key, String label
+            List<Component> lines, Map<String, String> requirements, String key, String label
     ) {
         String value = requirements.get(key);
         if (value != null) {
-            lines.add(Text.literal(label + ": ").formatted(Formatting.GRAY).append(Text.literal(value)));
+            lines.add(Component.literal(label + ": ").withStyle(ChatFormatting.GRAY).append(Component.literal(value)));
         }
     }
 
@@ -1388,7 +1390,7 @@ public final class BuilderScreen extends PlannerScreen {
                     tierRgb(aspect.rarity()), icon,
                     aspectTooltip(aspect, aspect.tiers().size())));
         }
-        client.setScreen(new CraftingChoiceScreen(this, "Choose Aspect " + (index + 1), choices, choice -> {
+        minecraft.gui.setScreen(new CraftingChoiceScreen(this, "Choose Aspect " + (index + 1), choices, choice -> {
             if (choice.id() < 0) {
                 selectAspect(slot, null);
             } else {
@@ -1415,14 +1417,14 @@ public final class BuilderScreen extends PlannerScreen {
             addDynamic(new ThemedButton(
                     MARGIN + 5 + index % columns * (buttonWidth + gap),
                     rowTop, buttonWidth, buttonHeight,
-                    Text.literal(fitText(boost.label(), Math.round((buttonWidth - 8) / BOOST_TEXT_SCALE))),
+                    Component.literal(fitText(boost.label(), Math.round((buttonWidth - 8) / BOOST_TEXT_SCALE))),
                     () -> toggleAbilityBoost(boost.id()))
                     .setSelected(selected)
                     .setSelectedBorderHighlight()
                     .setTextScale(BOOST_TEXT_SCALE)
                     .setHoverLines(List.of(
-                            Text.literal(boost.label()),
-                            Text.literal(boost.effect()).formatted(Formatting.GRAY))));
+                            Component.literal(boost.label()),
+                            Component.literal(boost.effect()).withStyle(ChatFormatting.GRAY))));
         }
     }
 
@@ -1430,7 +1432,7 @@ public final class BuilderScreen extends PlannerScreen {
         if (!selectedAbilityBoosts.remove(id)) selectedAbilityBoosts.add(id);
         invalidateStats();
         commitBuildChange();
-        rebuildWidgets();
+        rebuildPlannerWidgets();
     }
 
     private void buildPowderSpecialWidgets(int top, int bottom, int width) {
@@ -1442,9 +1444,9 @@ public final class BuilderScreen extends PlannerScreen {
             BuildBoosts.PowderSpecial special = BuildBoosts.POWDER_SPECIALS.get(index);
             addDynamic(new ThemedButton(
                     MARGIN + 5 + index * (tabWidth + tabGap), top, tabWidth, 25,
-                    Text.literal(special.element()), () -> {
+                    Component.literal(special.element()), () -> {
                         selectedPowderElement = element;
-                        rebuildWidgets();
+                        rebuildPlannerWidgets();
                     }).setSelected(selectedPowderElement == index)
                     .setSelectedBorderHighlight()
                     .setTextScale(BOOST_TEXT_SCALE)
@@ -1455,7 +1457,7 @@ public final class BuilderScreen extends PlannerScreen {
         int labelHeight = 32;
         ThemedButton activeLabel = new ThemedButton(
                 MARGIN + 5, contentTop, width, labelHeight,
-                Text.literal(special.name() + " (Active)"), () -> {}).setTextScale(BOOST_TEXT_SCALE);
+                Component.literal(special.name() + " (Active)"), () -> {}).setTextScale(BOOST_TEXT_SCALE);
         activeLabel.setEnabled(false);
         addDynamic(activeLabel.setTextColor(elementColors[selectedPowderElement]));
         int levelTop = contentTop + labelHeight + 10;
@@ -1466,7 +1468,7 @@ public final class BuilderScreen extends PlannerScreen {
             boolean selected = selectedPowderSpecials.getOrDefault(special.name(), 0) == level;
             addDynamic(new ThemedButton(
                     MARGIN + 5 + (level - 1) * (levelWidth + levelGap), levelTop,
-                    levelWidth, 34, Text.literal("Lv." + level),
+                    levelWidth, 34, Component.literal("Lv." + level),
                     () -> setPowderSpecial(special.name(), selectedLevel))
                     .setTextScale(BOOST_TEXT_SCALE)
                     .setSelectedBorderHighlight()
@@ -1474,20 +1476,20 @@ public final class BuilderScreen extends PlannerScreen {
         }
         ThemedButton passiveLabel = new ThemedButton(
                 MARGIN + 5, levelTop + 45, width, 32,
-                Text.literal(special.passive() + " (Passive)"), () -> {}).setTextScale(BOOST_TEXT_SCALE);
+                Component.literal(special.passive() + " (Passive)"), () -> {}).setTextScale(BOOST_TEXT_SCALE);
         passiveLabel.setEnabled(false);
         addDynamic(passiveLabel.setTextColor(elementColors[selectedPowderElement]));
         int sliderY = levelTop + 88;
         ThemedButton damageLabel = new ThemedButton(
                 MARGIN + 5, Math.min(bottom - 22, sliderY + 27), width, 20,
-                Text.literal(powderDamageLabel(selectedPowderElement)), () -> {}).setTextScale(BOOST_TEXT_SCALE);
+                Component.literal(powderDamageLabel(selectedPowderElement)), () -> {}).setTextScale(BOOST_TEXT_SCALE);
         damageLabel.setEnabled(false);
         addDynamic(damageLabel);
         int element = selectedPowderElement;
         PlannerSlider slider = new PlannerSlider(MARGIN + 5, sliderY, width, 24,
                 () -> powderDamageBoosts[element], () -> POWDER_DAMAGE_CAPS[element], next -> {
                     powderDamageBoosts[element] = next;
-                    damageLabel.setMessage(Text.literal(powderDamageLabel(element)));
+                    damageLabel.setMessage(Component.literal(powderDamageLabel(element)));
                     invalidateStats();
                     saveWorkspace();
                 });
@@ -1510,7 +1512,7 @@ public final class BuilderScreen extends PlannerScreen {
         }
         invalidateStats();
         commitBuildChange();
-        rebuildWidgets();
+        rebuildPlannerWidgets();
     }
 
     private void buildRaidBuffWidgets(int top, int bottom, int width) {
@@ -1520,10 +1522,10 @@ public final class BuilderScreen extends PlannerScreen {
             BuildBoosts.Raid raid = BuildBoosts.RAIDS.get(index);
             addDynamic(new ThemedButton(
                     MARGIN + 5 + index * (raidWidth + raidGap), top, raidWidth, 20,
-                    Text.literal(raid.label()),
+                    Component.literal(raid.label()),
                     () -> {
                         selectedRaid = raid.id();
-                        rebuildWidgets();
+                        rebuildPlannerWidgets();
                     }).setSelected(raid.id().equals(selectedRaid))
                     .setSelectedBorderHighlight().setTextScale(BOOST_TEXT_SCALE));
         }
@@ -1539,7 +1541,7 @@ public final class BuilderScreen extends PlannerScreen {
             int tierLabelWidth = 46;
             ThemedButton tierLabel = new ThemedButton(
                     MARGIN + 5, tierY, tierLabelWidth, tierHeight,
-                    Text.literal("Tier " + (tier + 1)), () -> {}).setTextScale(1.1F);
+                    Component.literal("Tier " + (tier + 1)), () -> {}).setTextScale(1.1F);
             tierLabel.setEnabled(false);
             addDynamic(tierLabel);
             int buttonGap = 3;
@@ -1552,7 +1554,7 @@ public final class BuilderScreen extends PlannerScreen {
                 addDynamic(new ThemedButton(
                         MARGIN + 5 + tierLabelWidth + 5 + index % columns * (buttonWidth + buttonGap),
                         tierY + index / columns * (buttonHeight + buttonGap), buttonWidth, buttonHeight,
-                        Text.literal(fitText(buff, Math.round((buttonWidth - 8) / BOOST_TEXT_SCALE))),
+                        Component.literal(fitText(buff, Math.round((buttonWidth - 8) / BOOST_TEXT_SCALE))),
                         () -> toggleRaidBuff(raid, selectedTier, buff))
                         .setSelected(selected).setSelectedBorderHighlight()
                         .setTextScale(BOOST_TEXT_SCALE)
@@ -1561,18 +1563,18 @@ public final class BuilderScreen extends PlannerScreen {
         }
     }
 
-    private static List<Text> raidBuffTooltip(String buff) {
-        List<Text> lines = new ArrayList<>();
-        lines.add(Text.literal(buff));
-        lines.add(Text.empty());
+    private static List<Component> raidBuffTooltip(String buff) {
+        List<Component> lines = new ArrayList<>();
+        lines.add(Component.literal(buff));
+        lines.add(Component.empty());
         List<BuildBoosts.RaidEffect> effects = BuildBoosts.raidEffects(buff);
         if (effects.isEmpty()) {
-            lines.add(Text.literal("No effect data available.").formatted(Formatting.GRAY));
+            lines.add(Component.literal("No effect data available.").withStyle(ChatFormatting.GRAY));
         } else {
             for (BuildBoosts.RaidEffect effect : effects) {
-                lines.add(Text.literal(effect.value() + " ").formatted(
-                                effect.rawValue() < 0 ? Formatting.RED : Formatting.GREEN)
-                        .append(Text.literal(effect.label()).formatted(Formatting.GRAY)));
+                lines.add(Component.literal(effect.value() + " ").withStyle(
+                                effect.rawValue() < 0 ? ChatFormatting.RED : ChatFormatting.GREEN)
+                        .append(Component.literal(effect.label()).withStyle(ChatFormatting.GRAY)));
             }
         }
         return List.copyOf(lines);
@@ -1582,7 +1584,7 @@ public final class BuilderScreen extends PlannerScreen {
         if (selectedRaidBuffs.remove(buff)) {
             invalidateStats();
             commitBuildChange();
-            rebuildWidgets();
+            rebuildPlannerWidgets();
             return;
         }
         boolean otherRaidActive = BuildBoosts.RAIDS.stream()
@@ -1596,7 +1598,7 @@ public final class BuilderScreen extends PlannerScreen {
         selectedRaid = raid.id();
         invalidateStats();
         commitBuildChange();
-        rebuildWidgets();
+        rebuildPlannerWidgets();
     }
 
     private void setAbilityTreeVisible(boolean visible) {
@@ -1607,14 +1609,14 @@ public final class BuilderScreen extends PlannerScreen {
         if (abilityTreeVisible) {
             AbilityTreeDatabase.getInstance().loadAsync(selectedClass);
         }
-        rebuildWidgets();
+        rebuildPlannerWidgets();
     }
 
     private void selectStatsView(StatsView view) {
         if (statsView == view) return;
         statsView = view;
         summaryScroll.jump(0.0F);
-        rebuildWidgets();
+        rebuildPlannerWidgets();
     }
 
     private void buildAbilityTreeWidgets(Layout layout) {
@@ -1629,7 +1631,7 @@ public final class BuilderScreen extends PlannerScreen {
         int gap = PANEL_CONTROL_GAP;
         int buttonWidth = (toolbarWidth - gap * 3) / 4;
         addDynamic(new ThemedButton(
-                toolbarX, toolbarY, buttonWidth, SECONDARY_BUTTON_HEIGHT, Text.literal("Reset Tree"), () -> {
+                toolbarX, toolbarY, buttonWidth, SECONDARY_BUTTON_HEIGHT, Component.literal("Reset Tree"), () -> {
                     abilityTreeState.reset(selectedClass);
                     abilityTreeNotices = List.of();
                     abilityTreeNoticeNodeIds = Set.of();
@@ -1640,15 +1642,15 @@ public final class BuilderScreen extends PlannerScreen {
                 }).setTextScale(SECONDARY_BUTTON_TEXT_SCALE));
         addDynamic(new ThemedButton(
                 toolbarX + buttonWidth + gap, toolbarY, buttonWidth, SECONDARY_BUTTON_HEIGHT,
-                Text.literal("Copy Tree"), this::copyAbilityTree)
+                Component.literal("Copy Tree"), this::copyAbilityTree)
                 .setTextScale(SECONDARY_BUTTON_TEXT_SCALE));
         addDynamic(new ThemedButton(
                 toolbarX + (buttonWidth + gap) * 2, toolbarY, buttonWidth, SECONDARY_BUTTON_HEIGHT,
-                Text.literal("Paste Tree"), this::pasteAbilityTree)
+                Component.literal("Paste Tree"), this::pasteAbilityTree)
                 .setTextScale(SECONDARY_BUTTON_TEXT_SCALE));
         loadTreeButton = new ThemedButton(
                 toolbarX + (buttonWidth + gap) * 3, toolbarY, buttonWidth, SECONDARY_BUTTON_HEIGHT,
-                Text.literal("Load Tree"), () -> TreeLoader.loadAbilityTree(
+                Component.literal("Load Tree"), () -> TreeLoader.loadAbilityTree(
                         selectedClass.apiName(), Set.copyOf(abilityTreeState.selected(selectedClass))))
                 .setTextScale(SECONDARY_BUTTON_TEXT_SCALE);
         updateLoadTreeButton();
@@ -1672,9 +1674,9 @@ public final class BuilderScreen extends PlannerScreen {
         abilityTreeWidget.setSearchActive(!abilityTreeSearch.isBlank());
         addDynamicField(treeSearchField);
         abilityTreeWarningDismissButton = new ThemedButton(
-                0, 0, 14, 12, Text.literal("x"), this::dismissAbilityTreeWarnings);
+                0, 0, 14, 12, Component.literal("x"), this::dismissAbilityTreeWarnings);
         abilityTreeWarningDismissButton.setVisible(false);
-        abilityTreeWarningDismissButton.setHoverText(Text.literal("Ignore warnings"));
+        abilityTreeWarningDismissButton.setHoverText(Component.literal("Ignore warnings"));
         addDynamic(abilityTreeWarningDismissButton);
 
         int sidebarButtonInset = 6;
@@ -1686,11 +1688,11 @@ public final class BuilderScreen extends PlannerScreen {
         addDynamic(new ThemedButton(
                 treeLayout.sidebarX() + sidebarButtonInset, sidebarButtonY,
                 sidebarButtonWidth, sidebarButtonHeight,
-                Text.literal("Save Tree"), () -> openAbilityPresetOverlay(AbilityPresetOverlay.SAVE)));
+                Component.literal("Save Tree"), () -> openAbilityPresetOverlay(AbilityPresetOverlay.SAVE)));
         addDynamic(new ThemedButton(
                 treeLayout.sidebarX() + sidebarButtonInset + sidebarButtonWidth + sidebarButtonGap,
                 sidebarButtonY, sidebarButtonWidth, sidebarButtonHeight,
-                Text.literal("Saved Trees"), () -> openAbilityPresetOverlay(AbilityPresetOverlay.SAVED)));
+                Component.literal("Saved Trees"), () -> openAbilityPresetOverlay(AbilityPresetOverlay.SAVED)));
         if (abilityPresetOverlay != AbilityPresetOverlay.NONE) {
             buildAbilityPresetOverlay();
         }
@@ -1717,7 +1719,7 @@ public final class BuilderScreen extends PlannerScreen {
     }
 
     private void copyAbilityTree() {
-        if (client == null) return;
+        if (minecraft == null) return;
         AbilityTreeDefinition definition = AbilityTreeDatabase.getInstance().get(selectedClass);
         if (definition == null) {
             setAbilityTreeWarning("Ability tree is still loading");
@@ -1726,7 +1728,7 @@ public final class BuilderScreen extends PlannerScreen {
         try {
             WynnBuilderTreeCodec.EncodeResult encoded = WynnBuilderTreeCodec.encodeBestEffort(
                     definition, abilityTreeState.selected(selectedClass));
-            client.keyboard.setClipboard(encoded.hash());
+            minecraft.keyboardHandler.setClipboard(encoded.hash());
             abilityTreeNotices = encoded.skippedAbilities().isEmpty()
                     ? List.of()
                     : List.of("Copy skipped incompatible abilities: "
@@ -1742,7 +1744,7 @@ public final class BuilderScreen extends PlannerScreen {
     }
 
     private void pasteAbilityTree() {
-        if (client == null) return;
+        if (minecraft == null) return;
         AbilityTreeDefinition definition = AbilityTreeDatabase.getInstance().get(selectedClass);
         if (definition == null) {
             setAbilityTreeWarning("Ability tree is still loading");
@@ -1750,7 +1752,7 @@ public final class BuilderScreen extends PlannerScreen {
         }
         try {
             AbilityTreeState.SelectionResult result = abilityTreeState.importTree(
-                    definition, client.keyboard.getClipboard(), level);
+                    definition, minecraft.keyboardHandler.getClipboard(), level);
             if (result.changed()) {
                 abilityTreeNotices = List.of();
                 abilityTreeNoticeNodeIds = Set.of();
@@ -1792,13 +1794,13 @@ public final class BuilderScreen extends PlannerScreen {
     private void openAbilityPresetOverlay(AbilityPresetOverlay overlay) {
         abilityPresetOverlay = overlay;
         abilityPresetScroll.jump(0.0F);
-        rebuildWidgets();
+        rebuildPlannerWidgets();
     }
 
     private void closeAbilityPresetOverlay() {
         abilityPresetOverlay = AbilityPresetOverlay.NONE;
         abilityPresetScroll.jump(0.0F);
-        rebuildWidgets();
+        rebuildPlannerWidgets();
     }
 
     private void buildAbilityPresetOverlay() {
@@ -1822,7 +1824,7 @@ public final class BuilderScreen extends PlannerScreen {
                 panel.x() + ABILITY_PRESET_PADDING,
                 panel.y() + panel.height() - ABILITY_PRESET_PADDING - ABILITY_PRESET_BUTTON_HEIGHT,
                 120, ABILITY_PRESET_BUTTON_HEIGHT,
-                Text.literal(abilityPresetOverlay == AbilityPresetOverlay.SAVE ? "Close" : "Back"),
+                Component.literal(abilityPresetOverlay == AbilityPresetOverlay.SAVE ? "Close" : "Back"),
                 this::closeAbilityPresetOverlay)
                 .setTextScale(ABILITY_PRESET_TEXT_SCALE));
         if (abilityPresetOverlay == AbilityPresetOverlay.SAVE) {
@@ -1841,10 +1843,19 @@ public final class BuilderScreen extends PlannerScreen {
                     panel.x() + panel.width() - ABILITY_PRESET_PADDING - 120,
                     panel.y() + panel.height() - ABILITY_PRESET_PADDING - ABILITY_PRESET_BUTTON_HEIGHT,
                     120, ABILITY_PRESET_BUTTON_HEIGHT,
-                    Text.literal("Save"), () -> saveAbilityPreset(abilityPresetNameField))
+                    Component.literal("Save"), () -> saveAbilityPreset(abilityPresetNameField))
                     .setTextScale(ABILITY_PRESET_TEXT_SCALE));
             return;
         }
+
+        int importWidth = 210;
+        addAbilityPresetButton(new ThemedButton(
+                panel.x() + panel.width() - ABILITY_PRESET_PADDING - importWidth,
+                panel.y() + panel.height() - ABILITY_PRESET_PADDING - ABILITY_PRESET_BUTTON_HEIGHT,
+                importWidth, ABILITY_PRESET_BUTTON_HEIGHT,
+                Component.literal("Import Legacy Trees"), this::importLegacyTrees)
+                .setTextScale(ABILITY_PRESET_TEXT_SCALE)
+                .setHoverText(Component.literal("Import trees for all classes without replacing existing presets.")));
 
         int listHeight = panel.height() - ABILITY_PRESET_PADDING * 3 - ABILITY_PRESET_BUTTON_HEIGHT;
         abilityPresetList = new AbilityPresetListWidget(
@@ -1879,21 +1890,43 @@ public final class BuilderScreen extends PlannerScreen {
         }
     }
 
+    private void importLegacyTrees() {
+        abilityTreeStatus = "";
+        CompletableFuture.supplyAsync(SavedAbilityTreeManager.getInstance()::importLegacyTrees)
+                .whenCompleteAsync((saved, error) -> {
+                    if (minecraft.gui.screen() != this || abilityPresetOverlay != AbilityPresetOverlay.SAVED) return;
+                    if (error != null || !saved) setAbilityTreeStatus("Could not import legacy trees");
+                    openAbilityPresetOverlay(AbilityPresetOverlay.SAVED);
+                }, minecraft);
+    }
+
     private void equipAbilityPreset(SavedAbilityTree preset) {
         AbilityTreeDefinition definition = AbilityTreeDatabase.getInstance().get(selectedClass);
         if (definition == null) {
             setAbilityTreeStatus("Ability tree is still loading");
             return;
         }
+        Set<String> nodes = new LinkedHashSet<>(preset.selectedNodes());
+        if (selectedClass == CharacterClass.ARCHER && definition.nodes().containsKey("frenzyAbility")
+                && nodes.remove("hitToRename")) {
+            nodes.add("frenzyAbility");
+        }
+        boolean missing = nodes.retainAll(definition.nodes().keySet());
+        if (missing && nodes.isEmpty()) {
+            setAbilityTreeStatus("None of these abilities are available anymore");
+            return;
+        }
         String encoded = "wq-atree:1:" + selectedClass.apiName() + ":"
-                + preset.selectedNodes().stream().sorted().collect(Collectors.joining(","));
+                + nodes.stream().sorted().collect(Collectors.joining(","));
         AbilityTreeState.SelectionResult result = abilityTreeState.importTree(
                 definition, encoded, level);
         if (result.changed()) {
             invalidateStats();
             commitBuildChange();
+            dismissAbilityTreeWarnings();
+            if (missing) setAbilityTreeWarning("Some saved abilities are no longer available and were skipped.");
+            else setAbilityTreeStatus("Tree preset equipped");
             closeAbilityPresetOverlay();
-            setAbilityTreeStatus("Tree preset equipped");
         } else {
             setAbilityTreeStatus(result.message());
         }
@@ -1903,7 +1936,7 @@ public final class BuilderScreen extends PlannerScreen {
         if (!SavedAbilityTreeManager.getInstance().remove(preset)) {
             setAbilityTreeStatus("Could not remove tree preset");
         }
-        rebuildWidgets();
+        rebuildPlannerWidgets();
     }
 
     private AbilityPresetPanel abilityPresetPanel() {
@@ -1925,23 +1958,23 @@ public final class BuilderScreen extends PlannerScreen {
     }
 
     private void openSaveBuild() {
-        if (client == null) {
+        if (minecraft == null) {
             return;
         }
-        client.setScreen(new SaveBuildScreen(this, selectedClass));
+        minecraft.gui.setScreen(new SaveBuildScreen(this, selectedClass));
     }
 
     private void openSavedBuilds() {
-        if (client != null) {
-            client.setScreen(new SavedBuildsScreen(this));
+        if (minecraft != null) {
+            minecraft.gui.setScreen(new SavedBuildsScreen(this));
         }
     }
 
     private void importWynnBuilderLink() {
-        if (client == null) return;
+        if (minecraft == null) return;
         noticeSource = NoticeSource.IMPORT;
         try {
-            WynnBuilderLinkImporter.Result imported = WynnBuilderLinkImporter.importLink(client.keyboard.getClipboard());
+            WynnBuilderLinkImporter.Result imported = WynnBuilderLinkImporter.importLink(minecraft.keyboardHandler.getClipboard());
             loadBuild(imported.build());
             abilityTreeNotices = imported.warnings();
             AbilityTreeDefinition definition = AbilityTreeDatabase.getInstance().get(selectedClass);
@@ -1959,7 +1992,7 @@ public final class BuilderScreen extends PlannerScreen {
         AbilityTreeDefinition definition = AbilityTreeDatabase.getInstance().get(selectedClass);
         abilityTreeNoticeNodeIds = definition == null
                 ? Set.of() : nodeIdsMentionedInWarnings(definition, abilityTreeNotices);
-        rebuildWidgets();
+        rebuildPlannerWidgets();
     }
 
     private void openInWynnBuilder() {
@@ -1977,11 +2010,11 @@ public final class BuilderScreen extends PlannerScreen {
     }
 
     private void copyWynnBuilderLink() {
-        if (client == null) return;
+        if (minecraft == null) return;
         noticeSource = NoticeSource.BROWSER;
         try {
             EncodedBuild encoded = encodeCurrentBuild();
-            client.keyboard.setClipboard(encoded.shareUrl());
+            minecraft.keyboardHandler.setClipboard(encoded.shareUrl());
             abilityTreeNotices = encoded.warnings();
             abilityTreeNoticeNodeIds = encoded.warningNodeIds();
             notice = "";
@@ -2119,7 +2152,7 @@ public final class BuilderScreen extends PlannerScreen {
         restorePendingBuild();
         if (pendingBuild == null) commitBuildChange();
         else saveWorkspace();
-        rebuildWidgets();
+        rebuildPlannerWidgets();
     }
 
     private void applyBuild(SavedBuild build) {
@@ -2311,8 +2344,8 @@ public final class BuilderScreen extends PlannerScreen {
                     tabName, abilityClass == null ? CharacterClass.ARCHER : abilityClass, true));
         }
         String error = workspace.error();
-        if (!error.isEmpty() && !error.equals(notifiedWorkspaceError) && client != null && client.player != null) {
-            client.player.sendMessage(Text.literal(error).formatted(Formatting.RED), false);
+        if (!error.isEmpty() && !error.equals(notifiedWorkspaceError) && minecraft != null && minecraft.player != null) {
+            minecraft.player.sendSystemMessage(Component.literal(error).withStyle(ChatFormatting.RED));
         }
         notifiedWorkspaceError = error;
     }
@@ -2360,7 +2393,7 @@ public final class BuilderScreen extends PlannerScreen {
         lastHistoryState = historySnapshot();
         notice = "";
         saveWorkspace();
-        rebuildWidgets();
+        rebuildPlannerWidgets();
     }
 
     private void pushHistory(Deque<SavedBuild> history, SavedBuild state) {
@@ -2391,8 +2424,8 @@ public final class BuilderScreen extends PlannerScreen {
         int resetX = classX - resetWidth - 6;
         int levelFieldWidth = 40;
         int levelFieldX = resetX - levelFieldWidth - 6;
-        Text levelLabelText = Text.literal("Level");
-        int levelLabelX = levelFieldX - textRenderer.getWidth(levelLabelText) - 6;
+        Component levelLabelText = Component.literal("Level");
+        int levelLabelX = levelFieldX - font.width(levelLabelText) - 6;
         int nameX = MARGIN + 10;
         TextInputWidget nameField = textInput(
                 nameX, headerY, levelLabelX - nameX - 6, HEADER_CONTROL_HEIGHT, "Tab name");
@@ -2409,9 +2442,9 @@ public final class BuilderScreen extends PlannerScreen {
         nameField.setOnBlur(ignored -> commitBuildChange());
         addDynamicField(nameField);
 
-        TextWidget levelLabel = new TextWidget(levelLabelText, this.textRenderer);
+        StringWidget levelLabel = new StringWidget(levelLabelText, this.font);
         levelLabel.setPosition(levelLabelX, headerY + 8);
-        dynamicLabels.add(this.addDrawableChild(levelLabel));
+        dynamicLabels.add(this.addRenderableWidget(levelLabel));
         TextInputWidget levelField = textInput(
                 levelFieldX, headerY, levelFieldWidth, HEADER_CONTROL_HEIGHT, "Level");
         levelField.setMaxLength(3);
@@ -2435,9 +2468,9 @@ public final class BuilderScreen extends PlannerScreen {
         addDynamicField(levelField);
         addDynamic(new ThemedButton(
                 resetX, headerY, resetWidth, HEADER_CONTROL_HEIGHT,
-                Text.literal("Reset Build"), this::resetBuild)
+                Component.literal("Reset Build"), this::resetBuild)
                 .setTextScale(1.1F)
-                .setHoverText(Text.of("You can always use ctrl + z to undo, in case you clicked this accidentally")));
+                .setHoverText(Component.nullToEmpty("You can always use ctrl + z to undo, in case you clicked this accidentally")));
 
         classSelector = new ClassSelectorWidget(
                 classX, headerY, classWidth, HEADER_CONTROL_HEIGHT);
@@ -2464,7 +2497,7 @@ public final class BuilderScreen extends PlannerScreen {
         skillPointSuccess = "";
         tabName = workspace.defaultBuildName(toolTabId);
         commitBuildChange();
-        rebuildWidgets();
+        rebuildPlannerWidgets();
     }
 
     String toolTabId() { return toolTabId; }
@@ -2496,7 +2529,7 @@ public final class BuilderScreen extends PlannerScreen {
                 restorePendingBuild();
                 if (pendingBuild == null) {
                     commitBuildChange();
-                    rebuildWidgets();
+                    rebuildPlannerWidgets();
                 }
             }
             saveWorkspace();
@@ -2509,13 +2542,13 @@ public final class BuilderScreen extends PlannerScreen {
         boolean canLoadTree = activeClass == selectedClass;
         loadTreeButton.setEnabled(canLoadTree);
         if (canLoadTree) {
-            loadTreeButton.setHoverText(Text.literal("Load this ability tree onto your active "
+            loadTreeButton.setHoverText(Component.literal("Load this ability tree onto your active "
                     + selectedClass.displayName() + " class."));
         } else if (activeClass == CharacterClass.UNKNOWN) {
-            loadTreeButton.setHoverText(Text.literal("Only available while playing "
+            loadTreeButton.setHoverText(Component.literal("Only available while playing "
                     + selectedClass.displayName() + ". Your active class could not be detected."));
         } else {
-            loadTreeButton.setHoverText(Text.literal("Only available while playing "
+            loadTreeButton.setHoverText(Component.literal("Only available while playing "
                     + selectedClass.displayName() + ". You are currently playing "
                     + activeClass.displayName() + "."));
         }
@@ -2635,8 +2668,8 @@ public final class BuilderScreen extends PlannerScreen {
     }
 
     @Override
-    public boolean mouseClicked(Click click, boolean doubled) {
-        Click logical = logicalClick(click);
+    public boolean mouseClicked(MouseButtonEvent click, boolean doubled) {
+        MouseButtonEvent logical = logicalClick(click);
         clearUiFocus();
         if (pendingBuild != null) {
             return super.mouseClicked(click, doubled);
@@ -2650,7 +2683,7 @@ public final class BuilderScreen extends PlannerScreen {
         if (abilityPresetOverlay != AbilityPresetOverlay.NONE) {
             return super.mouseClicked(click, doubled);
         }
-        if (pickerOpen() && logical.button() == 0) {
+        if (pickerOpen() && InputUtils.button(logical.button()) == 0) {
             int pickerWidth = pickerWidth();
             int pickerHeight = pickerHeight();
             int left = (this.width - pickerWidth) / 2;
@@ -2661,19 +2694,19 @@ public final class BuilderScreen extends PlannerScreen {
                     craftedSelectionOpen = false;
                 } else closePicker();
                 MinecraftUtils.playSoundUI(SoundEvents.UI_BUTTON_CLICK.value());
-                rebuildWidgets();
+                rebuildPlannerWidgets();
                 return true;
             }
         }
         if (!pickerOpen() && classSelector != null
-                && classSelector.mouseClicked(logical.x(), logical.y(), logical.button())) return true;
-        if (!pickerOpen() && logical.button() == 0) {
+                && classSelector.mouseClicked(logical.x(), logical.y(), InputUtils.button(logical.button()))) return true;
+        if (!pickerOpen() && InputUtils.button(logical.button()) == 0) {
             if (abilityTreeVisible
-                    && (abilityTreeScrollbar.mouseClicked(logical.x(), logical.y(), logical.button())
-                    || abilitySidebarScrollbar.mouseClicked(logical.x(), logical.y(), logical.button()))) return true;
+                    && (abilityTreeScrollbar.mouseClicked(logical.x(), logical.y(), InputUtils.button(logical.button()))
+                    || abilitySidebarScrollbar.mouseClicked(logical.x(), logical.y(), InputUtils.button(logical.button())))) return true;
             if (!abilityTreeVisible
-                    && (summaryScrollbar.mouseClicked(logical.x(), logical.y(), logical.button())
-                    || damageScrollbar.mouseClicked(logical.x(), logical.y(), logical.button()))) return true;
+                    && (summaryScrollbar.mouseClicked(logical.x(), logical.y(), InputUtils.button(logical.button()))
+                    || damageScrollbar.mouseClicked(logical.x(), logical.y(), InputUtils.button(logical.button())))) return true;
             Layout layout = layout();
             for (BuildSlot slot : BuildSlot.values()) {
                 SlotPosition position = slotPosition(layout, slot);
@@ -2715,61 +2748,61 @@ public final class BuilderScreen extends PlannerScreen {
     }
 
     @Override
-    public boolean mouseDragged(Click click, double deltaX, double deltaY) {
+    public boolean mouseDragged(MouseButtonEvent click, double deltaX, double deltaY) {
         if (abilityPresetOverlay != AbilityPresetOverlay.NONE) {
             return super.mouseDragged(click, deltaX, deltaY);
         }
-        Click logical = logicalClick(click);
+        MouseButtonEvent logical = logicalClick(click);
         if (abilityTreeVisible && (abilityTreeScrollbar.mouseDragged(
-                logical.x(), logical.y(), logical.button(), deltaX / matrixScale, deltaY / matrixScale)
+                logical.x(), logical.y(), InputUtils.button(logical.button()), deltaX / matrixScale, deltaY / matrixScale)
                 || abilitySidebarScrollbar.mouseDragged(
-                logical.x(), logical.y(), logical.button(), deltaX / matrixScale, deltaY / matrixScale))) return true;
-        if (!abilityTreeVisible && (summaryScrollbar.mouseDragged(logical.x(), logical.y(), logical.button(),
+                logical.x(), logical.y(), InputUtils.button(logical.button()), deltaX / matrixScale, deltaY / matrixScale))) return true;
+        if (!abilityTreeVisible && (summaryScrollbar.mouseDragged(logical.x(), logical.y(), InputUtils.button(logical.button()),
                 deltaX / matrixScale, deltaY / matrixScale)
-                || damageScrollbar.mouseDragged(logical.x(), logical.y(), logical.button(),
+                || damageScrollbar.mouseDragged(logical.x(), logical.y(), InputUtils.button(logical.button()),
                 deltaX / matrixScale, deltaY / matrixScale))) return true;
         return super.mouseDragged(click, deltaX, deltaY);
     }
 
     @Override
-    public boolean mouseReleased(Click click) {
+    public boolean mouseReleased(MouseButtonEvent click) {
         if (abilityPresetOverlay != AbilityPresetOverlay.NONE) {
             return super.mouseReleased(click);
         }
-        Click logical = logicalClick(click);
+        MouseButtonEvent logical = logicalClick(click);
         if (abilityTreeVisible
-                && (abilityTreeScrollbar.mouseReleased(logical.x(), logical.y(), logical.button())
-                || abilitySidebarScrollbar.mouseReleased(logical.x(), logical.y(), logical.button()))) return true;
+                && (abilityTreeScrollbar.mouseReleased(logical.x(), logical.y(), InputUtils.button(logical.button()))
+                || abilitySidebarScrollbar.mouseReleased(logical.x(), logical.y(), InputUtils.button(logical.button())))) return true;
         if (!abilityTreeVisible
-                && (summaryScrollbar.mouseReleased(logical.x(), logical.y(), logical.button())
-                || damageScrollbar.mouseReleased(logical.x(), logical.y(), logical.button()))) return true;
+                && (summaryScrollbar.mouseReleased(logical.x(), logical.y(), InputUtils.button(logical.button()))
+                || damageScrollbar.mouseReleased(logical.x(), logical.y(), InputUtils.button(logical.button())))) return true;
         return super.mouseReleased(click);
     }
 
     @Override
-    public boolean keyPressed(KeyInput input) {
-        boolean control = (input.modifiers() & GLFW.GLFW_MOD_CONTROL) != 0;
-        if (control && matchesPrintableKey(input, GLFW.GLFW_KEY_Z, "z")) {
+    public boolean keyPressed(KeyEvent input) {
+        boolean control = (input.modifiers() & InputConstants.MOD_CONTROL) != 0;
+        if (control && matchesPrintableKey(input, InputConstants.KEY_Z, "z")) {
             undoBuildChange();
             return true;
         }
-        if (control && matchesPrintableKey(input, GLFW.GLFW_KEY_Y, "y")) {
+        if (control && matchesPrintableKey(input, InputConstants.KEY_Y, "y")) {
             redoBuildChange();
             return true;
         }
         if (abilityPresetOverlay != AbilityPresetOverlay.NONE
-                && input.key() == GLFW.GLFW_KEY_ESCAPE) {
+                && input.key() == InputConstants.KEY_ESCAPE) {
             closeAbilityPresetOverlay();
             return true;
         }
         if (pickerOpen()) {
-            if (input.key() == GLFW.GLFW_KEY_ESCAPE) {
+            if (input.key() == InputConstants.KEY_ESCAPE) {
                 if (craftedSelectionOpen) craftedSelectionOpen = false;
                 else closePicker();
-                rebuildWidgets();
+                rebuildPlannerWidgets();
                 return true;
             }
-            if ((input.key() == GLFW.GLFW_KEY_ENTER || input.key() == GLFW.GLFW_KEY_KP_ENTER)
+            if ((input.key() == InputConstants.KEY_RETURN || input.key() == InputConstants.KEY_NUMPADENTER)
                     && pickerList != null) {
                 pickerList.chooseFirst();
                 return true;
@@ -2778,13 +2811,13 @@ public final class BuilderScreen extends PlannerScreen {
         return super.keyPressed(input);
     }
 
-    private static boolean matchesPrintableKey(KeyInput input, int fallbackKey, String name) {
-        String keyName = GLFW.glfwGetKeyName(input.key(), input.scancode());
+    private static boolean matchesPrintableKey(KeyEvent input, int fallbackKey, String name) {
+        String keyName = InputConstants.Type.KEYBOARD.getOrCreate(input.key()).getDisplayName().getString();
         return keyName == null ? input.key() == fallbackKey : keyName.equalsIgnoreCase(name);
     }
 
     @Override
-    protected void drawPlannerContent(DrawContext context, int mouseX, int mouseY, float delta) {
+    protected void drawPlannerContent(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         boolean suppressContentHover = pickerOpen()
                 || classSelector != null && classSelector.consumesHover(mouseX, mouseY);
         int contentMouseX = suppressContentHover ? -1 : mouseX;
@@ -2794,7 +2827,7 @@ public final class BuilderScreen extends PlannerScreen {
         ui.fill(0, 0, width, height, UiTheme.BACKGROUND);
         if (pendingBuild != null) {
             UiTheme.drawPanel(context, ui, MARGIN, MARGIN, this.width - MARGIN * 2, this.height - MARGIN * 2);
-            ui.drawCenteredTextWithShadow(textRenderer,
+            ui.drawCenteredTextWithShadow(font,
                     fitText(restoreError, this.width - 40), this.width / 2, this.height / 2, 0xFFFFAA55);
             renderVanillaChildren(context, contentMouseX, contentMouseY, delta);
             renderWorkspaceError(context, contentMouseX, contentMouseY, delta);
@@ -2826,7 +2859,7 @@ public final class BuilderScreen extends PlannerScreen {
     }
 
     @Override
-    protected void drawPlannerForeground(DrawContext context, int mouseX, int mouseY, float delta) {
+    protected void drawPlannerForeground(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         if (pickerOpen()) {
             ThemedButton.takePendingTooltip();
             for (ThemedButton button : pickerButtons) button.draw(context, mouseX, mouseY, delta, ui);
@@ -2847,12 +2880,12 @@ public final class BuilderScreen extends PlannerScreen {
     }
 
     private void renderArchetypeTooltip(int mouseX, int mouseY) {
-        List<Text> lines = new ArrayList<>();
-        lines.add(Text.literal(hoveredArchetype.name() + " Archetype")
-                .formatted(Formatting.BOLD)
-                .styled(style -> style.withColor(hoveredArchetype.color())));
+        List<Component> lines = new ArrayList<>();
+        lines.add(Component.literal(hoveredArchetype.name() + " Archetype")
+                .withStyle(ChatFormatting.BOLD)
+                .withStyle(style -> style.withColor(hoveredArchetype.color())));
         if (!hoveredArchetype.description().isBlank()) {
-            lines.add(Text.empty());
+            lines.add(Component.empty());
             String description = hoveredArchetype.description().trim();
             int qualifierStart = description.lastIndexOf(" (");
             String main = qualifierStart < 0 ? description : description.substring(0, qualifierStart).trim();
@@ -2863,21 +2896,21 @@ public final class BuilderScreen extends PlannerScreen {
         renderPlannerTooltip(drawContext, lines, mouseX, mouseY);
     }
 
-    private List<Text> wrapTooltipText(String value, int width, int color) {
+    private List<Component> wrapTooltipText(String value, int width, int color) {
         if (value.isBlank()) return List.of();
-        List<Text> result = new ArrayList<>();
+        List<Component> result = new ArrayList<>();
         StringBuilder line = new StringBuilder();
         for (String word : value.split("\\s+")) {
             String candidate = line.isEmpty() ? word : line + " " + word;
-            if (!line.isEmpty() && textRenderer.getWidth(candidate) > width) {
-                result.add(Text.literal(line.toString()).styled(style -> style.withColor(color)));
+            if (!line.isEmpty() && font.width(candidate) > width) {
+                result.add(Component.literal(line.toString()).withStyle(style -> style.withColor(color)));
                 line.setLength(0);
             }
             if (!line.isEmpty()) line.append(' ');
             line.append(word);
         }
         if (!line.isEmpty()) {
-            result.add(Text.literal(line.toString()).styled(style -> style.withColor(color)));
+            result.add(Component.literal(line.toString()).withStyle(style -> style.withColor(color)));
         }
         return List.copyOf(result);
     }
@@ -2889,7 +2922,7 @@ public final class BuilderScreen extends PlannerScreen {
         int left = layout.middleX + 4;
         int right = layout.rightX + layout.rightWidth - 4;
         ui.drawCenteredTextWithShadow(
-                textRenderer,
+                font,
                 abilityTreeStatus,
                 left + (right - left) / 2,
                 abilityTreeBottom(layout) - 13,
@@ -2906,31 +2939,31 @@ public final class BuilderScreen extends PlannerScreen {
         AbilityTreeDefinition.Node node = definition.nodes().get(hovered.meta.id);
         if (node == null) return;
 
-        List<Text> lines = abilityTooltipLines(definition, node);
+        List<Component> lines = abilityTooltipLines(definition, node);
         renderPlannerTooltip(drawContext, lines, mouseX, mouseY);
     }
 
-    private List<Text> abilityTooltipLines(
+    private List<Component> abilityTooltipLines(
             AbilityTreeDefinition definition,
             AbilityTreeDefinition.Node node
     ) {
-        List<Text> lines = new ArrayList<>();
-        List<Text> name = WynncraftApiHandler.parseStyledHtml(List.of(node.formattedName()));
+        List<Component> lines = new ArrayList<>();
+        List<Component> name = WynncraftApiHandler.parseStyledHtml(List.of(node.formattedName()));
         lines.add(name.isEmpty()
-                ? Text.literal(node.name()).formatted(Formatting.BOLD)
-                        .styled(style -> style.withColor(node.color()))
+                ? Component.literal(node.name()).withStyle(ChatFormatting.BOLD)
+                        .withStyle(style -> style.withColor(node.color()))
                 : name.getFirst());
         lines.addAll(WynncraftApiHandler.parseStyledHtml(abilityDescriptionLines(node)));
 
         AbilityTreeDefinition.Archetype archetype = definition.archetypes().get(node.archetype());
         if (archetype != null) {
-            lines.add(Text.empty());
-            lines.add(Text.literal(archetype.name() + " Archetype")
-                    .formatted(Formatting.BOLD)
-                    .styled(style -> style.withColor(archetype.color())));
+            lines.add(Component.empty());
+            lines.add(Component.literal(archetype.name() + " Archetype")
+                    .withStyle(ChatFormatting.BOLD)
+                    .withStyle(style -> style.withColor(archetype.color())));
         }
 
-        lines.add(Text.empty());
+        lines.add(Component.empty());
         Set<String> selected = abilityTreeState.selected(selectedClass);
         int remaining = abilityTreeState.remaining(definition, level);
         boolean alreadySelected = selected.contains(node.id());
@@ -2963,10 +2996,10 @@ public final class BuilderScreen extends PlannerScreen {
         }
         for (String lockedId : node.locks()) {
             AbilityTreeDefinition.Node locked = definition.nodes().get(lockedId);
-            lines.add(Text.literal("\u2716 ").formatted(Formatting.RED)
-                    .append(Text.literal("Blocks Ability: ").formatted(Formatting.GRAY))
-                    .append(Text.literal(locked == null ? lockedId : locked.name())
-                            .formatted(Formatting.WHITE)));
+            lines.add(Component.literal("\u2716 ").withStyle(ChatFormatting.RED)
+                    .append(Component.literal("Blocks Ability: ").withStyle(ChatFormatting.GRAY))
+                    .append(Component.literal(locked == null ? lockedId : locked.name())
+                            .withStyle(ChatFormatting.WHITE)));
         }
         return lines;
     }
@@ -2995,27 +3028,27 @@ public final class BuilderScreen extends PlannerScreen {
         return result;
     }
 
-    private MutableText abilityRequirementLine(boolean fulfilled, String label, String value) {
-        return Text.literal(fulfilled ? "\u2714 " : "\u2716 ")
-                .formatted(fulfilled ? Formatting.GREEN : Formatting.RED)
-                .append(Text.literal(label).formatted(Formatting.GRAY))
-                .append(Text.literal(value).formatted(Formatting.WHITE));
+    private MutableComponent abilityRequirementLine(boolean fulfilled, String label, String value) {
+        return Component.literal(fulfilled ? "\u2714 " : "\u2716 ")
+                .withStyle(fulfilled ? ChatFormatting.GREEN : ChatFormatting.RED)
+                .append(Component.literal(label).withStyle(ChatFormatting.GRAY))
+                .append(Component.literal(value).withStyle(ChatFormatting.WHITE));
     }
 
-    private MutableText abilityArchetypeRequirementLine(
+    private MutableComponent abilityArchetypeRequirementLine(
             boolean fulfilled,
             String label,
             int current,
             int required
     ) {
-        return Text.literal(fulfilled ? "\u2714 " : "\u2716 ")
-                .formatted(fulfilled ? Formatting.GREEN : Formatting.RED)
-                .append(Text.literal(label).formatted(Formatting.GRAY))
-                .append(Text.literal(Integer.toString(current)).formatted(Formatting.WHITE))
-                .append(Text.literal("/" + required).formatted(Formatting.GRAY));
+        return Component.literal(fulfilled ? "\u2714 " : "\u2716 ")
+                .withStyle(fulfilled ? ChatFormatting.GREEN : ChatFormatting.RED)
+                .append(Component.literal(label).withStyle(ChatFormatting.GRAY))
+                .append(Component.literal(Integer.toString(current)).withStyle(ChatFormatting.WHITE))
+                .append(Component.literal("/" + required).withStyle(ChatFormatting.GRAY));
     }
 
-    private void renderWorkspaceError(DrawContext context, int mouseX, int mouseY, float delta) {
+    private void renderWorkspaceError(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         String error = workspace.error();
         if (error.isEmpty()) return;
         workspaceErrorWidget.setMessage(fitText(error, this.width - 16));
@@ -3027,15 +3060,15 @@ public final class BuilderScreen extends PlannerScreen {
 
         private void setMessage(String message) {
             this.message = message;
-            int labelWidth = textRenderer.getWidth(message) + 8;
+            int labelWidth = font.width(message) + 8;
             setBounds((BuilderScreen.this.width - labelWidth) / 2,
                     BuilderScreen.this.height - 15, labelWidth, 13);
         }
 
         @Override
-        protected void drawContent(DrawContext context, int mouseX, int mouseY, float delta) {
+        protected void drawContent(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
             ui.fill(x, y, x + width, y + height, 0xEE000000);
-            ui.drawCenteredTextWithShadow(textRenderer, message, x + width / 2, y + 2, 0xFFFF5555);
+            ui.drawCenteredTextWithShadow(font, message, x + width / 2, y + 2, 0xFFFF5555);
         }
     }
 
@@ -3043,14 +3076,14 @@ public final class BuilderScreen extends PlannerScreen {
         if (!notice.isBlank()) {
             int left = layout.middleX + 8;
             int width = layout.rightX + layout.rightWidth - left - 8;
-            List<net.minecraft.text.OrderedText> lines = textRenderer.wrapLines(
-                    Text.literal(notice), width - 12);
+            List<net.minecraft.util.FormattedCharSequence> lines = font.split(
+                    Component.literal(notice), width - 12);
             int visibleLines = Math.min(4, lines.size());
             int height = visibleLines * 11 + 8;
             int top = this.height - MARGIN - 29 - height;
             UiTheme.drawSquarePanel(ui, left, top, width, height);
             for (int i = 0; i < visibleLines; i++) {
-                ui.drawText(textRenderer, lines.get(i), left + 6, top + 5 + i * 11,
+                ui.drawText(font, lines.get(i), left + 6, top + 5 + i * 11,
                         0xFFFFAA55, true);
             }
         }
@@ -3067,7 +3100,7 @@ public final class BuilderScreen extends PlannerScreen {
         SETS
     }
 
-    private void renderPanels(DrawContext context, Layout layout) {
+    private void renderPanels(GuiGraphicsExtractor context, Layout layout) {
         UiTheme.drawPanel(context, ui, MARGIN, layout.equipmentTop, layout.leftWidth, layout.equipmentHeight);
         UiTheme.drawPanel(context, ui, MARGIN, layout.skillTop, layout.leftWidth, layout.skillHeight);
         UiTheme.drawPanel(context, ui, MARGIN, layout.boostTop, layout.leftWidth, layout.boostHeight);
@@ -3087,7 +3120,7 @@ public final class BuilderScreen extends PlannerScreen {
     }
 
     private void renderAbilityTree(
-            DrawContext context,
+            GuiGraphicsExtractor context,
             Layout layout,
             int mouseX,
             int mouseY,
@@ -3120,7 +3153,7 @@ public final class BuilderScreen extends PlannerScreen {
         if (definition == null || classMap == null) {
             String error = AbilityTreeDatabase.getInstance().error(selectedClass);
             ui.drawCenteredTextWithShadow(
-                    textRenderer,
+                    font,
                     error.isEmpty() ? "Loading live Wynncraft ability tree..." : error,
                     left + width / 2,
                     (top + bottom) / 2,
@@ -3178,7 +3211,7 @@ public final class BuilderScreen extends PlannerScreen {
         ui.enableScissor(left, top, right, bottom);
         for (int y = startY; y < bottom; y += tileHeight) {
             ui.drawTexture(
-                    RenderPipelines.GUI_TEXTURED,
+                    GuiPipeline.TEXTURED,
                     TREE_BACKGROUND,
                     left - 24, y,
                     315, 23,
@@ -3190,7 +3223,7 @@ public final class BuilderScreen extends PlannerScreen {
     }
 
     private void renderAbilityTreeSidebar(
-            DrawContext context,
+            GuiGraphicsExtractor context,
             Layout layout,
             AbilityTreeLayout treeLayout,
             AbilityTreeDefinition definition,
@@ -3203,7 +3236,7 @@ public final class BuilderScreen extends PlannerScreen {
         int y = layout.equipmentTop + 8;
         hoveredArchetype = null;
         if (definition == null) {
-            drawAbilitySummaryCentered(Text.literal("Loading..."),
+            drawAbilitySummaryCentered(Component.literal("Loading..."),
                     x + width / 2, y, 0xFFAAAAAA);
             return;
         }
@@ -3211,7 +3244,7 @@ public final class BuilderScreen extends PlannerScreen {
         int spent = abilityTreeState.spent(definition);
         int capacity = AbilityTreeState.abilityPointsForLevel(level);
         drawLargeCenteredText(
-                Text.literal(spent + "/" + capacity + " AP").formatted(Formatting.BOLD),
+                Component.literal(spent + "/" + capacity + " AP").withStyle(ChatFormatting.BOLD),
                 x + width / 2, y, 0xFFFFFFFF);
         y += 18;
         List<AbilityTreeDefinition.Archetype> archetypes = new ArrayList<>(
@@ -3224,36 +3257,36 @@ public final class BuilderScreen extends PlannerScreen {
             int iconX = centerX - iconSize / 2;
             int count = counts.getOrDefault(archetype.id(), 0);
             ArchetypeIcon icon = archetypeIcon(archetype.name());
-            ui.drawTexture(RenderPipelines.GUI_TEXTURED, ARCHETYPE_ICONS, iconX, y,
+            ui.drawTexture(GuiPipeline.TEXTURED, ARCHETYPE_ICONS, iconX, y,
                     icon.u(), icon.v(), iconSize, iconSize, 32, 32, 96, 160);
             if (mouseX >= iconX && mouseX < iconX + iconSize
                     && mouseY >= y && mouseY < y + iconSize) {
                 hoveredArchetype = archetype;
             }
-            drawAbilitySummaryCentered(Text.literal(count + " pts"),
+            drawAbilitySummaryCentered(Component.literal(count + " pts"),
                     centerX, y + iconSize + 1, archetype.color());
             drawAbilitySummaryCentered(
-                    Text.literal(fitText(archetype.name(),
+                    Component.literal(fitText(archetype.name(),
                             Math.round((columnWidth - 4) / ABILITY_SUMMARY_TEXT_SCALE))),
                     centerX, y + iconSize + 15, archetype.color());
         }
         y += iconSize + 36;
         drawAbilitySummaryText(
-                Text.literal("Active Abilities").formatted(Formatting.BOLD),
+                Component.literal("Active Abilities").withStyle(ChatFormatting.BOLD),
                 x, y, 0xFFFFFFFF);
 
         int listTop = y + 17;
         int listBottom = abilityTreeBottom(layout) - 29;
         List<String> warnings = abilityTreeWarnings(definition, counts, capacity);
-        List<net.minecraft.text.OrderedText> importWarningLines = new ArrayList<>();
+        List<net.minecraft.util.FormattedCharSequence> importWarningLines = new ArrayList<>();
         for (String warning : abilityTreeNotices) {
-            importWarningLines.addAll(textRenderer.wrapLines(
-                    Text.literal(warning), Math.round(width / ABILITY_SUMMARY_TEXT_SCALE)));
+            importWarningLines.addAll(font.split(
+                    Component.literal(warning), Math.round(width / ABILITY_SUMMARY_TEXT_SCALE)));
         }
-        List<net.minecraft.text.OrderedText> warningLines = new ArrayList<>();
+        List<net.minecraft.util.FormattedCharSequence> warningLines = new ArrayList<>();
         for (String warning : warnings) {
-            warningLines.addAll(textRenderer.wrapLines(
-                    Text.literal(warning), Math.round(width / ABILITY_SUMMARY_TEXT_SCALE)));
+            warningLines.addAll(font.split(
+                    Component.literal(warning), Math.round(width / ABILITY_SUMMARY_TEXT_SCALE)));
         }
         List<AbilitySidebarEntry> entries = abilitySidebarEntries(
                 definition, Math.round((width - 10) / ABILITY_SUMMARY_TEXT_SCALE));
@@ -3278,10 +3311,10 @@ public final class BuilderScreen extends PlannerScreen {
         UiTheme.enableScissor(context, ui, x - 2, listTop, x + width + 2, listBottom);
         if (!abilityTreeNotices.isEmpty()) {
             drawAbilitySummaryText(
-                    Text.literal("ATree Warning!").formatted(Formatting.BOLD),
+                    Component.literal("ATree Warning!").withStyle(ChatFormatting.BOLD),
                     x, contentY, 0xFFFFAA00);
             contentY += 17;
-            for (net.minecraft.text.OrderedText warning : importWarningLines) {
+            for (net.minecraft.util.FormattedCharSequence warning : importWarningLines) {
                 drawAbilitySummaryText(warning, x, contentY, 0xFFFFCC55);
                 contentY += 14;
             }
@@ -3289,16 +3322,16 @@ public final class BuilderScreen extends PlannerScreen {
         }
         if (!warnings.isEmpty()) {
             drawAbilitySummaryText(
-                    Text.literal("ATree Error!").formatted(Formatting.BOLD),
+                    Component.literal("ATree Error!").withStyle(ChatFormatting.BOLD),
                     x, contentY, 0xFFFF5555);
             contentY += 17;
-            for (net.minecraft.text.OrderedText warning : warningLines) {
+            for (net.minecraft.util.FormattedCharSequence warning : warningLines) {
                 drawAbilitySummaryText(warning, x, contentY, 0xFFFF7777);
                 contentY += 14;
             }
             contentY += 5;
         } else if (entries.isEmpty()) {
-            drawAbilitySummaryText(Text.literal("No abilities selected"),
+            drawAbilitySummaryText(Component.literal("No abilities selected"),
                     x, contentY, 0xFF777777);
         }
         for (AbilitySidebarEntry entry : entries) {
@@ -3307,10 +3340,10 @@ public final class BuilderScreen extends PlannerScreen {
                 UiTheme.drawRoundedBox(context, ui, x, cardY, width, entry.height(),
                         UiTheme.SURFACE, entry.node().color());
                 drawAbilitySummaryText(
-                        Text.literal(entry.node().name()).formatted(Formatting.BOLD),
+                        Component.literal(entry.node().name()).withStyle(ChatFormatting.BOLD),
                         x + 5, cardY + 4, entry.node().color());
                 int textY = cardY + 19;
-                for (net.minecraft.text.OrderedText line : entry.lines()) {
+                for (net.minecraft.util.FormattedCharSequence line : entry.lines()) {
                     drawAbilitySummaryText(line, x + 5, textY, 0xFFAAAAAA);
                     textY += ABILITY_SUMMARY_LINE_HEIGHT;
                 }
@@ -3337,12 +3370,12 @@ public final class BuilderScreen extends PlannerScreen {
         List<AbilitySidebarEntry> result = new ArrayList<>();
         for (AbilityTreeDefinition.Node node : definition.nodes().values()) {
             if (!selected.contains(node.id()) || !node.sidebarAbility()) continue;
-            List<net.minecraft.text.OrderedText> wrapped = new ArrayList<>();
-            for (Text line : WynncraftApiHandler.parseStyledHtml(abilityDescriptionLines(node))) {
+            List<net.minecraft.util.FormattedCharSequence> wrapped = new ArrayList<>();
+            for (Component line : WynncraftApiHandler.parseStyledHtml(abilityDescriptionLines(node))) {
                 if (line.getString().isEmpty()) {
-                    wrapped.add(Text.empty().asOrderedText());
+                    wrapped.add(Component.empty().getVisualOrderText());
                 } else {
-                    wrapped.addAll(textRenderer.wrapLines(line, textWidth));
+                    wrapped.addAll(font.split(line, textWidth));
                 }
             }
             result.add(new AbilitySidebarEntry(node, List.copyOf(wrapped),
@@ -3353,37 +3386,37 @@ public final class BuilderScreen extends PlannerScreen {
         return abilitySidebarEntriesCache;
     }
 
-    private void drawLargeCenteredText(Text text, int x, int y, int color) {
+    private void drawLargeCenteredText(Component text, int x, int y, int color) {
         ui.pushMatrix();
         ui.translate(x, y);
         ui.scale(1.5F, 1.5F);
-        ui.drawCenteredTextWithShadow(textRenderer, text, 0, 0, color);
+        ui.drawCenteredTextWithShadow(font, text, 0, 0, color);
         ui.popMatrix();
     }
 
-    private void drawAbilitySummaryText(Text text, int x, int y, int color) {
+    private void drawAbilitySummaryText(Component text, int x, int y, int color) {
         ui.pushMatrix();
         ui.translate(x, y);
         ui.scale(ABILITY_SUMMARY_TEXT_SCALE, ABILITY_SUMMARY_TEXT_SCALE);
-        ui.drawTextWithShadow(textRenderer, text, 0, 0, color);
+        ui.drawTextWithShadow(font, text, 0, 0, color);
         ui.popMatrix();
     }
 
     private void drawAbilitySummaryText(
-            net.minecraft.text.OrderedText text, int x, int y, int color
+            net.minecraft.util.FormattedCharSequence text, int x, int y, int color
     ) {
         ui.pushMatrix();
         ui.translate(x, y);
         ui.scale(ABILITY_SUMMARY_TEXT_SCALE, ABILITY_SUMMARY_TEXT_SCALE);
-        ui.drawText(textRenderer, text, 0, 0, color, true);
+        ui.drawText(font, text, 0, 0, color, true);
         ui.popMatrix();
     }
 
-    private void drawAbilitySummaryCentered(Text text, int x, int y, int color) {
+    private void drawAbilitySummaryCentered(Component text, int x, int y, int color) {
         ui.pushMatrix();
         ui.translate(x, y);
         ui.scale(ABILITY_SUMMARY_TEXT_SCALE, ABILITY_SUMMARY_TEXT_SCALE);
-        ui.drawCenteredTextWithShadow(textRenderer, text, 0, 0, color);
+        ui.drawCenteredTextWithShadow(font, text, 0, 0, color);
         ui.popMatrix();
     }
 
@@ -3564,15 +3597,15 @@ public final class BuilderScreen extends PlannerScreen {
         return new BuilderFooterLayout(buttonX, buttonWidth, buttonRight);
     }
 
-    private void renderEquipment(DrawContext context, Layout layout) {
+    private void renderEquipment(GuiGraphicsExtractor context, Layout layout) {
         for (BuildSlot slot : BuildSlot.values()) {
             SlotPosition position = slotPosition(layout, slot);
             WynnItem item = equipped.get(slot);
             int border = item == null ? UiTheme.BORDER : tierRgb(item.tier());
             UiTheme.drawRoundedBox(context, ui, position.x + 4, position.y + 3, 42, 41, UiTheme.SURFACE, border);
             if (item == null) {
-                ui.drawCenteredTextWithShadow(this.textRenderer,
-                        Text.literal(slot.shortLabel), position.x + 25, position.y + 19, 0xAAAAAA);
+                ui.drawCenteredTextWithShadow(this.font,
+                        Component.literal(slot.shortLabel), position.x + 25, position.y + 19, 0xAAAAAA);
             }
             if (item != null) {
                 drawEquipmentIcon(context, slot, item, position.x + 11, position.y + 9);
@@ -3617,11 +3650,11 @@ public final class BuilderScreen extends PlannerScreen {
         ui.pushMatrix();
         ui.translate(x, y);
         ui.scale(EQUIPMENT_STAT_TEXT_SCALE, EQUIPMENT_STAT_TEXT_SCALE);
-        ui.drawTextWithShadow(textRenderer, text, 0, 0, color);
+        ui.drawTextWithShadow(font, text, 0, 0, color);
         ui.popMatrix();
     }
 
-    private void renderEquipmentTooltip(DrawContext context, Layout layout, int mouseX, int mouseY) {
+    private void renderEquipmentTooltip(GuiGraphicsExtractor context, Layout layout, int mouseX, int mouseY) {
         if (pickerOpen() || abilityPresetOverlay != AbilityPresetOverlay.NONE) return;
         for (BuildSlot slot : BuildSlot.values()) {
             WynnItem item = equipped.get(slot);
@@ -3649,11 +3682,11 @@ public final class BuilderScreen extends PlannerScreen {
         ui.translate(position.x + 25, position.y + 12);
         ui.scale(3.0F, 3.0F);
         ui.drawCenteredTextWithShadow(
-                textRenderer, Text.literal("!").formatted(Formatting.BOLD), 0, 0, NEGATIVE);
+                font, Component.literal("!").withStyle(ChatFormatting.BOLD), 0, 0, NEGATIVE);
         ui.popMatrix();
     }
 
-    private void drawPixelHeart(DrawContext context, int x, int y) {
+    private void drawPixelHeart(GuiGraphicsExtractor context, int x, int y) {
         int red = 0xFFFF3030;
         ui.fill(x + 1, y, x + 3, y + 1, red);
         ui.fill(x + 4, y, x + 6, y + 1, red);
@@ -3663,7 +3696,7 @@ public final class BuilderScreen extends PlannerScreen {
         ui.fill(x + 3, y + 5, x + 4, y + 6, red);
     }
 
-    private void drawPixelWeapon(DrawContext context, int x, int y) {
+    private void drawPixelWeapon(GuiGraphicsExtractor context, int x, int y) {
         int blade = 0xFFE8E8E8;
         int shadow = 0xFF888888;
         int gold = 0xFFFFAA00;
@@ -3679,7 +3712,7 @@ public final class BuilderScreen extends PlannerScreen {
     }
 
     private void drawEquipmentIcon(
-            DrawContext context,
+            GuiGraphicsExtractor context,
             BuildSlot slot,
             WynnItem item,
             int x,
@@ -3688,7 +3721,7 @@ public final class BuilderScreen extends PlannerScreen {
         drawEquipmentIcon(context, slot, item, x, y, 28);
     }
 
-    private void drawEquipmentIcon(DrawContext context, BuildSlot slot, WynnItem item, int x, int y, int size) {
+    private void drawEquipmentIcon(GuiGraphicsExtractor context, BuildSlot slot, WynnItem item, int x, int y, int size) {
         if (item.isCrafted()) {
             EquipmentSprites.draw(context, item.subType(), x, y, size);
             return;
@@ -3701,7 +3734,7 @@ public final class BuilderScreen extends PlannerScreen {
             default -> -1;
         };
         if (sprite >= 0 && (stack.isEmpty() || item.customModelData() <= 0)) {
-            ui.drawTexture(RenderPipelines.GUI_TEXTURED, EQUIPMENT_TEXTURE,
+            ui.drawTexture(GuiPipeline.TEXTURED, EQUIPMENT_TEXTURE,
                     x, y, sprite * 120, 0, size, size, 120, 120, 1440, 120);
             return;
         }
@@ -3721,15 +3754,15 @@ public final class BuilderScreen extends PlannerScreen {
     }
 
     private String fitText(String value, int width) {
-        if (this.textRenderer.getWidth(value) <= width) {
+        if (this.font.width(value) <= width) {
             return value;
         }
         String ellipsis = "...";
-        return this.textRenderer.trimToWidth(
-                value, Math.max(0, width - this.textRenderer.getWidth(ellipsis))) + ellipsis;
+        return this.font.plainSubstrByWidth(
+                value, Math.max(0, width - this.font.width(ellipsis))) + ellipsis;
     }
 
-    private void renderSkills(DrawContext context, Layout layout, BuildCalculator.Result stats) {
+    private void renderSkills(GuiGraphicsExtractor context, Layout layout, BuildCalculator.Result stats) {
         int skillCardsWidth = layout.leftWidth - 8;
         int top = layout.skillTop + 26;
         for (int i = 0; i < SKILL_NAMES.length; i++) {
@@ -3744,16 +3777,16 @@ public final class BuilderScreen extends PlannerScreen {
         int assignedLineY = layout.skillTop + layout.skillHeight - (hasStatus ? 26 : 14);
         String remainingPrefix = "Assigned " + totalAssigned() + " skillpoints. Remaining: ";
         String remainingValue = Integer.toString(remaining);
-        int remainingWidth = this.textRenderer.getWidth(remainingPrefix + remainingValue);
+        int remainingWidth = this.font.width(remainingPrefix + remainingValue);
         int statusLeft = offhands.isEmpty()
                 ? MARGIN + 8 + AUTO_ASSIGN_WIDTH + 8
                 : MARGIN + 16 + AUTO_ASSIGN_MAIN_WIDTH + AUTO_ASSIGN_ALL_WIDTH;
         int statusWidth = layout.leftWidth - (statusLeft - MARGIN) - 8;
         int remainingX = statusLeft + (statusWidth - remainingWidth) / 2;
-        ui.drawTextWithShadow(this.textRenderer,
+        ui.drawTextWithShadow(this.font,
                 remainingPrefix, remainingX, assignedLineY, 0xFFFFFFFF);
-        ui.drawTextWithShadow(this.textRenderer,
-                remainingValue, remainingX + this.textRenderer.getWidth(remainingPrefix), assignedLineY,
+        ui.drawTextWithShadow(this.font,
+                remainingValue, remainingX + this.font.width(remainingPrefix), assignedLineY,
                 remaining < 0 ? NEGATIVE : POSITIVE);
         if (hasStatus) {
             SkillPointWarning warning = overCapSkill < 0 ? null : SkillPointWarning.forBuild(
@@ -3762,8 +3795,8 @@ public final class BuilderScreen extends PlannerScreen {
             String message = !skillPointError.isBlank()
                     ? skillPointError
                     : warning != null ? warning.message() : skillPointSuccess;
-            float scale = Math.min(1.0F, statusWidth / (float) textRenderer.getWidth(message));
-            drawScaledCenteredText(context, Text.literal(message),
+            float scale = Math.min(1.0F, statusWidth / (float) font.width(message));
+            drawScaledCenteredText(context, Component.literal(message),
                     statusLeft + statusWidth / 2, assignedLineY + 12,
                     successStatus ? POSITIVE
                             : warning != null && warning.tomeSuggestion() ? 0xFFFFAA00 : 0xFFFF5555,
@@ -3772,7 +3805,7 @@ public final class BuilderScreen extends PlannerScreen {
     }
 
     private void renderSkillDetails(
-            DrawContext context,
+            GuiGraphicsExtractor context,
             Layout layout,
             BuildCalculator.Result stats
     ) {
@@ -3784,33 +3817,33 @@ public final class BuilderScreen extends PlannerScreen {
             int centerX = x + cardWidth / 2;
             int iconSize = 12;
             int iconGap = 4;
-            int nameWidth = Math.round(this.textRenderer.getWidth(SKILL_NAMES[i]) * 1.2f);
+            int nameWidth = Math.round(this.font.width(SKILL_NAMES[i]) * 1.2f);
             int nameGroupWidth = iconSize + iconGap + nameWidth;
             int iconX = centerX - nameGroupWidth / 2;
-            ui.drawTexture(RenderPipelines.GUI_TEXTURED, SKILL_ICONS[i], iconX, layout.skillTop + 8,
+            ui.drawTexture(GuiPipeline.TEXTURED, SKILL_ICONS[i], iconX, layout.skillTop + 8,
                     0, 0, iconSize, iconSize, 16, 16, 16, 16);
             drawScaledCenteredText(context,
-                    Text.literal(SKILL_NAMES[i]).formatted(SKILL_COLORS[i]),
+                    Component.literal(SKILL_NAMES[i]).withStyle(SKILL_COLORS[i]),
                     iconX + iconSize + iconGap + nameWidth / 2,
                     layout.skillTop + 10, 0xFFFFFFFF, 1.2f);
             drawScaledCenteredText(context,
-                    Text.literal("Assign: " + assignedSkills[i]).formatted(Formatting.WHITE),
+                    Component.literal("Assign: " + assignedSkills[i]).withStyle(ChatFormatting.WHITE),
                     centerX, top + 36, 0xFFFFFFFF, 1.2f);
             drawScaledCenteredText(context,
-                    Text.literal("Original: " + skillPointPlan.finalSkills()[i])
-                            .formatted(Formatting.WHITE),
+                    Component.literal("Original: " + skillPointPlan.finalSkills()[i])
+                            .withStyle(ChatFormatting.WHITE),
                     centerX, top + 48, 0xFFFFFFFF, 1.2f);
             drawScaledCenteredText(context,
-                    Text.literal(String.format("%.1f%% %s",
+                    Component.literal(String.format("%.1f%% %s",
                                     BuildCalculator.skillEffectPercentage(i, stats.skills()[i]), SKILL_EFFECTS[i]))
-                            .formatted(SKILL_COLORS[i]),
+                            .withStyle(SKILL_COLORS[i]),
                     centerX, top + 61, 0xFFFFFFFF, 1.2f);
         }
     }
 
     private void drawScaledCenteredText(
-            DrawContext context,
-            Text text,
+            GuiGraphicsExtractor context,
+            Component text,
             int centerX,
             int y,
             int color,
@@ -3819,7 +3852,7 @@ public final class BuilderScreen extends PlannerScreen {
         ui.pushMatrix();
         ui.translate(centerX, y);
         ui.scale(scale, scale);
-        ui.drawCenteredTextWithShadow(this.textRenderer, text, 0, 0, color);
+        ui.drawCenteredTextWithShadow(this.font, text, 0, 0, color);
         ui.popMatrix();
     }
 
@@ -3832,7 +3865,7 @@ public final class BuilderScreen extends PlannerScreen {
         return -1;
     }
 
-    private void renderSummary(DrawContext context, Layout layout, BuildCalculator.Result stats,
+    private void renderSummary(GuiGraphicsExtractor context, Layout layout, BuildCalculator.Result stats,
             int mouseX, int mouseY, float delta) {
         int x = layout.middleX + 12;
         int viewportTop = layout.equipmentTop + STATS_CONTENT_OFFSET;
@@ -3906,7 +3939,7 @@ public final class BuilderScreen extends PlannerScreen {
     }
 
     private int renderStatGroup(
-            DrawContext context, int x, int valueX, int y, Map<String, Integer> ids,
+            GuiGraphicsExtractor context, int x, int valueX, int y, Map<String, Integer> ids,
             StatDisplay[] displays, BuildCalculator.Result stats
     ) {
         for (StatDisplay display : displays) {
@@ -3949,12 +3982,12 @@ public final class BuilderScreen extends PlannerScreen {
         return y;
     }
 
-    private int summaryLine(DrawContext context, int x, int valueX, int y, String label, String value, int color) {
+    private int summaryLine(GuiGraphicsExtractor context, int x, int valueX, int y, String label, String value, int color) {
         return summaryLine(context, x, valueX, y, label, value, color, numericColor(value));
     }
 
     private int summaryLine(
-            DrawContext context, int x, int valueX, int y,
+            GuiGraphicsExtractor context, int x, int valueX, int y,
             String label, String value, int labelColor, int valueColor
     ) {
         drawStatsText(label, x, y, labelColor, false);
@@ -3962,8 +3995,8 @@ public final class BuilderScreen extends PlannerScreen {
         return y + STATS_LINE_HEIGHT;
     }
 
-    private int summarySubLine(DrawContext context, int x, int valueX, int y, String label, String value) {
-        int totalWidth = Math.round(this.textRenderer.getWidth(label + " " + value) * STATS_TEXT_SCALE);
+    private int summarySubLine(GuiGraphicsExtractor context, int x, int valueX, int y, String label, String value) {
+        int totalWidth = Math.round(this.font.width(label + " " + value) * STATS_TEXT_SCALE);
         int labelX = Math.max(x, valueX - totalWidth);
         drawStatsText(label, labelX, y, 0xFFFFFFFF, false);
         drawStatsText(value, valueX, y, numericColor(value), true);
@@ -3974,12 +4007,12 @@ public final class BuilderScreen extends PlannerScreen {
         ui.pushMatrix();
         ui.translate(x, y);
         ui.scale(STATS_TEXT_SCALE, STATS_TEXT_SCALE);
-        int textX = rightAligned ? -this.textRenderer.getWidth(text) : 0;
-        ui.drawTextWithShadow(this.textRenderer, text, textX, 0, color);
+        int textX = rightAligned ? -this.font.width(text) : 0;
+        ui.drawTextWithShadow(this.font, text, textX, 0, color);
         ui.popMatrix();
     }
 
-    private int summaryDivider(DrawContext context, Layout layout, int y) {
+    private int summaryDivider(GuiGraphicsExtractor context, Layout layout, int y) {
         ui.fill(layout.middleX + 4, y + 3,
                 layout.middleX + layout.middleWidth - 4, y + 4, 0xFF555555);
         return y + 12;
@@ -4045,7 +4078,7 @@ public final class BuilderScreen extends PlannerScreen {
         return stats.toArray(StatDisplay[]::new);
     }
 
-    private void renderDamage(DrawContext context, Layout layout, BuildCalculator.Result stats,
+    private void renderDamage(GuiGraphicsExtractor context, Layout layout, BuildCalculator.Result stats,
             int mouseX, int mouseY, float delta) {
         WynnItem weapon = equipped.get(BuildSlot.WEAPON);
         CharacterClass abilityClass = CharacterClass.fromWeaponSubtype(
@@ -4205,37 +4238,37 @@ public final class BuilderScreen extends PlannerScreen {
     }
 
     private void drawSpellTitle(
-            DrawContext context,
+            GuiGraphicsExtractor context,
             DamageCalculator.SpellResult spell,
             int centerX,
             int y
     ) {
-        Text name = Text.literal(spell.name()).formatted(Formatting.BOLD);
+        Component name = Component.literal(spell.name()).withStyle(ChatFormatting.BOLD);
         ui.pushMatrix();
         ui.translate(centerX, y);
         ui.scale(DAMAGE_TEXT_SCALE, DAMAGE_TEXT_SCALE);
         if (spell.index() == 0 || spell.cost() <= 0) {
-            ui.drawCenteredTextWithShadow(textRenderer, name, 0, 0, 0xFFFFFFFF);
+            ui.drawCenteredTextWithShadow(font, name, 0, 0, 0xFFFFFFFF);
             ui.popMatrix();
             return;
         }
         String cost = " (" + format(spell.cost());
         String close = ")";
         int iconWidth = 7;
-        int totalWidth = textRenderer.getWidth(name)
-                + textRenderer.getWidth(cost) + iconWidth + textRenderer.getWidth(close);
+        int totalWidth = font.width(name)
+                + font.width(cost) + iconWidth + font.width(close);
         int x = -totalWidth / 2;
-        ui.drawTextWithShadow(textRenderer, name, x, 0, 0xFFFFFFFF);
-        x += textRenderer.getWidth(name);
-        ui.drawTextWithShadow(textRenderer, cost, x, 0, 0xFF55FFFF);
-        x += textRenderer.getWidth(cost) + 1;
+        ui.drawTextWithShadow(font, name, x, 0, 0xFFFFFFFF);
+        x += font.width(name);
+        ui.drawTextWithShadow(font, cost, x, 0, 0xFF55FFFF);
+        x += font.width(cost) + 1;
         drawManaDrop(context, x, 1);
         x += iconWidth - 1;
-        ui.drawTextWithShadow(textRenderer, close, x, 0, 0xFF55FFFF);
+        ui.drawTextWithShadow(font, close, x, 0, 0xFF55FFFF);
         ui.popMatrix();
     }
 
-    private void drawManaDrop(DrawContext context, int x, int y) {
+    private void drawManaDrop(GuiGraphicsExtractor context, int x, int y) {
         ui.fill(x + 2, y, x + 4, y + 1, 0xFFBFFFFF);
         ui.fill(x + 1, y + 1, x + 5, y + 3, 0xFF55FFFF);
         ui.fill(x, y + 3, x + 6, y + 6, 0xFF20BFFF);
@@ -4244,7 +4277,7 @@ public final class BuilderScreen extends PlannerScreen {
     }
 
     private void drawExpandArrow(
-            DrawContext context,
+            GuiGraphicsExtractor context,
             int centerX,
             int y,
             boolean expanded
@@ -4262,7 +4295,7 @@ public final class BuilderScreen extends PlannerScreen {
     }
 
     private int renderDamagePart(
-            DrawContext context,
+            GuiGraphicsExtractor context,
             int cardX,
             int cardWidth,
             int y,
@@ -4270,25 +4303,25 @@ public final class BuilderScreen extends PlannerScreen {
             double criticalChance
     ) {
         drawDamageText(
-                Text.literal(part.name()).formatted(Formatting.BOLD),
+                Component.literal(part.name()).withStyle(ChatFormatting.BOLD),
                 cardX + cardWidth / 2, y, 0xFFFFFFFF);
         y += 15;
         if (part.healing()) {
             drawDamageValue(context, cardX, cardWidth, y, "Healing: ", part.healingAmount());
             return y + 24;
         }
-        var multipliers = Text.literal("");
-        Formatting[] colors = {
-                Formatting.GRAY, Formatting.GREEN, Formatting.YELLOW,
-                Formatting.AQUA, Formatting.RED, Formatting.WHITE
+        var multipliers = Component.literal("");
+        ChatFormatting[] colors = {
+                ChatFormatting.GRAY, ChatFormatting.GREEN, ChatFormatting.YELLOW,
+                ChatFormatting.AQUA, ChatFormatting.RED, ChatFormatting.WHITE
         };
         String[] icons = {"\u2748", "\u2618", "\u2726", "\u2749", "\u2739", "\u2733"};
         for (int i = 0; i < 6; i++) {
             if (part.multipliers()[i] != 0) {
-                multipliers.append(Text.literal(
+                multipliers.append(Component.literal(
                         (multipliers.getString().isEmpty() ? "" : " + ")
                                 + format(part.multipliers()[i]) + "% " + icons[i])
-                        .formatted(colors[i]));
+                        .withStyle(colors[i]));
             }
         }
         drawDamageText(multipliers, cardX + cardWidth / 2, y, 0xFFFFFFFF);
@@ -4305,7 +4338,7 @@ public final class BuilderScreen extends PlannerScreen {
     }
 
     private int renderElementRanges(
-            DrawContext context,
+            GuiGraphicsExtractor context,
             int cardX,
             int cardWidth,
             int y,
@@ -4326,27 +4359,27 @@ public final class BuilderScreen extends PlannerScreen {
     }
 
     private void drawDamageValue(
-            DrawContext context,
+            GuiGraphicsExtractor context,
             int cardX,
             int cardWidth,
             int y,
             String label,
             double value
     ) {
-        Text text = Text.literal(label).formatted(Formatting.WHITE)
-                .append(Text.literal(format(value)).formatted(Formatting.GOLD));
+        Component text = Component.literal(label).withStyle(ChatFormatting.WHITE)
+                .append(Component.literal(format(value)).withStyle(ChatFormatting.GOLD));
         drawDamageText(text, cardX + cardWidth / 2, y, 0xFFFFFFFF);
     }
 
     private void drawDamageText(String text, int centerX, int y, int color) {
-        drawDamageText(Text.literal(text), centerX, y, color);
+        drawDamageText(Component.literal(text), centerX, y, color);
     }
 
-    private void drawDamageText(Text text, int centerX, int y, int color) {
+    private void drawDamageText(Component text, int centerX, int y, int color) {
         ui.pushMatrix();
         ui.translate(centerX, y);
         ui.scale(DAMAGE_TEXT_SCALE, DAMAGE_TEXT_SCALE);
-        ui.drawCenteredTextWithShadow(this.textRenderer, text, 0, 0, color);
+        ui.drawCenteredTextWithShadow(this.font, text, 0, 0, color);
         ui.popMatrix();
     }
 
@@ -4362,7 +4395,7 @@ public final class BuilderScreen extends PlannerScreen {
         };
     }
 
-    private void renderPicker(DrawContext context) {
+    private void renderPicker(GuiGraphicsExtractor context) {
         int pickerWidth = pickerWidth();
         int pickerHeight = pickerHeight();
         int left = (this.width - pickerWidth) / 2;
@@ -4379,16 +4412,16 @@ public final class BuilderScreen extends PlannerScreen {
         return Math.min(PICKER_MAX_HEIGHT, this.height - PICKER_VERTICAL_MARGIN);
     }
 
-    private void renderPickerRow(DrawContext context, julianh06.wynnextras.utils.UI.UIUtils ui,
-            net.minecraft.client.font.TextRenderer textRenderer, WynnItem item,
+    private void renderPickerRow(GuiGraphicsExtractor context, julianh06.wynnextras.utils.UI.UIUtils ui,
+            net.minecraft.client.gui.Font textRenderer, WynnItem item,
             int x, int y, int width, int height, boolean hovered) {
         UiTheme.drawRoundedBox(context, ui, x, y, width, height - 2,
                 hovered ? UiTheme.hoverBackground() : UiTheme.SURFACE,
                 hovered ? UiTheme.TEXT : UiTheme.BORDER);
         drawEquipmentIcon(context, pickerOffhandIndex >= 0 ? BuildSlot.WEAPON : pickerSlot,
                 item, x + 4, y + 3, 30);
-        Text name = Text.literal(fitText(item.displayName(),
-                Math.round((width - 160) / PICKER_TEXT_SCALE))).formatted(tierColor(item.tier()));
+        Component name = Component.literal(fitText(item.displayName(),
+                Math.round((width - 160) / PICKER_TEXT_SCALE))).withStyle(tierColor(item.tier()));
         ui.pushMatrix();
         ui.translate(x + 40, y + height / 2.0F);
         ui.scale(PICKER_TEXT_SCALE, PICKER_TEXT_SCALE);
@@ -4398,19 +4431,19 @@ public final class BuilderScreen extends PlannerScreen {
         ui.pushMatrix();
         ui.translate(x + width - 8, y + height / 2.0F);
         ui.scale(PICKER_TEXT_SCALE, PICKER_TEXT_SCALE);
-        ui.drawTextWithShadow(textRenderer, levelText, -textRenderer.getWidth(levelText), -4, UiTheme.MUTED);
+        ui.drawTextWithShadow(textRenderer, levelText, -textRenderer.width(levelText), -4, UiTheme.MUTED);
         ui.popMatrix();
     }
 
-    private List<Text> itemTooltip(WynnItem item) {
+    private List<Component> itemTooltip(WynnItem item) {
         int tooltipWidth = tooltipWidth(item);
-        List<Text> tooltip = new ArrayList<>();
-        tooltip.add(Text.empty());
+        List<Component> tooltip = new ArrayList<>();
+        tooltip.add(Component.empty());
         tooltip.add(tooltipNameLine(item));
         tooltip.add(tooltipTypeLine(item));
-        Text tags = tooltipTagsLine(item);
+        Component tags = tooltipTagsLine(item);
         if (!tags.getString().isBlank()) tooltip.add(tags);
-        tooltip.add(Text.empty());
+        tooltip.add(Component.empty());
 
         int dividerColor = tooltipDividerColor(item.tier());
         if ("weapon".equals(item.type())) {
@@ -4432,7 +4465,7 @@ public final class BuilderScreen extends PlannerScreen {
 
         String[] damagePrefixes = {"n", "e", "t", "w", "f", "a"};
         String[] damageSprites = {"\uE005", "\uE000", "\uE001", "\uE002", "\uE003", "\uE004"};
-        MutableText damages = Text.empty();
+        MutableComponent damages = Component.empty();
         for (int i = 0; i < damagePrefixes.length; i++) {
             int minimum = item.stat(damagePrefixes[i] + "DamMin");
             int maximum = item.stat(damagePrefixes[i] + "DamMax");
@@ -4445,7 +4478,7 @@ public final class BuilderScreen extends PlannerScreen {
 
         String[] defensePrefixes = {"e", "t", "w", "f", "a"};
         String[] defenseSprites = {"\uE000", "\uE001", "\uE002", "\uE003", "\uE004"};
-        MutableText defenses = Text.empty();
+        MutableComponent defenses = Component.empty();
         for (int i = 0; i < defensePrefixes.length; i++) {
             int value = item.stat(defensePrefixes[i] + "Def");
             if (value == 0) continue;
@@ -4459,11 +4492,11 @@ public final class BuilderScreen extends PlannerScreen {
         String[] skillKeys = {"strReq", "dexReq", "intReq", "defReq", "agiReq"};
         boolean hasSkillRequirements = Arrays.stream(skillKeys).anyMatch(key -> item.stat(key) != 0);
         if (hasSkillRequirements) {
-            tooltip.add(Text.empty());
+            tooltip.add(Component.empty());
             tooltip.add(centerTooltipLine(skillRequirementIcons(item, skillKeys), tooltipWidth));
-            tooltip.add(Text.empty());
+            tooltip.add(Component.empty());
             tooltip.add(centerTooltipLine(skillRequirementValues(item, skillKeys), tooltipWidth));
-            tooltip.add(Text.empty());
+            tooltip.add(Component.empty());
         }
 
         if ("weapon".equals(item.type())) {
@@ -4493,7 +4526,7 @@ public final class BuilderScreen extends PlannerScreen {
         }
 
         for (Map.Entry<String, String> majorId : item.majorIds().entrySet()) {
-            tooltip.add(Text.empty());
+            tooltip.add(Component.empty());
             appendWrappedTooltip(tooltip, "◆ " + majorId.getKey() + ": " + majorId.getValue(),
                     tooltipDividerColor(item.tier()));
         }
@@ -4501,7 +4534,7 @@ public final class BuilderScreen extends PlannerScreen {
     }
 
     private void renderItemTooltip(
-            DrawContext context, WynnItem item, int mouseX, int mouseY, boolean equipped
+            GuiGraphicsExtractor context, WynnItem item, int mouseX, int mouseY, boolean equipped
     ) {
         BuildCalculator.Result stats = equipped ? currentStatsForItem(item) : calculateStats();
         boolean active = !equipped || stats.activeItems().contains(item);
@@ -4512,23 +4545,23 @@ public final class BuilderScreen extends PlannerScreen {
                 requirementSkills[i] = Math.max(requirementSkills[i], item.stat(requirementKeys[i]));
             }
         }
-        WynnItemTooltip.render(this, context, textRenderer, item, mouseX, mouseY,
+        WynnItemTooltip.render(this, context, font, item, mouseX, mouseY,
                 selectedClass, level, requirementSkills,
                 equipped && !active);
     }
 
     private int tooltipWidth(WynnItem item) {
-        int width = Math.max(140, textRenderer.getWidth(item.displayName()) + 30);
+        int width = Math.max(140, font.width(item.displayName()) + 30);
         for (ItemInspection.Row row : ItemInspection.rows(item, "", true)) {
             if (row.kind() == ItemInspection.Kind.SKILL || row.kind() == ItemInspection.Kind.IDENTIFICATION) {
-                width = Math.max(width, textRenderer.getWidth(row.label() + "  " + row.value()));
+                width = Math.max(width, font.width(row.label() + "  " + row.value()));
             }
         }
         return width;
     }
 
-    private Text tooltipNameLine(WynnItem item) {
-        MutableText line = tooltipTextWithWhiteShadow("\uDAFF\uDFF0", "language/wynncraft", 0xFFFFFFFF);
+    private Component tooltipNameLine(WynnItem item) {
+        MutableComponent line = tooltipTextWithWhiteShadow("\uDAFF\uDFF0", "language/wynncraft", 0xFFFFFFFF);
         line.append(tooltipText(emblemFrame(item.emblem()), "tooltip/emblem/frame", 0xFFFFFFFF));
         line.append(tooltipText("\uDAFF\uDFCF", "language/wynncraft", 0xFFFFFFFF));
         line.append(tooltipText(typeSprite(item), "tooltip/emblem/sprite", 0xFF00EB1C));
@@ -4537,8 +4570,8 @@ public final class BuilderScreen extends PlannerScreen {
         return line;
     }
 
-    private Text tooltipTypeLine(WynnItem item) {
-        MutableText line = tooltipTextWithWhiteShadow("", "language/wynncraft",
+    private Component tooltipTypeLine(WynnItem item) {
+        MutableComponent line = tooltipTextWithWhiteShadow("", "language/wynncraft",
                 tooltipDividerColor(item.tier())).append(tooltipSpace(38));
         line.append(tooltipBanner(readableTooltipValue(item.tier()), tierRgb(item.tier()), 0xFF000000));
         line.append(tooltipSpace(1));
@@ -4546,11 +4579,11 @@ public final class BuilderScreen extends PlannerScreen {
         return line;
     }
 
-    private Text tooltipTagsLine(WynnItem item) {
+    private Component tooltipTagsLine(WynnItem item) {
         String[] prefixes = {"e", "t", "w", "f", "a"};
         String[] base = {"\uE006", "\uE007", "\uE008", "\uE009", "\uE00A"};
         String[] overlay = {"\uF006", "\uF007", "\uF008", "\uF009", "\uF00A"};
-        MutableText line = tooltipSpace(38);
+        MutableComponent line = tooltipSpace(38);
         boolean any = false;
         for (int i = 0; i < prefixes.length; i++) {
             if (item.stat(prefixes[i] + "DamMin") == 0 && item.stat(prefixes[i] + "DamMax") == 0
@@ -4560,11 +4593,11 @@ public final class BuilderScreen extends PlannerScreen {
             line.append(tooltipText("\uDAFF\uDFF6" + overlay[i], "tooltip/banner", 0xFFFFFFFF));
             any = true;
         }
-        return any ? line : Text.empty();
+        return any ? line : Component.empty();
     }
 
-    private Text skillRequirementIcons(WynnItem item, String[] keys) {
-        MutableText line = Text.empty();
+    private Component skillRequirementIcons(WynnItem item, String[] keys) {
+        MutableComponent line = Component.empty();
         for (int i = 0; i < keys.length; i++) {
             int requirement = item.stat(keys[i]);
             String frame = requirement == 0 ? "\uE007" : String.valueOf((char) ('\uE000' + tierIndex(item.tier())));
@@ -4577,8 +4610,8 @@ public final class BuilderScreen extends PlannerScreen {
         return line;
     }
 
-    private Text skillRequirementValues(WynnItem item, String[] keys) {
-        MutableText line = Text.empty();
+    private Component skillRequirementValues(WynnItem item, String[] keys) {
+        MutableComponent line = Component.empty();
         for (int i = 0; i < keys.length; i++) {
             int requirement = item.stat(keys[i]);
             boolean fulfilled = requirement == 0 || skillPointPlan.finalSkills()[i] >= requirement;
@@ -4593,21 +4626,21 @@ public final class BuilderScreen extends PlannerScreen {
         return line;
     }
 
-    private Text requirementLabel(String label, boolean fulfilled) {
+    private Component requirementLabel(String label, boolean fulfilled) {
         return tooltipTextWithWhiteShadow((fulfilled ? "\uE006" : "\uE007") + "\uDAFF\uDFFF",
                 "tooltip/requirement/sprite", 0xFFFFFFFF)
                 .append(tooltipText(label, "language/wynncraft", 0xFFFFFFFF));
     }
 
-    private Text tooltipDivider(String tier) {
+    private Component tooltipDivider(String tier) {
         return tooltipTextWithWhiteShadow("\uE000", "tooltip/divider", tooltipDividerColor(tier));
     }
 
-    private Text tooltipSprite(String sprite) {
+    private Component tooltipSprite(String sprite) {
         return tooltipTextWithWhiteShadow(sprite, "tooltip/attribute/sprite", 0xFFFFFFFF);
     }
 
-    private Text identificationValue(String value, boolean beneficial) {
+    private Component identificationValue(String value, boolean beneficial) {
         int color = beneficial ? 0xFFACFAC6 : 0xFFFAACAC;
         int darkColor = beneficial ? 0xFF6D9E7E : 0xFFA87474;
         int separator = value.indexOf(" to ");
@@ -4617,36 +4650,36 @@ public final class BuilderScreen extends PlannerScreen {
                 .append(tooltipText(value.substring(separator + 4), "language/wynncraft", color));
     }
 
-    private MutableText alignedTooltipLine(Text left, Text right, int width) {
-        MutableText line = Text.empty().append(left);
-        line.append(tooltipSpace(width - textRenderer.getWidth(left) - textRenderer.getWidth(right)));
+    private MutableComponent alignedTooltipLine(Component left, Component right, int width) {
+        MutableComponent line = Component.empty().append(left);
+        line.append(tooltipSpace(width - font.width(left) - font.width(right)));
         return line.append(right);
     }
 
-    private MutableText centerTooltipLine(Text value, int width) {
-        return tooltipSpace(Math.max(0, (width - textRenderer.getWidth(value)) / 2)).append(value);
+    private MutableComponent centerTooltipLine(Component value, int width) {
+        return tooltipSpace(Math.max(0, (width - font.width(value)) / 2)).append(value);
     }
 
-    private static MutableText tooltipText(String value, String font, int color) {
-        return Text.literal(value).fillStyle(Style.EMPTY
-                .withFont(new StyleSpriteSource.Font(Identifier.ofVanilla(font)))
+    private static MutableComponent tooltipText(String value, String font, int color) {
+        return Component.literal(value).withStyle(Style.EMPTY
+                .withFont(new FontDescription.Resource(Identifier.withDefaultNamespace(font)))
                 .withColor(color));
     }
 
-    private static MutableText tooltipTextWithWhiteShadow(String value, String font, int color) {
-        return Text.literal(value).fillStyle(Style.EMPTY
-                .withFont(new StyleSpriteSource.Font(Identifier.ofVanilla(font)))
+    private static MutableComponent tooltipTextWithWhiteShadow(String value, String font, int color) {
+        return Component.literal(value).withStyle(Style.EMPTY
+                .withFont(new FontDescription.Resource(Identifier.withDefaultNamespace(font)))
                 .withColor(color)
                 .withShadowColor(0xFFFFFF));
     }
 
-    private static MutableText tooltipSpace(int pixels) {
-        if (pixels == 0) return Text.empty();
+    private static MutableComponent tooltipSpace(int pixels) {
+        if (pixels == 0) return Component.empty();
         int codePoint = 0xD0000 + pixels;
         return tooltipText(new String(Character.toChars(codePoint)), "space", 0xFFFFFFFF);
     }
 
-    private MutableText tooltipBanner(String value, int backgroundColor, int foregroundColor) {
+    private MutableComponent tooltipBanner(String value, int backgroundColor, int foregroundColor) {
         String lower = value.toLowerCase(Locale.ROOT);
         StringBuilder background = new StringBuilder("\uE060\uDAFF\uDFFF");
         StringBuilder foreground = new StringBuilder();
@@ -4661,8 +4694,8 @@ public final class BuilderScreen extends PlannerScreen {
             background.append("\uDAFF\uDFFF");
         }
         background.append('\uE062');
-        MutableText line = tooltipText(background.toString(), "banner/box", backgroundColor);
-        line.append(tooltipSpace(2 - textRenderer.getWidth(line)));
+        MutableComponent line = tooltipText(background.toString(), "banner/box", backgroundColor);
+        line.append(tooltipSpace(2 - font.width(line)));
         line.append(tooltipText(foreground.toString(), "banner/box", foregroundColor));
         return line;
     }
@@ -4693,11 +4726,11 @@ public final class BuilderScreen extends PlannerScreen {
         return (char) ('\uE000' + base);
     }
 
-    private void appendWrappedTooltip(List<Text> tooltip, String value, int color) {
+    private void appendWrappedTooltip(List<Component> tooltip, String value, int color) {
         StringBuilder line = new StringBuilder();
         for (String word : value.split("\\s+")) {
             String candidate = line.isEmpty() ? word : line + " " + word;
-            if (!line.isEmpty() && textRenderer.getWidth(candidate) > 150) {
+            if (!line.isEmpty() && font.width(candidate) > 150) {
                 tooltip.add(tooltipText(line.toString(), "language/wynncraft", color));
                 line.setLength(0);
             }
@@ -4812,10 +4845,10 @@ public final class BuilderScreen extends PlannerScreen {
         }
 
         @Override
-        protected void drawContent(DrawContext context, int mouseX, int mouseY, float delta) {
+        protected void drawContent(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
             drawClassOption(context, selectedClass, left, top, mouseX, mouseY);
-            ui.drawTextWithShadow(textRenderer, open ? "▲" : "▼",
-                    left + controlWidth - 13, top + (controlHeight - textRenderer.fontHeight) / 2,
+            ui.drawTextWithShadow(font, open ? "▲" : "▼",
+                    left + controlWidth - 13, top + (controlHeight - font.lineHeight) / 2,
                     UiTheme.MUTED);
             if (!open) return;
             int optionsTop = top + controlHeight + OPTION_GAP;
@@ -4828,7 +4861,7 @@ public final class BuilderScreen extends PlannerScreen {
             }
         }
 
-        private void drawClassOption(DrawContext context, CharacterClass abilityClass, int x, int y,
+        private void drawClassOption(GuiGraphicsExtractor context, CharacterClass abilityClass, int x, int y,
                 int mouseX, int mouseY) {
             int optionWidth = controlWidth - (x == left ? 0 : 4);
             int optionHeight = x == left ? controlHeight : OPTION_HEIGHT - 2;
@@ -4837,14 +4870,14 @@ public final class BuilderScreen extends PlannerScreen {
             UiTheme.drawRoundedBox(context, ui, x, y, optionWidth, optionHeight,
                     hovered ? UiTheme.hoverBackground() : UiTheme.SURFACE,
                     abilityClass == selectedClass ? UiTheme.TEXT : UiTheme.BORDER);
-            Identifier texture = Identifier.of("wynnextras", "textures/gui/profileviewer/classes/"
+            Identifier texture = Identifier.fromNamespaceAndPath("wynnextras", "textures/gui/profileviewer/classes/"
                     + abilityClass.apiName() + ".png");
-            ui.drawTexture(RenderPipelines.GUI_TEXTURED, texture, x + 4, y + 2,
+            ui.drawTexture(GuiPipeline.TEXTURED, texture, x + 4, y + 2,
                     0, 0, 18, 20, 283, 324, 283, 324);
             ui.pushMatrix();
             ui.translate(x + 27, y + optionHeight / 2.0F);
             ui.scale(TEXT_SCALE, TEXT_SCALE);
-            ui.drawTextWithShadow(textRenderer, abilityClass.displayName(), 0, -4, abilityClass.color());
+            ui.drawTextWithShadow(font, abilityClass.displayName(), 0, -4, abilityClass.color());
             ui.popMatrix();
         }
 
@@ -4899,7 +4932,7 @@ public final class BuilderScreen extends PlannerScreen {
             AbilityTreeDatabase.getInstance().loadAsync(abilityClass);
             commitBuildChange();
         }
-        rebuildWidgets();
+        rebuildPlannerWidgets();
     }
 
     private final class PickerOverlay extends Widget {
@@ -4909,14 +4942,14 @@ public final class BuilderScreen extends PlannerScreen {
         }
 
         @Override
-        protected void drawContent(DrawContext context, int mouseX, int mouseY, float delta) {
+        protected void drawContent(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
             renderPicker(context);
         }
     }
 
-    private void renderItemDetails(DrawContext context, float delta) {
+    private void renderItemDetails(GuiGraphicsExtractor context, float delta) {
         BuildSlot detailSlot = slotForItem(detailItem);
-        detailMaxScroll = ItemInspectionCard.render(context, textRenderer, detailItem,
+        detailMaxScroll = ItemInspectionCard.render(context, font, detailItem,
                 powderCodeForItem(detailItem, detailSlot), width, height,
                 tierRgb(detailItem.tier()), detailScroll, delta,
                 (x, y, size) -> drawEquipmentIcon(context, detailSlot, detailItem, x, y, size));
@@ -5163,7 +5196,7 @@ public final class BuilderScreen extends PlannerScreen {
                 + (includeOffhands ? "all weapons. " : "the main weapon. ")
                 + remaining + " remain freely assignable.";
         commitBuildChange();
-        rebuildWidgets();
+        rebuildPlannerWidgets();
     }
 
     private List<WynnItem> offhandItems() {
@@ -5277,16 +5310,16 @@ public final class BuilderScreen extends PlannerScreen {
         return value > 0 ? "+" + value : Integer.toString(value);
     }
 
-    private static Formatting tierColor(String tier) {
-        if (tier == null) return Formatting.WHITE;
+    private static ChatFormatting tierColor(String tier) {
+        if (tier == null) return ChatFormatting.WHITE;
         return switch (tier.toLowerCase()) {
-            case "crafted" -> Formatting.DARK_AQUA;
-            case "mythic" -> Formatting.DARK_PURPLE;
-            case "fabled" -> Formatting.RED;
-            case "legendary" -> Formatting.AQUA;
-            case "rare" -> Formatting.LIGHT_PURPLE;
-            case "unique" -> Formatting.YELLOW;
-            default -> Formatting.WHITE;
+            case "crafted" -> ChatFormatting.DARK_AQUA;
+            case "mythic" -> ChatFormatting.DARK_PURPLE;
+            case "fabled" -> ChatFormatting.RED;
+            case "legendary" -> ChatFormatting.AQUA;
+            case "rare" -> ChatFormatting.LIGHT_PURPLE;
+            case "unique" -> ChatFormatting.YELLOW;
+            default -> ChatFormatting.WHITE;
         };
     }
 
@@ -5304,14 +5337,14 @@ public final class BuilderScreen extends PlannerScreen {
     }
 
     @Override
-    public void close() {
+    public void onClose() {
         if (detailItem != null) {
             detailItem = null;
             detailScroll.jump(0.0F);
             return;
         }
-        if (this.client != null) {
-            this.client.setScreen(parent);
+        if (this.minecraft != null) {
+            this.minecraft.gui.setScreen(parent);
         }
     }
 
@@ -5355,7 +5388,7 @@ public final class BuilderScreen extends PlannerScreen {
         }
 
         @Override
-        protected void drawContent(DrawContext context, int mouseX, int mouseY, float delta) {
+        protected void drawContent(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
             Layout layout = layout();
             int x = layout.middleX + 12;
             int valueX = layout.middleX + layout.middleWidth - 12;
@@ -5415,20 +5448,20 @@ public final class BuilderScreen extends PlannerScreen {
             AbilityPresetPanel panel = abilityPresetPanel();
             boolean outside = mouseX < panel.x() || mouseX >= panel.x() + panel.width()
                     || mouseY < panel.y() || mouseY >= panel.y() + panel.height();
-            if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && outside) {
+            if (button == 0 && outside) {
                 closeAbilityPresetOverlay();
             }
             return true;
         }
 
         @Override
-        protected void drawContent(DrawContext context, int mouseX, int mouseY, float delta) {
+        protected void drawContent(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
             ui.fill(0, 0, BuilderScreen.this.width, BuilderScreen.this.height, 0x99000000);
             AbilityPresetPanel panel = abilityPresetPanel();
             UiTheme.drawPanel(context, ui, panel.x(), panel.y(), panel.width(), panel.height());
             if (abilityPresetOverlay == AbilityPresetOverlay.SAVED && visibleAbilityPresets.isEmpty()) {
                 drawCenteredText(
-                        Text.literal("No saved trees yet."),
+                        Component.literal("No saved trees yet."),
                         panel.x() + panel.width() / 2,
                         panel.y() + panel.height() / 2,
                         0xFFAAAAAA, ABILITY_PRESET_TEXT_SCALE);
@@ -5437,7 +5470,7 @@ public final class BuilderScreen extends PlannerScreen {
                     && !abilityTreeStatus.isEmpty()
                     && System.currentTimeMillis() < abilityTreeStatusUntil) {
                 drawCenteredText(
-                        Text.literal(abilityTreeStatus),
+                        Component.literal(abilityTreeStatus),
                         panel.x() + panel.width() / 2,
                         panel.y() + panel.height() - ABILITY_PRESET_PADDING
                                 - ABILITY_PRESET_BUTTON_HEIGHT - 14,
@@ -5445,11 +5478,11 @@ public final class BuilderScreen extends PlannerScreen {
             }
         }
 
-        private void drawCenteredText(Text text, int x, int y, int color, float scale) {
+        private void drawCenteredText(Component text, int x, int y, int color, float scale) {
             ui.pushMatrix();
             ui.translate(x, y);
             ui.scale(scale, scale);
-            ui.drawCenteredTextWithShadow(textRenderer, text, 0, -4, color);
+            ui.drawCenteredTextWithShadow(font, text, 0, -4, color);
             ui.popMatrix();
         }
     }
@@ -5476,9 +5509,9 @@ public final class BuilderScreen extends PlannerScreen {
             listHeight = height;
             int rowWidth = listWidth - SCROLLBAR_SPACE;
             rows = visibleAbilityPresets.stream().map(preset -> {
-                Text label = MinecraftColorText.parse(preset.name()).copy()
-                        .append(Text.literal("  (" + preset.selectedNodes().size() + ")")
-                                .formatted(Formatting.GRAY));
+                Component label = MinecraftColorText.parse(preset.name()).copy()
+                        .append(Component.literal("  (" + preset.selectedNodes().size() + ")")
+                                .withStyle(ChatFormatting.GRAY));
                 ThemedButton equip = new ThemedButton(
                         left, 0, rowWidth - REMOVE_WIDTH - ROW_GAP,
                         ABILITY_PRESET_ROW_HEIGHT - 3,
@@ -5487,14 +5520,14 @@ public final class BuilderScreen extends PlannerScreen {
                 ThemedButton remove = new ThemedButton(
                         left + rowWidth - REMOVE_WIDTH, 0,
                         REMOVE_WIDTH, ABILITY_PRESET_ROW_HEIGHT - 3,
-                        Text.literal("x").formatted(Formatting.RED),
+                        Component.literal("x").withStyle(ChatFormatting.RED),
                         () -> removeAbilityPreset(preset));
                 return new AbilityPresetRow(equip, remove);
             }).toList();
         }
 
         @Override
-        protected void drawContent(DrawContext context, int mouseX, int mouseY, float delta) {
+        protected void drawContent(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
             int contentHeight = rows.size() * ABILITY_PRESET_ROW_HEIGHT;
             maxScroll = Math.max(0, contentHeight - listHeight);
             abilityPresetScroll.clamp(0.0F, maxScroll);
@@ -5523,7 +5556,7 @@ public final class BuilderScreen extends PlannerScreen {
 
         @Override
         public boolean mouseClicked(double mouseX, double mouseY, int button) {
-            if (button != GLFW.GLFW_MOUSE_BUTTON_LEFT || !containsLogical(mouseX, mouseY)) return false;
+            if (button != 0 || !containsLogical(mouseX, mouseY)) return false;
             if (scrollbar.mouseClicked(mouseX, mouseY, button)) return true;
             for (AbilityPresetRow row : rows) {
                 if (row.remove().mouseClicked(mouseX, mouseY, button)
@@ -5574,7 +5607,7 @@ public final class BuilderScreen extends PlannerScreen {
 
     private record AbilitySidebarEntry(
             AbilityTreeDefinition.Node node,
-            List<net.minecraft.text.OrderedText> lines,
+            List<net.minecraft.util.FormattedCharSequence> lines,
             int height
     ) {
     }

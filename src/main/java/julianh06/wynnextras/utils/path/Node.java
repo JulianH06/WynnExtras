@@ -1,7 +1,7 @@
 package julianh06.wynnextras.utils.path;
 
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -24,8 +24,8 @@ public class Node {
         return pos;
     }
 
-    public Vec3d getCenterPos() {
-        return pos.toCenterPos();
+    public Vec3 getCenterPos() {
+        return Vec3.atCenterOf(pos);
     }
 
     public Map<Node, Double> getNeighbors() {

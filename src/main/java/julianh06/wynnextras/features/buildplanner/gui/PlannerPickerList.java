@@ -7,9 +7,9 @@ import julianh06.wynnextras.utils.UI.Widget;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.sound.SoundEvents;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.sounds.SoundEvents;
 
 final class PlannerPickerList<T> extends Widget {
     private final int left;
@@ -53,7 +53,7 @@ final class PlannerPickerList<T> extends Widget {
     }
 
     @Override
-    protected void drawContent(DrawContext context, int mouseX, int mouseY, float delta) {
+    protected void drawContent(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         int contentHeight = rows.stream().mapToInt(Row::height).sum();
         maxScroll = Math.max(0, contentHeight - listHeight);
         scroll.clamp(0.0F, maxScroll);
@@ -131,8 +131,8 @@ final class PlannerPickerList<T> extends Widget {
         return mouseX >= left && mouseX < left + listWidth && mouseY >= top && mouseY < top + listHeight;
     }
 
-    private static TextRenderer textRenderer() {
-        return net.minecraft.client.MinecraftClient.getInstance().textRenderer;
+    private static Font textRenderer() {
+        return net.minecraft.client.Minecraft.getInstance().font;
     }
 
     record Row<T>(String heading, T value, int height) {
@@ -147,12 +147,12 @@ final class PlannerPickerList<T> extends Widget {
 
     @FunctionalInterface
     interface RowRenderer<T> {
-        void render(DrawContext context, UIUtils ui, TextRenderer textRenderer,
+        void render(GuiGraphicsExtractor context, UIUtils ui, Font textRenderer,
                 T value, int x, int y, int width, int height, boolean hovered);
     }
 
     @FunctionalInterface
     interface HoverRenderer<T> {
-        void render(DrawContext context, T value, int mouseX, int mouseY);
+        void render(GuiGraphicsExtractor context, T value, int mouseX, int mouseY);
     }
 }

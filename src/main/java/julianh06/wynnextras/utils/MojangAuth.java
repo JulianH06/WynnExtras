@@ -2,12 +2,10 @@ package julianh06.wynnextras.utils;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.mojang.authlib.minecraft.MinecraftSessionService;
-import com.mojang.authlib.yggdrasil.YggdrasilAuthenticationService;
 import julianh06.wynnextras.utils.MinecraftUtils;
 import julianh06.wynnextras.core.WynnExtras;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.text.Text;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
 
 import javax.naming.AuthenticationException;
 import java.math.BigInteger;
@@ -47,23 +45,18 @@ public class MojangAuth {
                     return null;
                 }
 
-                var session = mc.getSession();
+                var session = mc.getUser();
                 if (session == null) {
                     WynnExtras.LOGGER.error("Session is null");
                     return null;
                 }
 
-                YggdrasilAuthenticationService authService =
-                        new YggdrasilAuthenticationService(Proxy.NO_PROXY);
-                MinecraftSessionService sessionService =
-                        authService.createMinecraftSessionService();
-
                 String serverId = generateServerId();
-                UUID playerUuid = mc.player.getUuid();
+                UUID playerUuid = mc.player.getUUID();
 
                 try {
                     // Authenticate with Mojang
-                    sessionService.joinServer(
+                    mc.services().sessionService().joinServer(
                             playerUuid,
                             session.getAccessToken(),
                             serverId
@@ -77,7 +70,8 @@ public class MojangAuth {
                 } catch (Exception e) {
                     WynnExtras.LOGGER.error("Mojang authentication failed", e);
 
-                    MinecraftUtils.sendMessageToClient(WynnExtras.addWynnExtrasPrefix(Text.literal("§cAuthentication failed. Please restart Minecraft.")));
+                    mc.execute(() -> MinecraftUtils.sendMessageToClient(WynnExtras.addWynnExtrasPrefix(
+                            Component.literal("§cAuthentication failed. Please restart Minecraft."))));
 
                     return null;
                 }

@@ -1,13 +1,13 @@
 package julianh06.wynnextras.config.configoptions;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import julianh06.wynnextras.utils.render.SubpixTextRenderer;
 
 import julianh06.wynnextras.utils.MinecraftUtils;
 import julianh06.wynnextras.config.WynnExtrasConfig;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.sound.SoundEvents;
-import org.lwjgl.glfw.GLFW;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.sounds.SoundEvents;
 
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -28,23 +28,23 @@ public class KeybindOption extends ConfigOption {
     }
 
     private String keyName(int key) {
-        if (key == GLFW.GLFW_KEY_UNKNOWN) return "UNBOUND";
-        String n = GLFW.glfwGetKeyName(key, 0);
+        if (key == -1) return "UNBOUND";
+        String n = InputConstants.Type.KEYBOARD.getOrCreate(key).getDisplayName().getString();
         if (n != null) return n.toUpperCase();
         return switch (key) {
-            case GLFW.GLFW_KEY_SPACE         -> "SPACE";
-            case GLFW.GLFW_KEY_TAB           -> "TAB";
-            case GLFW.GLFW_KEY_ENTER         -> "ENTER";
-            case GLFW.GLFW_KEY_LEFT_SHIFT    -> "LSHIFT";
-            case GLFW.GLFW_KEY_RIGHT_SHIFT   -> "RSHIFT";
-            case GLFW.GLFW_KEY_LEFT_ALT      -> "LALT";
-            case GLFW.GLFW_KEY_RIGHT_ALT     -> "RALT";
-            case GLFW.GLFW_KEY_LEFT_CONTROL  -> "LCTRL";
-            case GLFW.GLFW_KEY_RIGHT_CONTROL -> "RCTRL";
-            case GLFW.GLFW_KEY_UP            -> "UP";
-            case GLFW.GLFW_KEY_DOWN          -> "DOWN";
-            case GLFW.GLFW_KEY_LEFT          -> "LEFT";
-            case GLFW.GLFW_KEY_RIGHT         -> "RIGHT";
+            case InputConstants.KEY_SPACE -> "SPACE";
+            case InputConstants.KEY_TAB -> "TAB";
+            case InputConstants.KEY_RETURN -> "ENTER";
+            case InputConstants.KEY_LSHIFT -> "LSHIFT";
+            case InputConstants.KEY_RSHIFT -> "RSHIFT";
+            case InputConstants.KEY_LALT -> "LALT";
+            case InputConstants.KEY_RALT -> "RALT";
+            case InputConstants.KEY_LCONTROL -> "LCTRL";
+            case InputConstants.KEY_RCONTROL -> "RCTRL";
+            case InputConstants.KEY_UP -> "UP";
+            case InputConstants.KEY_DOWN -> "DOWN";
+            case InputConstants.KEY_LEFT -> "LEFT";
+            case InputConstants.KEY_RIGHT -> "RIGHT";
             default -> "KEY_" + key;
         };
     }
@@ -53,8 +53,8 @@ public class KeybindOption extends ConfigOption {
     public int controlWidth() { return 152; }
 
     @Override
-    public void render(DrawContext ctx, int x, int y, int w, int h, int mx, int my, boolean hovered, int categoryColor) {
-        var tr = MinecraftClient.getInstance().textRenderer;
+    public void render(GuiGraphicsExtractor ctx, int x, int y, int w, int h, int mx, int my, boolean hovered, int categoryColor) {
+        var tr = Minecraft.getInstance().font;
         ctx.fill(x, y, x + w, y + h - 5, hovered ? PARCHMENT_HOVER : PARCHMENT);
         ctx.fill(x, y, x + w, y + 1, BORDER_LIGHT);
         ctx.fill(x, y + h - 6, x + w, y + h - 5, BORDER_DARK);
@@ -95,8 +95,8 @@ public class KeybindOption extends ConfigOption {
 
     public boolean onKeyPressed(int key) {
         if (!listening) return false;
-        if (key == GLFW.GLFW_KEY_ESCAPE || key == GLFW.GLFW_KEY_BACKSPACE || key == GLFW.GLFW_KEY_DELETE) {
-            setter.accept(GLFW.GLFW_KEY_UNKNOWN);
+        if (key == InputConstants.KEY_ESCAPE || key == InputConstants.KEY_BACKSPACE || key == InputConstants.KEY_DELETE) {
+            setter.accept(-1);
             listening = false;
             WynnExtrasConfig.save();
             MinecraftUtils.playSoundUI(SoundEvents.UI_BUTTON_CLICK.value());

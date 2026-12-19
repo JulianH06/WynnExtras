@@ -4,8 +4,8 @@ import julianh06.wynnextras.features.buildplanner.config.ToolWorkspaceManager;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.Objects;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
 
 /** Session navigation between tool tabs. Build edits deliberately do not create history entries. */
 final class WorkspaceNavigation {
@@ -25,7 +25,7 @@ final class WorkspaceNavigation {
         while (BACK.size() > LIMIT) BACK.removeFirst();
         FORWARD.clear();
         workspace.select(id);
-        MinecraftClient.getInstance().setScreen(WorkspaceTabs.open(parent));
+        Minecraft.getInstance().gui.setScreen(WorkspaceTabs.open(parent));
     }
 
     static void add(Screen parent, ToolWorkspaceManager.Type type) {
@@ -35,7 +35,7 @@ final class WorkspaceNavigation {
         if (previous != null) BACK.addLast(previous);
         while (BACK.size() > LIMIT) BACK.removeFirst();
         FORWARD.clear();
-        MinecraftClient.getInstance().setScreen(WorkspaceTabs.open(parent));
+        Minecraft.getInstance().gui.setScreen(WorkspaceTabs.open(parent));
     }
 
     static void show(Screen parent, ToolWorkspaceManager.Type type) {
@@ -45,7 +45,7 @@ final class WorkspaceNavigation {
         while (BACK.size() > LIMIT) BACK.removeFirst();
         FORWARD.clear();
         workspace.showType(type);
-        MinecraftClient.getInstance().setScreen(WorkspaceTabs.open(parent));
+        Minecraft.getInstance().gui.setScreen(WorkspaceTabs.open(parent));
     }
 
     static void back(Screen parent) { move(parent, BACK, FORWARD); }
@@ -58,7 +58,7 @@ final class WorkspaceNavigation {
             if (workspace.find(id) == null || Objects.equals(workspace.activeId(), id)) continue;
             if (workspace.activeId() != null) destination.addLast(workspace.activeId());
             workspace.select(id);
-            MinecraftClient.getInstance().setScreen(WorkspaceTabs.open(parent));
+            Minecraft.getInstance().gui.setScreen(WorkspaceTabs.open(parent));
             return;
         }
     }

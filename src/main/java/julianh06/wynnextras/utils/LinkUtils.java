@@ -6,7 +6,7 @@ import net.minecraft.util.Util;
 public class LinkUtils {
     public static void openLink(String url) {
         try {
-            Util.getOperatingSystem().open(java.net.URI.create(url));
+            org.lwjgl.sdl.SDLMisc.SDL_OpenURL(java.net.URI.create(url).toASCIIString());
         } catch (Exception e) {
             WynnExtras.LOGGER.error("[WynnExtras] Error while opening link: " + e.getMessage());
         }

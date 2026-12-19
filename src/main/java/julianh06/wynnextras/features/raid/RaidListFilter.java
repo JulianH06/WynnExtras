@@ -7,11 +7,10 @@ import julianh06.wynnextras.utils.render.RenderUtils;
 import julianh06.wynnextras.event.KeyInputEvent;
 import julianh06.wynnextras.features.inventory.BankOverlay;
 import julianh06.wynnextras.utils.overlays.EasyTextInput;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.util.InputUtil;
-import net.minecraft.util.Identifier;
-import org.lwjgl.glfw.GLFW;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.resources.Identifier;
 
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -36,45 +35,45 @@ public class RaidListFilter extends EasyTextInput {
 
         now.set(System.currentTimeMillis());
 
-        if (action == GLFW.GLFW_RELEASE) {
+        if (action == InputConstants.RELEASE) {
             cooldowns.remove(key);
         } else {
             // Backspace
-            if (key == GLFW.GLFW_KEY_BACKSPACE && cursorPos > 0) {
+            if (key == InputConstants.KEY_BACKSPACE && cursorPos > 0) {
                 input = removeAt(cursorPos, input);
                 cursorPos--;
             }
             // Delete
-            else if (key == GLFW.GLFW_KEY_DELETE && cursorPos < input.length()) {
+            else if (key == InputConstants.KEY_DELETE && cursorPos < input.length()) {
                 input = removeAt(cursorPos + 1, input);
             }
             // left arrow
-            else if (key == GLFW.GLFW_KEY_LEFT && cursorPos > 0) {
+            else if (key == InputConstants.KEY_LEFT && cursorPos > 0) {
                 cursorPos--;
             }
             // right arrow
-            else if (key == GLFW.GLFW_KEY_RIGHT && cursorPos < input.length()) {
+            else if (key == InputConstants.KEY_RIGHT && cursorPos < input.length()) {
                 cursorPos++;
             }
         }
     }
 
     @Override
-    public void drawWithTexture(DrawContext context, Identifier texture) {
+    public void drawWithTexture(GuiGraphicsExtractor context, Identifier texture) {
         long now = System.currentTimeMillis();
         RenderUtils.drawTexturedRect(context, texture, CustomColor.NONE, x, y, width, height, (int) width, (int) height);
         if(input.isEmpty() && !isActive) {
-            SubpixTextRenderer.drawTextWithShadow(context, MinecraftClient.getInstance().textRenderer, searchText, x + 4, y + 3, CustomColor.fromHexString("FFFFFF").asInt());
+            SubpixTextRenderer.drawTextWithShadow(context, Minecraft.getInstance().font, searchText, x + 4, y + 3, CustomColor.fromHexString("FFFFFF").asInt());
         } else {
             if(cursorPos > input.length()) {
                 cursorPos = input.length();
             }
-            SubpixTextRenderer.drawTextWithShadow(context, MinecraftClient.getInstance().textRenderer, input, x + 4, y + 3, CustomColor.fromHexString("FFFFFF").asInt());
+            SubpixTextRenderer.drawTextWithShadow(context, Minecraft.getInstance().font, input, x + 4, y + 3, CustomColor.fromHexString("FFFFFF").asInt());
             if(now - lastBlink > 500) {
                 blinkToggle = !blinkToggle;
                 lastBlink = now;
             }
-            if(blinkToggle && isActive) RenderUtils.drawLine(context, CustomColor.fromHexString("FFFFFF"), x + 4 + MinecraftClient.getInstance().textRenderer.getWidth(input.substring(0, cursorPos)), y + 2, x + 4 + MinecraftClient.getInstance().textRenderer.getWidth(input.substring(0, cursorPos)), y + 11, 1);
+            if(blinkToggle && isActive) RenderUtils.drawLine(context, CustomColor.fromHexString("FFFFFF"), x + 4 + Minecraft.getInstance().font.width(input.substring(0, cursorPos)), y + 2, x + 4 + Minecraft.getInstance().font.width(input.substring(0, cursorPos)), y + 11, 1);
         }
     }
 }

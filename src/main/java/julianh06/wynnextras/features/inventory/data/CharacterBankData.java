@@ -5,11 +5,11 @@ import julianh06.wynnextras.features.crafting.IngredientItemStackFactory;
 import julianh06.wynnextras.features.crafting.data.WynnDataService;
 import julianh06.wynnextras.features.crafting.model.IngredientInfo;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.component.type.LoreComponent;
-import net.minecraft.item.ItemStack;
-import net.minecraft.text.Text;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.component.ItemLore;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.network.chat.Component;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -47,7 +47,7 @@ public class CharacterBankData extends BankData {
     }
 
     public static void saveLastHeldWeaponAsync(String characterId, ItemStack weapon) {
-        if (!isValidCharacterId(characterId) || MinecraftClient.getInstance().player == null) {
+        if (!isValidCharacterId(characterId) || Minecraft.getInstance().player == null) {
             return;
         }
         if (!characterId.equals(BankOverlay.currentCharacterID)) return;
@@ -75,19 +75,19 @@ public class CharacterBankData extends BankData {
         if (inventory == null) return null;
         for (ItemStack stack : inventory) {
             if (stack == null || stack.isEmpty()) continue;
-            String name = clean(stack.getName().getString());
+            String name = clean(stack.getHoverName().getString());
             if ("Ingredient Pouch".equals(name) || name.endsWith("'s Pouch")) return stack;
         }
         return null;
     }
 
     private static List<ItemStack> parseIngredientPouch(ItemStack pouch) {
-        LoreComponent lore = pouch.get(DataComponentTypes.LORE);
+        ItemLore lore = pouch.get(DataComponents.LORE);
         if (lore == null) return null;
 
         List<ItemStack> contents = new ArrayList<>();
         boolean explicitlyEmpty = false;
-        for (Text line : lore.lines()) {
+        for (Component line : lore.lines()) {
             String cleanLine = clean(line.getString());
             if (cleanLine.toLowerCase(java.util.Locale.ROOT).contains("pouch is empty")) {
                 explicitlyEmpty = true;
@@ -122,13 +122,13 @@ public class CharacterBankData extends BankData {
         for (int i = 0; i < left.size(); i++) {
             ItemStack a = left.get(i);
             ItemStack b = right.get(i);
-            if (a.getCount() != b.getCount() || !ItemStack.areItemsAndComponentsEqual(a, b)) return false;
+            if (a.getCount() != b.getCount() || !ItemStack.isSameItemSameComponents(a, b)) return false;
         }
         return true;
     }
 
     private static Path getConfigPath(String characterId) {
-        return FabricLoader.getInstance().getConfigDir().resolve("wynnextras/" + MinecraftClient.getInstance().player.getUuid().toString() + "/characterbank_" + characterId +  ".json");
+        return FabricLoader.getInstance().getConfigDir().resolve("wynnextras/" + Minecraft.getInstance().player.getUUID().toString() + "/characterbank_" + characterId +  ".json");
     }
 
     private static boolean isValidCharacterId(String characterId) {

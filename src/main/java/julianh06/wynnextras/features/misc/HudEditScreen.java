@@ -1,5 +1,7 @@
 package julianh06.wynnextras.features.misc;
 
+import julianh06.wynnextras.utils.InputUtils;
+import com.mojang.blaze3d.platform.InputConstants;
 import julianh06.wynnextras.utils.render.SubpixTextRenderer;
 
 import julianh06.wynnextras.config.WynnExtrasConfig;
@@ -8,18 +10,17 @@ import julianh06.wynnextras.features.raid.RaidSessionTracker;
 import julianh06.wynnextras.features.raid.tna.TreeRoomMinimap;
 import julianh06.wynnextras.utils.MinecraftUtils;
 import julianh06.wynnextras.wynncraft.item.WynnItemParser;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gl.RenderPipelines;
-import net.minecraft.client.gui.Click;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.input.KeyInput;
-import net.minecraft.entity.EquipmentSlot;
-import net.minecraft.item.ItemStack;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
-import org.lwjgl.glfw.GLFW;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -29,7 +30,7 @@ import java.util.Map;
 public class HudEditScreen extends Screen {
     private static class HudElement {
         final String id;
-        final List<Text> previewLines;
+        final List<Component> previewLines;
         final int defaultColor;
         int x, y, w;
         int customH = -1; // -1 = use default H
@@ -51,18 +52,18 @@ public class HudEditScreen extends Screen {
         List<String> durabilityItems = List.of();
 
         HudElement(String id, String preview, int x, int y, float scale, WynnExtrasConfig.Align alignment) {
-            this(id, Text.literal(preview), x, y, scale, alignment, 0xFFFFFFFF);
+            this(id, Component.literal(preview), x, y, scale, alignment, 0xFFFFFFFF);
         }
 
         HudElement(String id, String preview, int x, int y, float scale, WynnExtrasConfig.Align alignment, int defaultColor) {
-            this(id, Text.literal(preview), x, y, scale, alignment, defaultColor);
+            this(id, Component.literal(preview), x, y, scale, alignment, defaultColor);
         }
 
-        HudElement(String id, Text preview, int x, int y, float scale, WynnExtrasConfig.Align alignment, int defaultColor) {
+        HudElement(String id, Component preview, int x, int y, float scale, WynnExtrasConfig.Align alignment, int defaultColor) {
             this(id, List.of(preview), x, y, scale, alignment, defaultColor);
         }
 
-        HudElement(String id, List<Text> previewLines, int x, int y, float scale,
+        HudElement(String id, List<Component> previewLines, int x, int y, float scale,
                    WynnExtrasConfig.Align alignment, int defaultColor) {
             this.id = id;
             this.previewLines = previewLines;
@@ -124,7 +125,7 @@ public class HudEditScreen extends Screen {
     public HudEditScreen() { this(null); }
 
     public HudEditScreen(Screen parent) {
-        super(Text.literal("Edit HUD"));
+        super(Component.literal("Edit HUD"));
         WynnExtrasConfig c = WynnExtrasConfig.INSTANCE;
 
         this.parent = parent;
@@ -173,14 +174,14 @@ public class HudEditScreen extends Screen {
             previewEffects.put(WynnExtrasConfig.TOTEM_TIMER_EFFECT_ELDRITCH_TRANSFUSION, "\ue020 2");
             previewEffects.put(WynnExtrasConfig.TOTEM_TIMER_EFFECT_INVIGORATING_WAVE, "\ue013 3s");
             TotemTimer.TotemInfo previewTotem = new TotemTimer.TotemInfo("PlayerName", previewEffects, false);
-            Text totemText = TotemTimer.getHudText(previewTotem);
+            Component totemText = TotemTimer.getHudText(previewTotem);
             int totemColor = 0xFF44FF44;
             List<TotemTimer.TotemInfo> totems = TotemTimer.getTotems();
             if (!totems.isEmpty()) {
-                Text liveText = TotemTimer.getHudText(totems.get(0));
+                Component liveText = TotemTimer.getHudText(totems.get(0));
                 if (!liveText.getString().isEmpty()) totemText = liveText;
             }
-            if (totemText.getString().isEmpty()) totemText = Text.literal("Totem timer: no effects selected");
+            if (totemText.getString().isEmpty()) totemText = Component.literal("Totem timer: no effects selected");
             elements.add(new HudElement("totem", totemText,
                     c.totemTimerX, c.totemTimerY, c.totemTimerScale, c.totemTimerAlignment, totemColor));
         }
@@ -293,9 +294,9 @@ public class HudEditScreen extends Screen {
         for (int column = 0; column < durabilityColumns.size(); column++) {
             List<String> itemIds = durabilityColumns.get(column);
             if (itemIds.isEmpty()) continue;
-            List<Text> previewLines = new ArrayList<>();
+            List<Component> previewLines = new ArrayList<>();
             for (int row = 0; row < itemIds.size(); row++) {
-                previewLines.add(Text.literal("     " + durabilityPreviewText(config.durabilityFormat, row)));
+                previewLines.add(Component.literal("     " + durabilityPreviewText(config.durabilityFormat, row)));
             }
             HudElement durabilityElement = new HudElement("durability:" + column, previewLines,
                     config.getDurabilityHudColumnX(column), config.getDurabilityHudColumnY(column),
@@ -311,13 +312,13 @@ public class HudEditScreen extends Screen {
     }
 
     @Override
-    public boolean shouldPause() { return false; }
+    public boolean isPauseScreen() { return false; }
 
     @Override
-    public void blur() {}
+    public void clearFocus() {}
 
     @Override
-    protected void applyBlur(DrawContext context) {}
+    protected void extractBlurredBackground(GuiGraphicsExtractor context) {}
 
     @Override
     public void init() {
@@ -332,7 +333,7 @@ public class HudEditScreen extends Screen {
         layoutInitialized = true;
         for (HudElement e : elements) {
             if (!e.fixedSize) {
-                e.w = e.previewLines.stream().mapToInt(textRenderer::getWidth).max().orElse(1)
+                e.w = e.previewLines.stream().mapToInt(font::width).max().orElse(1)
                         + (e.alignedAnchor ? 0 : 6);
                 if (!e.topLeft) {
                     e.x = e.x - e.sw() / 2;
@@ -380,7 +381,10 @@ public class HudEditScreen extends Screen {
     }
 
     @Override
-    public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor ctx) {
+        int mouseX = ctx.mouseX();
+        int mouseY = ctx.mouseY();
+        float delta = ctx.partialTicks();
         ctx.fill(0, 0, width, height, 0x55000000);
 
         if (snapGuideX >= 0) ctx.fill(snapGuideX, 0, snapGuideX + 1, height, 0x7700FF88);
@@ -389,16 +393,16 @@ public class HudEditScreen extends Screen {
         String hint = elements.isEmpty()
                 ? "No HUD elements enabled  |  Esc to close"
                 : "Drag: move  |  Scroll: resize  |  Arrows: nudge  |  Arrows + Shift: nudge 10 px  |  R: reset  |  Esc: save";
-        SubpixTextRenderer.drawText(ctx, textRenderer, hint, 4, height - 12, 0xFFaaaaaa, true);
+        SubpixTextRenderer.drawText(ctx, font, hint, 4, height - 12, 0xFFaaaaaa, true);
 
         if (selectedElement != null) {
             int selectedX = selectedElement.alignedAnchor ? alignmentAnchorX(selectedElement) : selectedElement.x;
             int selectedY = selectedElement.alignedAnchor ? growthAnchorY(selectedElement) : selectedElement.y;
             String selected = displayName(selectedElement) + " x " + selectedX + " y "
                     + selectedY + " scale " + String.format("%.1f", selectedElement.scale);
-            int infoW = textRenderer.getWidth(selected) + 12;
+            int infoW = font.width(selected) + 12;
             ctx.fill(width / 2 - infoW / 2, 4, width / 2 + infoW / 2, 23, 0xDD111111);
-            SubpixTextRenderer.drawCenteredTextWithShadow(ctx, textRenderer, selected, width / 2, 7, 0xFFFFFFFF);
+            SubpixTextRenderer.drawCenteredTextWithShadow(ctx, font, selected, width / 2, 7, 0xFFFFFFFF);
         }
 
         for (HudElement e : elements) {
@@ -423,7 +427,7 @@ public class HudEditScreen extends Screen {
         }
     }
 
-    private void drawElement(DrawContext ctx, HudElement e, int mouseX, int mouseY) {
+    private void drawElement(GuiGraphicsExtractor ctx, HudElement e, int mouseX, int mouseY) {
         boolean hovered = !isMouseOverWidgetToolbar(mouseX, mouseY) && e.hovered(mouseX, mouseY);
         boolean focused = e == colorEditTarget;
         boolean selected = e == selectedElement;
@@ -449,15 +453,15 @@ public class HudEditScreen extends Screen {
             textColor = e.defaultColor;
         }
 
-        ctx.getMatrices().pushMatrix();
-        ctx.getMatrices().translate(e.x, e.y);
-        ctx.getMatrices().scale(e.scale, e.scale);
-        int lineStep = e.previewLines.size() > 1 ? 18 : textRenderer.fontHeight;
-        int textHeight = (e.previewLines.size() - 1) * lineStep + textRenderer.fontHeight;
+        ctx.pose().pushMatrix();
+        ctx.pose().translate(e.x, e.y);
+        ctx.pose().scale(e.scale, e.scale);
+        int lineStep = e.previewLines.size() > 1 ? 18 : font.lineHeight;
+        int textHeight = (e.previewLines.size() - 1) * lineStep + font.lineHeight;
         int contentHeight = e.customH > 0 ? e.customH : H;
         for (int line = 0; line < e.previewLines.size(); line++) {
-            Text preview = e.previewLines.get(line);
-            int tw = textRenderer.getWidth(preview);
+            Component preview = e.previewLines.get(line);
+            int tw = font.width(preview);
             int textX = switch (e.alignment) {
                 case LEFT -> e.alignedAnchor ? 0 : 3;
                 case RIGHT -> e.w - tw - (e.alignedAnchor ? 0 : 3);
@@ -469,10 +473,10 @@ public class HudEditScreen extends Screen {
             int lineColor = e.durabilityColumn >= 0
                     && equippedDurabilityPreviewStack(e.durabilityItems.get(line)).isEmpty()
                     ? darkenColor(textColor) : textColor;
-            SubpixTextRenderer.drawText(ctx, textRenderer, preview, textX, (contentHeight - textHeight) / 2 + line * lineStep,
+            SubpixTextRenderer.drawText(ctx, font, preview, textX, (contentHeight - textHeight) / 2 + line * lineStep,
                     lineColor, true);
         }
-        ctx.getMatrices().popMatrix();
+        ctx.pose().popMatrix();
 
         int split = durabilitySplitAt(e, mouseX, mouseY);
         if (hovered && e == topElementAt(mouseX, mouseY) && !e.dragging && split > 0) {
@@ -569,7 +573,7 @@ public class HudEditScreen extends Screen {
         WynnExtrasConfig.INSTANCE.hudColorOverrides.put(id, color & 0xFFFFFF);
     }
 
-    private void renderColorPicker(DrawContext ctx) {
+    private void renderColorPicker(GuiGraphicsExtractor ctx) {
         int[] b = colorPickerBounds();
         int px = b[0], py = b[1], popupW = b[2], popupH = b[3];
 
@@ -582,7 +586,7 @@ public class HudEditScreen extends Screen {
         ctx.fill(px, py, px + 1, py + popupH, 0xFFFFAA00);
         ctx.fill(px + popupW - 1, py, px + popupW, py + popupH, 0xFFFFAA00);
 
-        SubpixTextRenderer.drawCenteredTextWithShadow(ctx, textRenderer, "Color: " + colorEditTarget.id, px + popupW / 2, py + 6, 0xFFFFAA00);
+        SubpixTextRenderer.drawCenteredTextWithShadow(ctx, font, "Color: " + colorEditTarget.id, px + popupW / 2, py + 6, 0xFFFFAA00);
 
         // Saturation/Value square — draw from a cached grid of block colors.
         int[] sv = svBoxBounds();
@@ -624,7 +628,7 @@ public class HudEditScreen extends Screen {
         ctx.fill(previewX - 1, sv[1] + 30, previewX + previewW + 1, sv[1] + 31, 0xFFAAAAAA);
         ctx.fill(previewX - 1, sv[1], previewX, sv[1] + 30, 0xFFAAAAAA);
         ctx.fill(previewX + previewW, sv[1], previewX + previewW + 1, sv[1] + 30, 0xFFAAAAAA);
-        SubpixTextRenderer.drawTextWithShadow(ctx, textRenderer, String.format("#%06X", currentRgb & 0xFFFFFF), previewX, sv[1] + 36, 0xFFFFFFFF);
+        SubpixTextRenderer.drawTextWithShadow(ctx, font, String.format("#%06X", currentRgb & 0xFFFFFF), previewX, sv[1] + 36, 0xFFFFFFFF);
 
         // Presets
         for (int i = 0; i < PRESET_COLORS.length; i++) {
@@ -640,13 +644,13 @@ public class HudEditScreen extends Screen {
         for (int i = 0; i < 3; i++) {
             int[] bb = buttonBounds(i);
             ctx.fill(bb[0], bb[1], bb[0] + bb[2], bb[1] + bb[3], btnColors[i]);
-            SubpixTextRenderer.drawCenteredTextWithShadow(ctx, textRenderer, labels[i], bb[0] + bb[2] / 2, bb[1] + 5, 0xFFFFFFFF);
+            SubpixTextRenderer.drawCenteredTextWithShadow(ctx, font, labels[i], bb[0] + bb[2] / 2, bb[1] + 5, 0xFFFFFFFF);
         }
 
         // Close X in top-right corner of popup
         int[] cb = closeButtonBounds();
         ctx.fill(cb[0], cb[1], cb[0] + cb[2], cb[1] + cb[3], 0xFF552222);
-        SubpixTextRenderer.drawCenteredTextWithShadow(ctx, textRenderer, "X", cb[0] + cb[2] / 2, cb[1] + 2, 0xFFFFFFFF);
+        SubpixTextRenderer.drawCenteredTextWithShadow(ctx, font, "X", cb[0] + cb[2] / 2, cb[1] + 2, 0xFFFFFFFF);
     }
 
     private void ensureSvCache(int width, int height) {
@@ -678,7 +682,7 @@ public class HudEditScreen extends Screen {
         }
     }
 
-    private static void drawColorCursor(DrawContext ctx, int cx, int cy) {
+    private static void drawColorCursor(GuiGraphicsExtractor ctx, int cx, int cy) {
         // Double-ring cursor: black outer border, white inner ring for contrast on any background.
         // 9x9 outer square (black), 7x7 middle ring (white), 5x5 inner cutout.
         ctx.fill(cx - 4, cy - 4, cx + 5, cy - 3, 0xFF000000);
@@ -726,12 +730,12 @@ public class HudEditScreen extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(Click click, boolean doubleClick) {
+    public boolean mouseClicked(MouseButtonEvent click, boolean doubleClick) {
         double mx = click.x(), my = click.y();
 
         // Color picker handling
         if (colorEditTarget != null) {
-            if (click.button() != 0) return true;
+            if (InputUtils.button(click.button()) != 0) return true;
 
             // Close X
             int[] cb = closeButtonBounds();
@@ -792,8 +796,8 @@ public class HudEditScreen extends Screen {
             return true; // block other clicks while popup is open
         }
 
-        if (isMouseOverWidgetToolbar(mx, my) && click.button() != 0) return true;
-        if (click.button() == 0) {
+        if (isMouseOverWidgetToolbar(mx, my) && InputUtils.button(click.button()) != 0) return true;
+        if (InputUtils.button(click.button()) == 0) {
             WynnExtrasConfig.Align alignment = alignmentAt(mx, my);
             if (alignment != null && selectedElement != null) {
                 selectedElement.alignment = alignment;
@@ -828,7 +832,7 @@ public class HudEditScreen extends Screen {
             pressedElement = null;
             pressedOverlapElements = List.of();
             pendingDurabilitySplit = -1;
-        } else if (HUD_COLOR_EDITING_ENABLED && click.button() == 1) {
+        } else if (HUD_COLOR_EDITING_ENABLED && InputUtils.button(click.button()) == 1) {
             // Right-click: open color picker for hovered element
             for (int i = elements.size() - 1; i >= 0; i--) {
                 HudElement e = elements.get(i);
@@ -845,7 +849,7 @@ public class HudEditScreen extends Screen {
         return super.mouseClicked(click, doubleClick);
     }
     @Override
-    public boolean mouseDragged(Click click, double dx, double dy) {
+    public boolean mouseDragged(MouseButtonEvent click, double dx, double dy) {
         double mx = click.x(), my = click.y();
         if (colorEditTarget != null && colorDragMode > 0) {
             if (colorDragMode == 1) {
@@ -901,7 +905,7 @@ public class HudEditScreen extends Screen {
     }
 
     @Override
-    public boolean mouseReleased(Click click) {
+    public boolean mouseReleased(MouseButtonEvent click) {
         colorDragMode = 0;
         HudElement draggedElement = elements.stream().filter(element -> element.dragging).findFirst().orElse(null);
         if (draggedElement != null && Math.hypot(click.x() - pressMouseX, click.y() - pressMouseY) >= 3) {
@@ -953,17 +957,17 @@ public class HudEditScreen extends Screen {
     }
 
     @Override
-    public boolean keyPressed(KeyInput input) {
+    public boolean keyPressed(KeyEvent input) {
         int keyCode = input.key();
         int modifiers = input.modifiers();
 
         // Color picker: Esc cancels
         if (colorEditTarget != null) {
-            if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            if (keyCode == InputConstants.KEY_ESCAPE) {
                 colorEditTarget = null;
                 return true;
             }
-            if (keyCode == GLFW.GLFW_KEY_ENTER) {
+            if (keyCode == InputConstants.KEY_RETURN) {
                 int c = hsvToRgb(colorH, colorS, colorV);
                 setHudColor(colorEditTarget.id, c);
                 WynnExtrasConfig.save();
@@ -973,19 +977,19 @@ public class HudEditScreen extends Screen {
             return true;
         }
 
-        boolean shift = (modifiers & GLFW.GLFW_MOD_SHIFT) != 0;
-        if (selectedElement != null && (keyCode == GLFW.GLFW_KEY_LEFT || keyCode == GLFW.GLFW_KEY_RIGHT
-                || keyCode == GLFW.GLFW_KEY_UP || keyCode == GLFW.GLFW_KEY_DOWN)) {
+        boolean shift = (modifiers & InputConstants.MOD_SHIFT) != 0;
+        if (selectedElement != null && (keyCode == InputConstants.KEY_LEFT || keyCode == InputConstants.KEY_RIGHT
+                || keyCode == InputConstants.KEY_UP || keyCode == InputConstants.KEY_DOWN)) {
             int amount = shift ? 10 : 1;
-            if (keyCode == GLFW.GLFW_KEY_LEFT) selectedElement.x -= amount;
-            if (keyCode == GLFW.GLFW_KEY_RIGHT) selectedElement.x += amount;
-            if (keyCode == GLFW.GLFW_KEY_UP) selectedElement.y -= amount;
-            if (keyCode == GLFW.GLFW_KEY_DOWN) selectedElement.y += amount;
+            if (keyCode == InputConstants.KEY_LEFT) selectedElement.x -= amount;
+            if (keyCode == InputConstants.KEY_RIGHT) selectedElement.x += amount;
+            if (keyCode == InputConstants.KEY_UP) selectedElement.y -= amount;
+            if (keyCode == InputConstants.KEY_DOWN) selectedElement.y += amount;
             selectedElement.x = Math.clamp(selectedElement.x, 0, Math.max(0, width - selectedElement.sw()));
             selectedElement.y = Math.clamp(selectedElement.y, 0, Math.max(0, height - selectedElement.sh()));
             return true;
         }
-        if (selectedElement != null && keyCode == GLFW.GLFW_KEY_R) {
+        if (selectedElement != null && keyCode == InputConstants.KEY_R) {
             selectedElement.x = selectedElement.initialX;
             selectedElement.y = selectedElement.initialY;
             selectedElement.scale = selectedElement.initialScale;
@@ -1017,31 +1021,31 @@ public class HudEditScreen extends Screen {
         return result;
     }
 
-    private void renderOverlapHint(DrawContext context, int mouseX, int mouseY) {
+    private void renderOverlapHint(GuiGraphicsExtractor context, int mouseX, int mouseY) {
         if (elements.stream().anyMatch(element -> element.dragging)) return;
         if (isMouseOverWidgetToolbar(mouseX, mouseY)) return;
         if (selectedElement != null && durabilitySplitAt(selectedElement, mouseX, mouseY) > 0) return;
         List<HudElement> hovered = elementsAt(mouseX, mouseY);
         if (hovered.size() < 2) return;
         String text = hovered.size() + " overlapping! Click to cycle";
-        int hintW = textRenderer.getWidth(text) + 10;
+        int hintW = font.width(text) + 10;
         int x = Math.clamp(mouseX + 8, 4, Math.max(4, width - hintW - 4));
         int y = Math.clamp(mouseY + 8, 4, Math.max(4, height - 17));
         context.fill(x, y, x + hintW, y + 13, 0xDD111111);
-        SubpixTextRenderer.drawTextWithShadow(context, textRenderer, text, x + 5, y + 2, 0xFFAAAAAA);
+        SubpixTextRenderer.drawTextWithShadow(context, font, text, x + 5, y + 2, 0xFFAAAAAA);
     }
 
-    private void renderDurabilitySplitTooltip(DrawContext context, int mouseX, int mouseY) {
+    private void renderDurabilitySplitTooltip(GuiGraphicsExtractor context, int mouseX, int mouseY) {
         if (selectedElement == null || selectedElement.dragging
                 || durabilitySplitAt(selectedElement, mouseX, mouseY) <= 0) return;
-        context.drawTooltip(Text.literal("Click to split the rows below into a new column"), mouseX, mouseY);
+        context.setTooltipForNextFrame(Component.literal("Click to split the rows below into a new column"), mouseX, mouseY);
     }
 
     private boolean supportsAlignment(HudElement element) {
         return element != null && ("consumables".equals(element.id) || element.durabilityColumn >= 0);
     }
 
-    private void renderWidgetToolbar(DrawContext context, HudElement element, int mouseX, int mouseY) {
+    private void renderWidgetToolbar(GuiGraphicsExtractor context, HudElement element, int mouseX, int mouseY) {
         int[] toolbar = widgetToolbarBounds(element);
         drawToolbarGroup(context, toolbar[0], toolbar[1], 122, "Allignment");
         drawToolbarGroup(context, toolbar[0] + 126, toolbar[1], 84, "Direction");
@@ -1052,7 +1056,7 @@ public class HudEditScreen extends Screen {
                     && mouseY >= bounds[1] && mouseY < bounds[1] + bounds[3];
             int color = element.alignment == alignments[i] ? 0xFF267080 : hovered ? 0xFF3A3A3A : 0xFF252525;
             context.fill(bounds[0], bounds[1], bounds[0] + bounds[2], bounds[1] + bounds[3], color);
-            SubpixTextRenderer.drawCenteredTextWithShadow(context, textRenderer, alignments[i].toString(),
+            SubpixTextRenderer.drawCenteredTextWithShadow(context, font, alignments[i].toString(),
                     bounds[0] + bounds[2] / 2, bounds[1] + 2, 0xFFFFFFFF);
         }
         WynnExtrasConfig.GrowDirection[] directions = {
@@ -1063,7 +1067,7 @@ public class HudEditScreen extends Screen {
                     && mouseY >= bounds[1] && mouseY < bounds[1] + bounds[3];
             int color = element.growDirection == directions[i] ? 0xFF806026 : hovered ? 0xFF3A3A3A : 0xFF252525;
             context.fill(bounds[0], bounds[1], bounds[0] + bounds[2], bounds[1] + bounds[3], color);
-            SubpixTextRenderer.drawCenteredTextWithShadow(context, textRenderer, directions[i].toString(),
+            SubpixTextRenderer.drawCenteredTextWithShadow(context, font, directions[i].toString(),
                     bounds[0] + bounds[2] / 2, bounds[1] + 2, 0xFFFFFFFF);
         }
     }
@@ -1119,13 +1123,13 @@ public class HudEditScreen extends Screen {
                 && mouseY >= bounds[1] && mouseY < bounds[1] + bounds[3];
     }
 
-    private void drawToolbarGroup(DrawContext context, int x, int y, int w, String label) {
+    private void drawToolbarGroup(GuiGraphicsExtractor context, int x, int y, int w, String label) {
         context.fill(x, y, x + w, y + 32, 0xDD111111);
         context.fill(x, y, x + w, y + 1, 0xFF777777);
         context.fill(x, y + 31, x + w, y + 32, 0xFF777777);
         context.fill(x, y, x + 1, y + 32, 0xFF777777);
         context.fill(x + w - 1, y, x + w, y + 32, 0xFF777777);
-        SubpixTextRenderer.drawCenteredTextWithShadow(context, textRenderer, label, x + w / 2, y + 2, 0xFFBBBBBB);
+        SubpixTextRenderer.drawCenteredTextWithShadow(context, font, label, x + w / 2, y + 2, 0xFFBBBBBB);
     }
 
     private int[] snapPosition(HudElement element, int x, int y) {
@@ -1176,31 +1180,31 @@ public class HudEditScreen extends Screen {
         };
     }
 
-    private void drawDurabilityPreviewIcon(DrawContext context, String itemId, int x, int y) {
+    private void drawDurabilityPreviewIcon(GuiGraphicsExtractor context, String itemId, int x, int y) {
         ItemStack equipped = equippedDurabilityPreviewStack(itemId);
         if (!equipped.isEmpty()) {
-            context.drawItem(equipped, x, y);
+            context.item(equipped, x, y);
             return;
         }
 
         Identifier texture = durabilityPlaceholderTexture(itemId);
-        context.drawTexture(RenderPipelines.GUI_TEXTURED, texture,
+        context.blit(GuiPipeline.TEXTURED, texture,
                 x, y, 0, 0, 16, 16, 16, 16, 16, 16, 0xFF666666);
     }
 
     private ItemStack equippedDurabilityPreviewStack(String itemId) {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client.player == null) return ItemStack.EMPTY;
         ItemStack stack = switch (itemId) {
-            case WynnExtrasConfig.DURABILITY_ITEM_WEAPON -> client.player.getMainHandStack();
-            case WynnExtrasConfig.DURABILITY_ITEM_HELMET -> client.player.getEquippedStack(EquipmentSlot.HEAD);
-            case WynnExtrasConfig.DURABILITY_ITEM_CHESTPLATE -> client.player.getEquippedStack(EquipmentSlot.CHEST);
-            case WynnExtrasConfig.DURABILITY_ITEM_LEGGINGS -> client.player.getEquippedStack(EquipmentSlot.LEGS);
-            case WynnExtrasConfig.DURABILITY_ITEM_BOOTS -> client.player.getEquippedStack(EquipmentSlot.FEET);
-            case WynnExtrasConfig.DURABILITY_ITEM_RING_1 -> client.player.getInventory().getStack(9);
-            case WynnExtrasConfig.DURABILITY_ITEM_RING_2 -> client.player.getInventory().getStack(10);
-            case WynnExtrasConfig.DURABILITY_ITEM_BRACELET -> client.player.getInventory().getStack(11);
-            case WynnExtrasConfig.DURABILITY_ITEM_NECKLACE -> client.player.getInventory().getStack(12);
+            case WynnExtrasConfig.DURABILITY_ITEM_WEAPON -> client.player.getMainHandItem();
+            case WynnExtrasConfig.DURABILITY_ITEM_HELMET -> client.player.getItemBySlot(EquipmentSlot.HEAD);
+            case WynnExtrasConfig.DURABILITY_ITEM_CHESTPLATE -> client.player.getItemBySlot(EquipmentSlot.CHEST);
+            case WynnExtrasConfig.DURABILITY_ITEM_LEGGINGS -> client.player.getItemBySlot(EquipmentSlot.LEGS);
+            case WynnExtrasConfig.DURABILITY_ITEM_BOOTS -> client.player.getItemBySlot(EquipmentSlot.FEET);
+            case WynnExtrasConfig.DURABILITY_ITEM_RING_1 -> client.player.getInventory().getItem(9);
+            case WynnExtrasConfig.DURABILITY_ITEM_RING_2 -> client.player.getInventory().getItem(10);
+            case WynnExtrasConfig.DURABILITY_ITEM_BRACELET -> client.player.getInventory().getItem(11);
+            case WynnExtrasConfig.DURABILITY_ITEM_NECKLACE -> client.player.getInventory().getItem(12);
             default -> ItemStack.EMPTY;
         };
         return WynnItemParser.parse(stack).flatMap(item -> item.durability()).isPresent()
@@ -1209,18 +1213,18 @@ public class HudEditScreen extends Screen {
 
     private Identifier durabilityPlaceholderTexture(String itemId) {
         return switch (itemId) {
-            case WynnExtrasConfig.DURABILITY_ITEM_WEAPON -> Identifier.ofVanilla("textures/item/bow.png");
-            case WynnExtrasConfig.DURABILITY_ITEM_HELMET -> Identifier.ofVanilla("textures/item/diamond_helmet.png");
-            case WynnExtrasConfig.DURABILITY_ITEM_CHESTPLATE -> Identifier.ofVanilla("textures/item/diamond_chestplate.png");
-            case WynnExtrasConfig.DURABILITY_ITEM_LEGGINGS -> Identifier.ofVanilla("textures/item/diamond_leggings.png");
-            case WynnExtrasConfig.DURABILITY_ITEM_BOOTS -> Identifier.ofVanilla("textures/item/diamond_boots.png");
+            case WynnExtrasConfig.DURABILITY_ITEM_WEAPON -> Identifier.withDefaultNamespace("textures/item/bow.png");
+            case WynnExtrasConfig.DURABILITY_ITEM_HELMET -> Identifier.withDefaultNamespace("textures/item/diamond_helmet.png");
+            case WynnExtrasConfig.DURABILITY_ITEM_CHESTPLATE -> Identifier.withDefaultNamespace("textures/item/diamond_chestplate.png");
+            case WynnExtrasConfig.DURABILITY_ITEM_LEGGINGS -> Identifier.withDefaultNamespace("textures/item/diamond_leggings.png");
+            case WynnExtrasConfig.DURABILITY_ITEM_BOOTS -> Identifier.withDefaultNamespace("textures/item/diamond_boots.png");
             case WynnExtrasConfig.DURABILITY_ITEM_RING_1, WynnExtrasConfig.DURABILITY_ITEM_RING_2 ->
-                    Identifier.ofVanilla("textures/wynn/gui/slot/ring.png");
+                    Identifier.withDefaultNamespace("textures/wynn/gui/slot/ring.png");
             case WynnExtrasConfig.DURABILITY_ITEM_BRACELET ->
-                    Identifier.ofVanilla("textures/wynn/gui/slot/bracelet.png");
+                    Identifier.withDefaultNamespace("textures/wynn/gui/slot/bracelet.png");
             case WynnExtrasConfig.DURABILITY_ITEM_NECKLACE ->
-                    Identifier.ofVanilla("textures/wynn/gui/slot/necklace.png");
-            default -> Identifier.ofVanilla("textures/item/barrier.png");
+                    Identifier.withDefaultNamespace("textures/wynn/gui/slot/necklace.png");
+            default -> Identifier.withDefaultNamespace("textures/item/barrier.png");
         };
     }
 
@@ -1356,7 +1360,7 @@ public class HudEditScreen extends Screen {
         addDurabilityElements(WynnExtrasConfig.INSTANCE);
         for (HudElement element : elements) {
             if (element.durabilityColumn < 0) continue;
-            element.w = element.previewLines.stream().mapToInt(textRenderer::getWidth).max().orElse(1);
+            element.w = element.previewLines.stream().mapToInt(font::width).max().orElse(1);
             if (element.alignedAnchor) element.x -= alignmentOffset(element);
             if (element.alignedAnchor) element.y -= growthOffset(element);
             element.x = Math.max(4, Math.min(width - element.sw() - 4, element.x));
@@ -1366,7 +1370,7 @@ public class HudEditScreen extends Screen {
     }
 
     @Override
-    public void close() {
+    public void onClose() {
         WynnExtrasConfig c = WynnExtrasConfig.INSTANCE;
         for (HudElement e : elements) {
             if (e.id.startsWith("durability:")) {
@@ -1442,6 +1446,6 @@ public class HudEditScreen extends Screen {
         }
         WynnExtrasConfig.save();
         TreeRoomMinimap.syncFromConfig();
-        MinecraftClient.getInstance().setScreen(parent);
+        Minecraft.getInstance().gui.setScreen(parent);
     }
 }

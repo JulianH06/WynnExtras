@@ -2,9 +2,9 @@ package julianh06.wynnextras.features.leaderboardviewer;
 
 import com.mojang.authlib.GameProfile;
 import julianh06.wynnextras.features.profileviewer.PVScreen;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.util.DefaultSkinHelper;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.DefaultPlayerSkin;
+import net.minecraft.resources.Identifier;
 
 import java.util.Map;
 import java.util.UUID;
@@ -22,7 +22,7 @@ public final class LeaderboardPlayerSkinService {
         try {
             profileId = UUID.fromString(uuid);
         } catch (Exception ignored) {
-            return CompletableFuture.completedFuture(DefaultSkinHelper.getSteve().body().texturePath());
+            return CompletableFuture.completedFuture(DefaultPlayerSkin.getDefaultSkin().body().texturePath());
         }
 
         return CACHE.computeIfAbsent(profileId, id -> CompletableFuture
@@ -35,13 +35,13 @@ public final class LeaderboardPlayerSkinService {
                     }
                 })
                 .thenCompose(LeaderboardPlayerSkinService::loadTexture)
-                .exceptionally(error -> DefaultSkinHelper.getSteve().body().texturePath()));
+                .exceptionally(error -> DefaultPlayerSkin.getDefaultSkin().body().texturePath()));
     }
 
     private static CompletableFuture<Identifier> loadTexture(GameProfile profile) {
-        return MinecraftClient.getInstance().getSkinProvider().fetchSkinTextures(profile)
+        return Minecraft.getInstance().getSkinManager().get(profile)
                 .thenApply(skin -> skin
                         .map(textures -> textures.body().texturePath())
-                        .orElseGet(() -> DefaultSkinHelper.getSteve().body().texturePath()));
+                        .orElseGet(() -> DefaultPlayerSkin.getDefaultSkin().body().texturePath()));
     }
 }

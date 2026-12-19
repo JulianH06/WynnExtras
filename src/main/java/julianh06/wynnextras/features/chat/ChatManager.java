@@ -1,5 +1,6 @@
 package julianh06.wynnextras.features.chat;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import julianh06.wynnextras.utils.MinecraftUtils;
 import julianh06.wynnextras.annotations.WEModule;
 import julianh06.wynnextras.core.WynnExtras;
@@ -8,15 +9,13 @@ import julianh06.wynnextras.event.ChatEvent;
 import julianh06.wynnextras.features.inventory.TradeMarketComparisonPanel;
 import julianh06.wynnextras.features.shoppinglist.service.ShoppingListTradeMarketSlotMatcher;
 import julianh06.wynnextras.features.shoppinglist.service.ShoppingListTradeMarketSearchService;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.screen.ingame.HandledScreen;
-import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.screen.slot.Slot;
-import net.minecraft.screen.slot.SlotActionType;
-import net.minecraft.text.Text;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.network.chat.Component;
 import net.neoforged.bus.api.SubscribeEvent;
 import julianh06.wynnextras.event.KeyInputEvent;
-import org.lwjgl.glfw.GLFW;
 
 @WEModule
 public class ChatManager implements WELoader {
@@ -38,7 +37,7 @@ public class ChatManager implements WELoader {
         }
 
         MinecraftUtils.sendMessageToClient(
-             WynnExtras.addWynnExtrasPrefix(Text.of("§dYou are now in the " + channelColor + channel.name() + "§d channel"))
+             WynnExtras.addWynnExtrasPrefix(Component.nullToEmpty("§dYou are now in the " + channelColor + channel.name() + "§d channel"))
         );
     }
 
@@ -49,7 +48,7 @@ public class ChatManager implements WELoader {
        observeIncomingMessage(event.message);
     }
 
-    public static void observeIncomingMessage(Text message) {
+    public static void observeIncomingMessage(Component message) {
        String msg = message.getString().toLowerCase();
 
        boolean containsCancel = msg.contains("cancel") || msg.contains("clear");
@@ -58,18 +57,18 @@ public class ChatManager implements WELoader {
        }
     }
 
-    public static void onSlotClick(int syncId, int slotId, int button, SlotActionType actionType) {
-        MinecraftClient client = MinecraftClient.getInstance();
+    public static void onSlotClick(int syncId, int slotId, int button, ContainerInput actionType) {
+        Minecraft client = Minecraft.getInstance();
         if (currentChannel == ChatChannel.ALL || ShoppingListTradeMarketSearchService.isWorkflowActive()
-                || button != 0 || actionType != SlotActionType.PICKUP
-                || !(client.currentScreen instanceof HandledScreen<?> screen)
+                || button != 0 || actionType != ContainerInput.PICKUP
+                || !(client.gui.screen() instanceof AbstractContainerScreen<?> screen)
                 || !TradeMarketComparisonPanel.isInTradeMarket()
-                || screen.getScreenHandler().syncId != syncId
-                || slotId < 0 || slotId >= screen.getScreenHandler().slots.size()) return;
+                || screen.getMenu().containerId != syncId
+                || slotId < 0 || slotId >= screen.getMenu().slots.size()) return;
 
-        Slot slot = screen.getScreenHandler().slots.get(slotId);
-        if (client.player != null && slot.inventory != client.player.getInventory() && slot.hasStack()
-                && ShoppingListTradeMarketSlotMatcher.isSearchFilterLabel(slot.getStack().getName().getString())) {
+        Slot slot = screen.getMenu().slots.get(slotId);
+        if (client.player != null && slot.container != client.player.getInventory() && slot.hasItem()
+                && ShoppingListTradeMarketSlotMatcher.isSearchFilterLabel(slot.getItem().getHoverName().getString())) {
             awaitRawInput();
         }
     }
@@ -85,7 +84,7 @@ public class ChatManager implements WELoader {
     }
 
     private static void handleEscape(KeyInputEvent event) {
-        if (event.getKey() == GLFW.GLFW_KEY_ESCAPE && event.getAction() == GLFW.GLFW_PRESS) {
+        if (event.getKey() == InputConstants.KEY_ESCAPE && event.getAction() == InputConstants.PRESS) {
             awaitingRawInput = false;
         }
     }

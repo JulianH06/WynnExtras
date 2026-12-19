@@ -5,19 +5,18 @@ import julianh06.wynnextras.utils.UI.UIUtils;
 import julianh06.wynnextras.utils.UI.Widget;
 import julianh06.wynnextras.utils.colors.CustomColor;
 import java.util.List;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gl.RenderPipelines;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
-import org.lwjgl.glfw.GLFW;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 
 class ThemedButton extends Widget {
-    private static List<Text> pendingTooltip;
+    private static List<Component> pendingTooltip;
     private final Runnable onPress;
-    private Text message;
-    private List<Text> hoverText;
+    private Component message;
+    private List<Component> hoverText;
     private boolean selected;
     private Integer selectedColor;
     private boolean selectedBorderHighlight;
@@ -35,18 +34,18 @@ class ThemedButton extends Widget {
     private float hoverProgress;
     private float pressProgress;
 
-    ThemedButton(int x, int y, int width, int height, Text message, Runnable onPress) {
+    ThemedButton(int x, int y, int width, int height, Component message, Runnable onPress) {
         super(x, y, width, height);
         setSkipRender(true);
         this.message = message;
         this.onPress = onPress;
     }
 
-    Text getMessage() {
+    Component getMessage() {
         return message;
     }
 
-    void setMessage(Text message) {
+    void setMessage(Component message) {
         this.message = message;
     }
 
@@ -58,11 +57,11 @@ class ThemedButton extends Widget {
         setPosition(x, y);
     }
 
-    ThemedButton setHoverText(Text hoverText) {
+    ThemedButton setHoverText(Component hoverText) {
         return setHoverLines(hoverText == null ? null : List.of(hoverText));
     }
 
-    ThemedButton setHoverLines(List<Text> hoverText) {
+    ThemedButton setHoverLines(List<Component> hoverText) {
         this.hoverText = hoverText == null ? null : List.copyOf(hoverText);
         if (this.isHovered() && this.hoverText != null) pendingTooltip = this.hoverText;
         return this;
@@ -114,14 +113,14 @@ class ThemedButton extends Widget {
         return this;
     }
 
-    static List<Text> takePendingTooltip() {
-        List<Text> tooltip = pendingTooltip;
+    static List<Component> takePendingTooltip() {
+        List<Component> tooltip = pendingTooltip;
         pendingTooltip = null;
         return tooltip;
     }
 
     protected boolean onClick(int button) {
-        if (button != GLFW.GLFW_MOUSE_BUTTON_LEFT) return false;
+        if (button != 0) return false;
         pressProgress = 1.0F;
         playClickSound();
         onPress.run();
@@ -148,7 +147,7 @@ class ThemedButton extends Widget {
     }
 
     @Override
-    protected void drawContent(DrawContext context, int mouseX, int mouseY, float delta) {
+    protected void drawContent(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         long now = System.nanoTime();
         float elapsed = (now - lastFrameNanos) / 1_000_000_000.0F;
         lastFrameNanos = now;
@@ -188,14 +187,14 @@ class ThemedButton extends Widget {
             int iconSize = Math.min(18, getHeight() - 4);
             int iconX = getX() + 5;
             int iconY = getY() + (getHeight() - iconSize) / 2;
-            ui.drawTexture(RenderPipelines.GUI_TEXTURED, iconTexture,
+            ui.drawTexture(GuiPipeline.TEXTURED, iconTexture,
                     iconX, iconY, iconU, iconV, iconSize, iconSize,
                     16, 16, iconTextureWidth, iconTextureHeight);
             drawScaledText(ui, iconX + iconSize + 5 + textOffsetX,
                     getY() + getHeight() / 2.0F + textOffsetY, text, false);
         } else if (getMessage().getString().equalsIgnoreCase("x")) {
             var messageColor = getMessage().getStyle().getColor();
-            drawRemoveIcon(ui, isEnabled() && messageColor != null ? 0xFF000000 | messageColor.getRgb() : text);
+            drawRemoveIcon(ui, isEnabled() && messageColor != null ? 0xFF000000 | messageColor.getValue() : text);
         } else {
             drawScaledText(ui, getX() + getWidth() / 2.0F + textOffsetX,
                     getY() + getHeight() / 2.0F + textOffsetY, text, true);
@@ -207,7 +206,7 @@ class ThemedButton extends Widget {
         ui.pushMatrix();
         ui.translate(x, centerY);
         ui.scale(textScale, textScale);
-        var renderer = MinecraftClient.getInstance().textRenderer;
+        var renderer = Minecraft.getInstance().font;
         if (centered) {
             ui.drawCenteredTextWithShadow(
                     renderer, getMessage(), 0, -4, color);

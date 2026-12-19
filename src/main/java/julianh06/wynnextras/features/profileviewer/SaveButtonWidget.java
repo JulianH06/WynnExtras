@@ -2,60 +2,51 @@ package julianh06.wynnextras.features.profileviewer;
 
 import julianh06.wynnextras.utils.colors.CustomColor;
 import julianh06.wynnextras.utils.MinecraftUtils;
-import julianh06.wynnextras.features.abilitytree.TreeData;
-import julianh06.wynnextras.features.abilitytree.TreeLoader;
-import julianh06.wynnextras.features.profileviewer.data.AbilityMapData;
-import julianh06.wynnextras.features.profileviewer.data.AbilityTreeData;
-import julianh06.wynnextras.features.profileviewer.data.SkillPoints;
+import julianh06.wynnextras.core.WynnExtras;
+import julianh06.wynnextras.features.buildplanner.config.SavedAbilityTreeManager;
+import julianh06.wynnextras.wynncraft.state.CharacterClass;
 import julianh06.wynnextras.utils.UI.Widget;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+
+import java.util.Set;
 
 public class SaveButtonWidget extends Widget {
-    private String characterUUID;
-    private Runnable action;
-    public AbilityTreeData classTree = null;
+    private String playerName;
+    private CharacterClass characterClass;
+    private Set<String> selectedNodes;
 
-    static Identifier saveButtonTexture = Identifier.of("wynnextras", "textures/gui/profileviewer/savebutton.png");
-    static Identifier saveButtonTextureDark = Identifier.of("wynnextras", "textures/gui/profileviewer/savebutton_dark.png");
-    static Identifier saveButtonTextureHovered = Identifier.of("wynnextras", "textures/gui/profileviewer/savebuttonhovered.png");
-    static Identifier saveButtonTextureHoveredDark = Identifier.of("wynnextras", "textures/gui/profileviewer/savebuttonhovered_dark.png");
+    static Identifier saveButtonTexture = Identifier.fromNamespaceAndPath("wynnextras", "textures/gui/profileviewer/savebutton.png");
+    static Identifier saveButtonTextureDark = Identifier.fromNamespaceAndPath("wynnextras", "textures/gui/profileviewer/savebutton_dark.png");
+    static Identifier saveButtonTextureHovered = Identifier.fromNamespaceAndPath("wynnextras", "textures/gui/profileviewer/savebuttonhovered.png");
+    static Identifier saveButtonTextureHoveredDark = Identifier.fromNamespaceAndPath("wynnextras", "textures/gui/profileviewer/savebuttonhovered_dark.png");
 
-    public void setClassTree(AbilityTreeData classTree) {
-        this.classTree = classTree;
-    }
-
-    public SaveButtonWidget(String playerName, String className, SkillPoints skillPoints, AbilityMapData classMap, AbilityMapData playerTree) {
+    public SaveButtonWidget() {
         super(0, 0, 0, 0);
-        this.action = () -> {
-            if(classTree == null) {
-                MinecraftUtils.sendMessageToClient(Text.of("Error while setting classtree, try again"));
-                return;
-            }
-            TreeLoader.savePlayerAbilityTree(playerName, characterUUID, className.toLowerCase(), skillPoints, classMap, classTree, playerTree);
-            //String abilityFileName = playerName + "_" + characterUUID + ".json";
-            //AbilityIdConverter.convert(className.toLowerCase(), abilityFileName); // calls method from your new class with class argument
-            TreeData.loadAll();
-        };
+        setVisible(false);
     }
 
-
-//    public void setValues(String playerName, String characterUUID, String className) {
-//        this.playerName = playerName;
-//        this.characterUUID = characterUUID;
-//        this.className = className;
-//    }
+    public void setTree(String playerName, CharacterClass characterClass, Set<String> selectedNodes) {
+        this.playerName = playerName;
+        this.characterClass = characterClass;
+        this.selectedNodes = selectedNodes;
+        setVisible(characterClass != CharacterClass.UNKNOWN && !selectedNodes.isEmpty());
+    }
 
     @Override
     protected boolean onClick(int button) {
-        if (!isEnabled()) return false;
-        if (action != null) action.run();
+        if (button != 0 || !isVisible() || !isEnabled()) return false;
+        boolean saved = SavedAbilityTreeManager.getInstance().saveDownloaded(
+                playerName, characterClass, selectedNodes);
+        MinecraftUtils.sendMessageToClient(WynnExtras.addWynnExtrasPrefix(Component.literal(saved
+                ? "Tree saved in WEBuilder under Saved Trees (" + characterClass.displayName() + ")."
+                : "Could not save the tree in WEBuilder.")));
         return true;
     }
 
     @Override
-    protected void drawContent(DrawContext ctx, int mouseX, int mouseY, float tickDelta) {
+    protected void drawContent(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float tickDelta) {
         //ui.drawRect(x, y, width, height, CustomColor.fromHexString("FFFFFF"));
         if(hovered) {
             PVScreen.DarkModeToggleWidget.drawImageWithFade(saveButtonTextureHoveredDark, saveButtonTextureHovered, x, y, width, height, ui);
@@ -65,9 +56,5 @@ public class SaveButtonWidget extends Widget {
 
         ui.drawCenteredText("Save", x + 287.5f, y + 80, CustomColor.fromHexString("FFFFFF"), 6f);
         ui.drawCenteredText("Tree", x + 287.5f, y + 155, CustomColor.fromHexString("FFFFFF"), 6f);
-    }
-
-    public void setCharacterUUID(String characterUUID) {
-        this.characterUUID = characterUUID;
     }
 }

@@ -1,13 +1,13 @@
 package julianh06.wynnextras.config;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import julianh06.wynnextras.core.WynnExtras;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import julianh06.wynnextras.features.raid.RaidLootTrackerOverlay;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.util.Formatting;
-import org.lwjgl.glfw.GLFW;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.ChatFormatting;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -369,6 +369,7 @@ public class WynnExtrasConfig {
             .create();
 
     public static WynnExtrasConfig INSTANCE = new WynnExtrasConfig();
+    private final boolean sdlKeyCodes = true;
 
     /** Named bool-only profiles. Each profile maps fieldName -> value. Switching a profile
      *  applies its bool snapshot; non-bool settings (positions, colors, etc.) are shared. */
@@ -486,8 +487,8 @@ public class WynnExtrasConfig {
     public boolean craftingHelperOverlay = true;
     public boolean powderCombineHelper = true;
     public boolean craftingAutoStart = false;
-    public int craftingLoadClipboardKey = GLFW.GLFW_KEY_T;
-    public int craftingReuseLastKey = GLFW.GLFW_KEY_SPACE;
+    public int craftingLoadClipboardKey = InputConstants.KEY_T;
+    public int craftingReuseLastKey = InputConstants.KEY_SPACE;
     public List<String> craftingLastMaterialNames = new ArrayList<>();
     public List<Integer> craftingLastMaterialCounts = new ArrayList<>();
     public List<String> craftingLastIngredientNames = new ArrayList<>();
@@ -501,7 +502,7 @@ public class WynnExtrasConfig {
     public boolean shoppingListMenuEnabled = false;
     public boolean shoppingListShowQuickToggleButton = true;
     public boolean shoppingListWynnMarketSearchCompatibility = true;
-    public int shoppingListToggleKey = GLFW.GLFW_KEY_UNKNOWN;
+    public int shoppingListToggleKey = -1;
     public boolean shoppingListProfessionSpeed = false;
     public int shoppingListCraftMultiplier = 1;
     public int shoppingListMenuWidth = 190;
@@ -553,7 +554,7 @@ public class WynnExtrasConfig {
     public float raidSessionHudScale = 1.0f;
     public boolean toggleFastRequeue = false;
     public boolean quickRepairEnabled = true;
-    public int quickRepairKey = org.lwjgl.glfw.GLFW.GLFW_KEY_R;
+    public int quickRepairKey = InputConstants.KEY_R;
     public int quickRepairDurabilityThreshold = 35;
     public boolean shiftDisableGuildRaid = true;
 
@@ -594,20 +595,20 @@ public class WynnExtrasConfig {
     public boolean warBeaconEnabled = false;
     public HashMap<String, Integer> hudColorOverrides = new HashMap<>();
     public boolean territoryMenuKeyEnabled = false;
-    public int territoryMenuKey = GLFW.GLFW_KEY_UNKNOWN;
+    public int territoryMenuKey = -1;
     public boolean guildBankKeyEnabled = false;
-    public int guildBankKey = GLFW.GLFW_KEY_UNKNOWN;
+    public int guildBankKey = -1;
     public int waypointMaxRange = 1000;
-    public int waypointEditFreeMoveToggleKey = GLFW.GLFW_KEY_I;
-    public int waypointEditAddKey = GLFW.GLFW_KEY_ENTER;
-    public int waypointEditRemoveKey = GLFW.GLFW_KEY_BACKSPACE;
-    public int waypointEditExistingKey = GLFW.GLFW_KEY_E;
-    public int waypointEditForwardKey = GLFW.GLFW_KEY_W;
-    public int waypointEditLeftKey = GLFW.GLFW_KEY_A;
-    public int waypointEditBackwardKey = GLFW.GLFW_KEY_S;
-    public int waypointEditRightKey = GLFW.GLFW_KEY_D;
-    public int waypointEditUpKey = GLFW.GLFW_KEY_SPACE;
-    public int waypointEditDownKey = GLFW.GLFW_KEY_LEFT_SHIFT;
+    public int waypointEditFreeMoveToggleKey = InputConstants.KEY_I;
+    public int waypointEditAddKey = InputConstants.KEY_RETURN;
+    public int waypointEditRemoveKey = InputConstants.KEY_BACKSPACE;
+    public int waypointEditExistingKey = InputConstants.KEY_E;
+    public int waypointEditForwardKey = InputConstants.KEY_W;
+    public int waypointEditLeftKey = InputConstants.KEY_A;
+    public int waypointEditBackwardKey = InputConstants.KEY_S;
+    public int waypointEditRightKey = InputConstants.KEY_D;
+    public int waypointEditUpKey = InputConstants.KEY_SPACE;
+    public int waypointEditDownKey = InputConstants.KEY_LSHIFT;
     public boolean provokeTimerToggle = false;
     public Map<String, Long> raidPBs = new HashMap<>();
     public boolean chiropTimer = false;
@@ -676,7 +677,7 @@ public class WynnExtrasConfig {
 
     // ==================== CHAT PEEK ====================
     public boolean chatPeekEnabled = false;
-    public int chatPeekKey = GLFW.GLFW_KEY_Y;
+    public int chatPeekKey = InputConstants.KEY_Y;
     public boolean chatPeekToggle = false;
     public boolean chatPeekAllowVanillaScroll = false;
     //WIP, not used currently
@@ -820,7 +821,7 @@ public class WynnExtrasConfig {
     public boolean sourceOfTruthToggle = false;
     public boolean territoryEstimateToggle = false;
     public boolean removeChroma = false;
-    public int debugItemComponentsKey = GLFW.GLFW_KEY_UNKNOWN;
+    public int debugItemComponentsKey = -1;
     public int debugItemComponentsWindowX = 20;
     public int debugItemComponentsWindowY = 20;
     public int debugItemComponentsWindowW = 360;
@@ -848,23 +849,23 @@ public class WynnExtrasConfig {
     public boolean hideTetrisBackgroundBlur = false;
     public boolean tetris20GEnabled = false;
     public int tetris20GLevel = 20;
-    public int tetrisMoveRightKey = GLFW.GLFW_KEY_RIGHT;
-    public int tetrisMoveRightAltKey = GLFW.GLFW_KEY_D;
-    public int tetrisMoveLeftKey = GLFW.GLFW_KEY_LEFT;
-    public int tetrisMoveLeftAltKey = GLFW.GLFW_KEY_A;
-    public int tetrisSoftDropKey = GLFW.GLFW_KEY_DOWN;
-    public int tetrisSoftDropAltKey = GLFW.GLFW_KEY_S;
-    public int tetrisRotateClockwiseKey = GLFW.GLFW_KEY_UP;
-    public int tetrisRotateClockwiseAltKey = GLFW.GLFW_KEY_W;
-    public int tetrisRotateCounterClockwiseKey = GLFW.GLFW_KEY_Z;
-    public int tetrisRotateCounterClockwiseAltKey = GLFW.GLFW_KEY_X;
-    public int tetrisHardDropKey = GLFW.GLFW_KEY_SPACE;
-    public int tetrisHoldKey = GLFW.GLFW_KEY_C;
-    public int tetrisHoldAltKey = GLFW.GLFW_KEY_LEFT_SHIFT;
-    public int tetrisStartKey = GLFW.GLFW_KEY_ENTER;
-    public int tetrisRestartKey = GLFW.GLFW_KEY_R;
-    public int tetrisToggleModeKey = GLFW.GLFW_KEY_TAB;
-    public int tetrisQuitKey = GLFW.GLFW_KEY_Q;
+    public int tetrisMoveRightKey = InputConstants.KEY_RIGHT;
+    public int tetrisMoveRightAltKey = InputConstants.KEY_D;
+    public int tetrisMoveLeftKey = InputConstants.KEY_LEFT;
+    public int tetrisMoveLeftAltKey = InputConstants.KEY_A;
+    public int tetrisSoftDropKey = InputConstants.KEY_DOWN;
+    public int tetrisSoftDropAltKey = InputConstants.KEY_S;
+    public int tetrisRotateClockwiseKey = InputConstants.KEY_UP;
+    public int tetrisRotateClockwiseAltKey = InputConstants.KEY_W;
+    public int tetrisRotateCounterClockwiseKey = InputConstants.KEY_Z;
+    public int tetrisRotateCounterClockwiseAltKey = InputConstants.KEY_X;
+    public int tetrisHardDropKey = InputConstants.KEY_SPACE;
+    public int tetrisHoldKey = InputConstants.KEY_C;
+    public int tetrisHoldAltKey = InputConstants.KEY_LSHIFT;
+    public int tetrisStartKey = InputConstants.KEY_RETURN;
+    public int tetrisRestartKey = InputConstants.KEY_R;
+    public int tetrisToggleModeKey = InputConstants.KEY_TAB;
+    public int tetrisQuitKey = InputConstants.KEY_Q;
 
     //==================== Dark Modes ==========================
     public boolean darkmodeToggle = false; //for bank overlay (dont wanna change the variable cause it would reset it to false for everyone)
@@ -876,36 +877,36 @@ public class WynnExtrasConfig {
     }
 
     public enum TextColor {
-        WHITE(Formatting.WHITE),
-        BLACK(Formatting.BLACK),
-        AQUA(Formatting.AQUA),
-        RED(Formatting.RED),
-        YELLOW(Formatting.YELLOW),
-        BLUE(Formatting.BLUE),
-        GREEN(Formatting.GREEN),
-        DARK_BLUE(Formatting.DARK_BLUE),
-        DARK_GREEN(Formatting.DARK_GREEN),
-        DARK_AQUA(Formatting.DARK_AQUA),
-        DARK_RED(Formatting.DARK_RED),
-        DARK_PURPLE(Formatting.DARK_PURPLE),
-        LIGHT_PURPLE(Formatting.LIGHT_PURPLE),
-        GRAY(Formatting.GRAY),
-        DARK_GRAY(Formatting.DARK_GRAY),
-        GOLD(Formatting.GOLD);
+        WHITE(ChatFormatting.WHITE),
+        BLACK(ChatFormatting.BLACK),
+        AQUA(ChatFormatting.AQUA),
+        RED(ChatFormatting.RED),
+        YELLOW(ChatFormatting.YELLOW),
+        BLUE(ChatFormatting.BLUE),
+        GREEN(ChatFormatting.GREEN),
+        DARK_BLUE(ChatFormatting.DARK_BLUE),
+        DARK_GREEN(ChatFormatting.DARK_GREEN),
+        DARK_AQUA(ChatFormatting.DARK_AQUA),
+        DARK_RED(ChatFormatting.DARK_RED),
+        DARK_PURPLE(ChatFormatting.DARK_PURPLE),
+        LIGHT_PURPLE(ChatFormatting.LIGHT_PURPLE),
+        GRAY(ChatFormatting.GRAY),
+        DARK_GRAY(ChatFormatting.DARK_GRAY),
+        GOLD(ChatFormatting.GOLD);
 
-        private final Formatting formatting;
+        private final ChatFormatting formatting;
 
-        TextColor(Formatting formatting) {
+        TextColor(ChatFormatting formatting) {
             this.formatting = formatting;
         }
 
-        public Formatting getFormatting() {
+        public ChatFormatting getFormatting() {
             return formatting;
         }
 
         public int getRGB() {
-            Integer color = formatting.getColorValue();
-            return color != null ? color : 0xFFFFFF;
+            var color = net.minecraft.network.chat.TextColor.fromLegacyFormat(formatting);
+            return color != null ? color.getValue() : 0xFFFFFF;
         }
     }
 
@@ -1002,7 +1003,9 @@ public class WynnExtrasConfig {
             if (Files.exists(CONFIG_PATH)) {
                 String json = Files.readString(CONFIG_PATH);
                 try {
-                    INSTANCE = GSON.fromJson(json, WynnExtrasConfig.class);
+                    var config = com.google.gson.JsonParser.parseString(json).getAsJsonObject();
+                    LegacyKeyCode.migrate(config);
+                    INSTANCE = GSON.fromJson(config, WynnExtrasConfig.class);
                 } catch (Exception e) {
                     // Corrupted config (invalid JSON): back it up and start fresh instead of crashing the game
                     WynnExtras.LOGGER.error("[WynnExtras] Config is corrupted, resetting to defaults: " + e.getMessage());

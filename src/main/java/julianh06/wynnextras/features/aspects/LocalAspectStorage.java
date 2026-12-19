@@ -4,7 +4,7 @@ import julianh06.wynnextras.core.WynnExtras;
 import com.google.gson.*;
 import julianh06.wynnextras.utils.MinecraftUtils;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.util.Pair;
+import com.mojang.datafixers.util.Pair;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -20,7 +20,7 @@ public class LocalAspectStorage {
 
     private static Path getPlayerDir() {
         if (MinecraftUtils.player() == null) return null;
-        String uuid = MinecraftUtils.player().getUuidAsString();
+        String uuid = MinecraftUtils.player().getStringUUID();
         Path dir = FabricLoader.getInstance().getConfigDir().resolve("wynnextras").resolve(uuid).resolve("aspects");
         try { Files.createDirectories(dir); } catch (IOException e) {
             WynnExtras.LOGGER.error("Failed to create aspects directory: " + e.getMessage());
@@ -56,7 +56,7 @@ public class LocalAspectStorage {
             try {
                 JsonObject obj = new JsonObject();
                 obj.addProperty("name", entry.getKey());
-                obj.addProperty("rarity", entry.getValue().getRight());
+                obj.addProperty("rarity", entry.getValue().getSecond());
                 obj.addProperty("amount", parseAspectAmount(entry.getValue()));
                 existing.put(entry.getKey(), obj);
             } catch (Exception e) {

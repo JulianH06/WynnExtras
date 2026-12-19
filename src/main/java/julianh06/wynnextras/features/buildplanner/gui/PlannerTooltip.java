@@ -1,12 +1,12 @@
 package julianh06.wynnextras.features.buildplanner.gui;
 
 import java.util.List;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.tooltip.TooltipComponent;
-import net.minecraft.client.gui.tooltip.TooltipPositioner;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
+import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipPositioner;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import org.joml.Vector2i;
 import org.joml.Vector2ic;
 
@@ -15,13 +15,13 @@ final class PlannerTooltip {
 
     private PlannerTooltip() {}
 
-    static void render(DrawContext context, TextRenderer renderer, List<Text> lines, Identifier style,
+    static void render(GuiGraphicsExtractor context, Font renderer, List<Component> lines, Identifier style,
             int mouseX, int mouseY, int screenWidth, int screenHeight, float plannerScale) {
         if (lines == null || lines.isEmpty()) return;
 
-        List<TooltipComponent> components = lines.stream()
-                .map(Text::asOrderedText)
-                .map(TooltipComponent::of)
+        List<ClientTooltipComponent> components = lines.stream()
+                .map(Component::getVisualOrderText)
+                .map(ClientTooltipComponent::create)
                 .toList();
         int width = components.stream().mapToInt(component -> component.getWidth(renderer)).max().orElse(0);
         int height = (components.size() == 1 ? -2 : 0)
@@ -32,22 +32,22 @@ final class PlannerTooltip {
                 (viewportWidth - SCREEN_MARGIN * 2.0F) / Math.max(1, width),
                 (viewportHeight - SCREEN_MARGIN * 2.0F) / Math.max(1, height + 3)));
 
-        context.getMatrices().pushMatrix();
+        context.pose().pushMatrix();
         try {
             float renderScale = scale / plannerScale;
-            context.getMatrices().scale(renderScale, renderScale);
-            context.drawTooltipImmediately(renderer, components,
+            context.pose().scale(renderScale, renderScale);
+            context.tooltip(renderer, components,
                     Math.round(mouseX * plannerScale), Math.round(mouseY * plannerScale),
-                    new FittingPositioner(scale, viewportWidth, viewportHeight), style);
+                    new FittingPositioner(scale, viewportWidth, viewportHeight), style, 0);
         } finally {
-            context.getMatrices().popMatrix();
+            context.pose().popMatrix();
         }
     }
 
     private record FittingPositioner(float scale, int screenWidth, int screenHeight)
-            implements TooltipPositioner {
+            implements ClientTooltipPositioner {
         @Override
-        public Vector2ic getPosition(int ignoredWidth, int ignoredHeight, int mouseX, int mouseY,
+        public Vector2ic positionTooltip(int ignoredWidth, int ignoredHeight, int mouseX, int mouseY,
                 int tooltipWidth, int tooltipHeight) {
             int scaledWidth = Math.round(tooltipWidth * scale);
             int scaledHeight = Math.round((tooltipHeight + 3) * scale);

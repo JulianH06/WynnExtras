@@ -1,7 +1,7 @@
 package julianh06.wynnextras.utils;
 
 import julianh06.wynnextras.mixin.Accessor.SlotAccessor;
-import net.minecraft.screen.slot.Slot;
+import net.minecraft.world.inventory.Slot;
 
 import java.lang.reflect.Field;
 

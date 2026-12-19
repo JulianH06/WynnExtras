@@ -8,9 +8,9 @@ import julianh06.wynnextras.utils.render.TextShadow;
 import julianh06.wynnextras.utils.render.VerticalAlignment;
 import julianh06.wynnextras.utils.LinkUtils;
 import julianh06.wynnextras.utils.overlays.EasyButton;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 
 public class OpenInBrowserButton extends EasyButton {
     private final String url;
@@ -26,11 +26,11 @@ public class OpenInBrowserButton extends EasyButton {
     }
 
     @Override
-    public void drawWithTexture(DrawContext context, Identifier texture) {
+    public void drawWithTexture(GuiGraphicsExtractor context, Identifier texture) {
         //enderUtils.drawTexturedRect(context.getMatrices(), texture, x, y, width, height, (int) width, (int) height);
         if(buttonText == null) {
             return;
         }
-        FontRenderer.getInstance().renderText(context, StyledText.fromComponent(Text.of(buttonText)), x + width / 2f, y + height / 2f - 2, CustomColor.fromHexString("FFFFFF"), HorizontalAlignment.CENTER, VerticalAlignment.TOP, TextShadow.NORMAL, height / 20f);
+        FontRenderer.getInstance().renderText(context, StyledText.fromComponent(Component.nullToEmpty(buttonText)), x + width / 2f, y + height / 2f - 2, CustomColor.fromHexString("FFFFFF"), HorizontalAlignment.CENTER, VerticalAlignment.TOP, TextShadow.NORMAL, height / 20f);
     }
 }

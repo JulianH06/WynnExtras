@@ -5,9 +5,9 @@ import julianh06.wynnextras.utils.UI.Widget;
 import julianh06.wynnextras.utils.colors.CustomColor;
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.text.Text;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
 
 final class EmptyWorkspaceScreen extends PlannerScreen {
     private final Screen parent;
@@ -15,7 +15,7 @@ final class EmptyWorkspaceScreen extends PlannerScreen {
     private final List<ThemedButton> controls = new ArrayList<>();
 
     EmptyWorkspaceScreen(Screen parent, ToolWorkspaceManager.Type type) {
-        super(Text.literal(WorkspaceTabs.toolName(type)));
+        super(Component.literal(WorkspaceTabs.toolName(type)));
         this.parent = parent;
         this.type = type;
     }
@@ -23,17 +23,17 @@ final class EmptyWorkspaceScreen extends PlannerScreen {
     @Override
     protected void init() {
         super.init();
-        clearChildren();
+        clearWidgets();
         rootWidgets.clear();
         controls.clear();
         WorkspaceTabs.addEmpty(parent, type, 8, 2, width - 16, this::control);
         addRootWidget(new EmptyMessage(type, width, height));
         control(new ThemedButton(
                 (width - 130) / 2, height / 2 + 30, 130, 20,
-                Text.literal("Create " + singular(type)), () -> WorkspaceNavigation.add(parent, type)));
+                Component.literal("Create " + singular(type)), () -> WorkspaceNavigation.add(parent, type)));
         if (type != ToolWorkspaceManager.Type.ATLAS) {
             control(new ThemedButton((width - 130) / 2, height / 2 + 56, 130, 20,
-                    Text.literal("Saved"), () -> client.setScreen(new SavedBuildsScreen(
+                    Component.literal("Saved"), () -> minecraft.gui.setScreen(new SavedBuildsScreen(
                             this, parent, type == ToolWorkspaceManager.Type.CRAFTER))));
         }
     }
@@ -43,14 +43,14 @@ final class EmptyWorkspaceScreen extends PlannerScreen {
     }
 
     @Override
-    protected void drawPlannerContent(DrawContext context, int mouseX, int mouseY, float delta) {
+    protected void drawPlannerContent(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         ui.fill(0, 0, width, height, UiTheme.BACKGROUND);
         for (ThemedButton control : controls) control.draw(context, mouseX, mouseY, delta, ui);
     }
 
     @Override
-    public void close() {
-        if (client != null) client.setScreen(parent);
+    public void onClose() {
+        if (minecraft != null) minecraft.gui.setScreen(parent);
     }
 
     private static String singular(ToolWorkspaceManager.Type type) {
@@ -70,7 +70,7 @@ final class EmptyWorkspaceScreen extends PlannerScreen {
         }
 
         @Override
-        protected void drawContent(DrawContext context, int mouseX, int mouseY, float delta) {
+        protected void drawContent(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
             float centerX = width / 2.0F;
             float centerY = height / 2.0F;
             ui.drawCenteredText("No " + WorkspaceTabs.toolName(type) + " tabs are open.",

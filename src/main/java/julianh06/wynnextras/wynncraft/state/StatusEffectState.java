@@ -1,6 +1,6 @@
 package julianh06.wynnextras.wynncraft.state;
 
-import net.minecraft.text.Text;
+import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -22,7 +22,7 @@ public final class StatusEffectState {
                 || effect.display.toLowerCase(Locale.ROOT).contains(name.toLowerCase(Locale.ROOT)));
     }
 
-    public static void update(Text footer) {
+    public static void update(Component footer) {
         List<Effect> parsed = parseFooter(footer == null ? null : footer.getString());
         EFFECTS.clear();
         EFFECTS.addAll(parsed);

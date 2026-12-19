@@ -5,44 +5,15 @@ import julianh06.wynnextras.core.WynnExtras;
 import julianh06.wynnextras.features.profileviewer.data.AbilityMapData;
 import julianh06.wynnextras.features.profileviewer.data.AbilityTreeCache;
 import julianh06.wynnextras.features.profileviewer.data.AbilityTreeData;
-import net.minecraft.text.Text;
+import net.minecraft.network.chat.Component;
 
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * Plans a 100% valid click order for an ability build using live WAPI data.
- *
- * Input:
- *   - Saved TreeData (to know which abilities the build wants).
- *   - Live AbilityTreeData + AbilityMapData from AbilityTreeCache (class tree & map).
- *
- * Output:
- *   - List<AbilityMapData.Node> in the exact order they should be clicked.
- */
 public final class ApiAbilityPlanner {
 
     private ApiAbilityPlanner() {}
-
-    /**
-     * Entry point used from TreeScreen.LoadButton:
-     *  - Extract desired ability IDs from the saved playerMap.
-     *  - Use live class tree + map from AbilityTreeCache.
-     *  - Pre-plan click order.
-     */
-    public static List<AbilityMapData.Node> planFromSavedTree(TreeData savedTree) {
-        if (savedTree == null || savedTree.className == null) {
-            MinecraftUtils.sendMessageToClient(WynnExtras.addWynnExtrasPrefix(
-                    Text.of("Cannot plan ability tree: saved tree has no class.")
-            ));
-            return Collections.emptyList();
-        }
-
-        // 1) What this build actually wants: all unlocked abilities from the saved playerMap.
-        Set<String> desiredIds = extractDesiredAbilityIds(savedTree);
-        return planFromAbilityIds(savedTree.className, desiredIds);
-    }
 
     public static List<AbilityMapData.Node> planFromAbilityIds(
             String className,
@@ -50,13 +21,13 @@ public final class ApiAbilityPlanner {
     ) {
         if (className == null || className.isBlank()) {
             MinecraftUtils.sendMessageToClient(WynnExtras.addWynnExtrasPrefix(
-                    Text.of("Cannot plan ability tree: no class was selected.")
+                    Component.nullToEmpty("Cannot plan ability tree: no class was selected.")
             ));
             return Collections.emptyList();
         }
         if (desiredIds == null || desiredIds.isEmpty()) {
             MinecraftUtils.sendMessageToClient(WynnExtras.addWynnExtrasPrefix(
-                    Text.of("Ability tree has no unlocked abilities to load.")
+                    Component.nullToEmpty("Ability tree has no unlocked abilities to load.")
             ));
             return Collections.emptyList();
         }
@@ -67,7 +38,7 @@ public final class ApiAbilityPlanner {
         if (classTree == null || classMap == null) {
             AbilityTreeCache.loadClassTree(classKey);
             MinecraftUtils.sendMessageToClient(WynnExtras.addWynnExtrasPrefix(
-                    Text.of("Loading ability data for " + className
+                    Component.nullToEmpty("Loading ability data for " + className
                             + " from the Wynn API, please try again in a moment.")
             ));
             return Collections.emptyList();
@@ -78,38 +49,11 @@ public final class ApiAbilityPlanner {
             return mapIdsToNodes(abilityIdOrder, classMap);
         } catch (PlanningException ex) {
             MinecraftUtils.sendMessageToClient(WynnExtras.addWynnExtrasPrefix(
-                    Text.of("Cannot load ability tree: " + ex.getMessage())
+                    Component.nullToEmpty("Cannot load ability tree: " + ex.getMessage())
             ));
             return Collections.emptyList();
         }
     }
-
-    // -------------------------------------------------------------
-    //  Extract desired ability IDs from saved playerMap
-    // -------------------------------------------------------------
-
-    private static Set<String> extractDesiredAbilityIds(TreeData savedTree) {
-        Set<String> ids = new HashSet<>();
-
-        // playerMap is the correct source: only nodes with unlocked=true were
-        // actually selected by the player when this build was saved.
-        if (savedTree.playerMap != null && savedTree.playerMap.pages != null) {
-            for (List<AbilityMapData.Node> pageNodes : savedTree.playerMap.pages.values()) {
-                if (pageNodes == null) continue;
-                for (AbilityMapData.Node n : pageNodes) {
-                    if (n == null) continue;
-                    if (!"ability".equalsIgnoreCase(n.type)) continue;
-                    if (!n.unlocked) continue;
-                    if (n.meta == null || n.meta.id == null) continue;
-                    ids.add(n.meta.id);
-                }
-            }
-        }
-
-        return ids;
-    }
-
-
 
     // -------------------------------------------------------------
     //  Core planner: from AbilityTreeData + AbilityMapData + target IDs

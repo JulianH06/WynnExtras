@@ -9,8 +9,8 @@ import julianh06.wynnextras.features.misc.ProfessionOverlay;
 import julianh06.wynnextras.utils.UI.TextInputWidget;
 import julianh06.wynnextras.utils.UI.WEScreen;
 import julianh06.wynnextras.wynncraft.state.BombState;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.text.Text;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -106,7 +106,7 @@ public class ProfessionCalculatorScreen extends WEScreen {
     private record TableRow(int ingTier, int matTier1, int matTier2, double xpPerCraft, int craftsNeeded, double totalCost) {}
 
     public ProfessionCalculatorScreen() {
-        super(Text.literal("Profession XP Calculator"));
+        super(Component.literal("Profession XP Calculator"));
     }
 
     @Override
@@ -488,7 +488,7 @@ public class ProfessionCalculatorScreen extends WEScreen {
     }
 
     @Override
-    protected void drawContent(DrawContext ctx, int mouseX, int mouseY, float tickDelta) {
+    protected void drawContent(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float tickDelta) {
         if (ui == null) return;
 
         int logicalW = getLogicalWidth();
@@ -810,7 +810,7 @@ public class ProfessionCalculatorScreen extends WEScreen {
     }
 
     @Override
-    public boolean shouldPause() {
+    public boolean isPauseScreen() {
         return false;
     }
 }

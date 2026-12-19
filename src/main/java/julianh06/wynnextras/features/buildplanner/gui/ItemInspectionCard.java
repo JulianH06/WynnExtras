@@ -6,12 +6,12 @@ import julianh06.wynnextras.utils.UI.SmoothScroll;
 import julianh06.wynnextras.utils.UI.UIUtils;
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.text.MutableText;
-import net.minecraft.text.OrderedText;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.network.chat.Component;
+import net.minecraft.ChatFormatting;
 
 final class ItemInspectionCard {
     private static final int WHITE = UiTheme.TEXT;
@@ -20,14 +20,14 @@ final class ItemInspectionCard {
 
     private ItemInspectionCard() {}
 
-    static int render(DrawContext context, TextRenderer font, WynnItem item, String powders,
+    static int render(GuiGraphicsExtractor context, Font font, WynnItem item, String powders,
             int screenWidth, int screenHeight, int rarityColor, SmoothScroll scroll, float delta, IconDrawer icon) {
         UIUtils ui = new UIUtils(context, 1.0, 0, 0);
         int width = Math.min(270, screenWidth - 24);
         int contentWidth = Math.max(1, width - 26);
         List<Line> lines = layout(font, ItemInspection.rows(item, powders), contentWidth, rarityColor);
-        List<OrderedText> title = font.wrapLines(Text.literal(item.displayName())
-                .formatted(Formatting.UNDERLINE), Math.max(1, (int) ((width - 26) / 1.25F)));
+        List<FormattedCharSequence> title = font.split(Component.literal(item.displayName())
+                .withStyle(ChatFormatting.UNDERLINE), Math.max(1, (int) ((width - 26) / 1.25F)));
         int titleHeight = title.size() * 13;
         int headerHeight = titleHeight + 82;
         int contentHeight = lines.stream().mapToInt(Line::height).sum();
@@ -45,8 +45,8 @@ final class ItemInspectionCard {
         ui.translate(left + width / 2.0F, top + 13);
         ui.scale(1.25F, 1.25F);
         for (int i = 0; i < title.size(); i++) {
-            OrderedText line = title.get(i);
-            ui.drawText(font, line, -font.getWidth(line) / 2, i * 10, rarityColor, false);
+            FormattedCharSequence line = title.get(i);
+            ui.drawText(font, line, -font.width(line) / 2, i * 10, rarityColor, false);
         }
         ui.popMatrix();
         int centerY = top + titleHeight + 43;
@@ -79,16 +79,16 @@ final class ItemInspectionCard {
         return maxScroll;
     }
 
-    private static List<Line> layout(TextRenderer font, List<ItemInspection.Row> rows, int width, int rarityColor) {
+    private static List<Line> layout(Font font, List<ItemInspection.Row> rows, int width, int rarityColor) {
         return layout(font, rows, width, rarityColor, false);
     }
 
-    private static List<Line> layout(TextRenderer font, List<ItemInspection.Row> rows, int width, int rarityColor,
+    private static List<Line> layout(Font font, List<ItemInspection.Row> rows, int width, int rarityColor,
             boolean rangeColumns) {
         List<Line> lines = new ArrayList<>();
         for (ItemInspection.Row row : rows) {
             if (row.kind() == ItemInspection.Kind.GAP) {
-                lines.add(new Line(Text.empty().asOrderedText(), null, 0, 9));
+                lines.add(new Line(Component.empty().getVisualOrderText(), null, 0, 9));
                 continue;
             }
             int color = switch (row.kind()) {
@@ -99,51 +99,51 @@ final class ItemInspectionCard {
                 case NOTE -> 0xFFAAAAAA;
                 default -> WHITE;
             };
-            MutableText label = Text.empty();
+            MutableComponent label = Component.empty();
             if (row.element() >= 0) {
                 int space = row.label().indexOf(' ');
-                label.append(Text.literal(SYMBOLS[row.element()] + " " + row.label().substring(0, space))
+                label.append(Component.literal(SYMBOLS[row.element()] + " " + row.label().substring(0, space))
                         .withColor(ELEMENT_COLORS[row.element()]));
-                label.append(Text.literal(row.label().substring(space)).withColor(WHITE));
+                label.append(Component.literal(row.label().substring(space)).withColor(WHITE));
             } else {
-                label.append(Text.literal(row.label()).withColor(color));
+                label.append(Component.literal(row.label()).withColor(color));
             }
             if (row.kind() == ItemInspection.Kind.LORE) {
-                label.formatted(Formatting.ITALIC);
+                label.withStyle(ChatFormatting.ITALIC);
             }
             if (row.kind() == ItemInspection.Kind.SKILL || row.kind() == ItemInspection.Kind.INFO) {
-                label.formatted(Formatting.BOLD);
+                label.withStyle(ChatFormatting.BOLD);
             }
             if (!row.value().isEmpty()) {
-                label.append(Text.literal(": ").withColor(WHITE));
+                label.append(Component.literal(": ").withColor(WHITE));
                 int valueColor = row.kind() == ItemInspection.Kind.SKILL || row.kind() == ItemInspection.Kind.IDENTIFICATION
                         || row.kind() == ItemInspection.Kind.MODIFIER
                         ? row.beneficial() ? 0xFF00FF40 : 0xFFFF5555 : WHITE;
-                Text value = Text.literal(row.value()).withColor(valueColor);
+                Component value = Component.literal(row.value()).withColor(valueColor);
                 if (row.kind() == ItemInspection.Kind.IDENTIFICATION) {
                     if (rangeColumns) {
                         String[] bounds = row.value().replace("+", "").split(" to ", 2);
-                        Text minimum = Text.literal(bounds[0]).withColor(valueColor);
-                        Text maximum = Text.literal(bounds[bounds.length - 1]).withColor(valueColor);
-                        int minimumWidth = font.getWidth(minimum);
-                        int maximumWidth = font.getWidth(maximum);
+                        Component minimum = Component.literal(bounds[0]).withColor(valueColor);
+                        Component maximum = Component.literal(bounds[bounds.length - 1]).withColor(valueColor);
+                        int minimumWidth = font.width(minimum);
+                        int maximumWidth = font.width(maximum);
                         int middleWidth = width - 2 * Math.max(minimumWidth, maximumWidth) - 12;
                         if (middleWidth >= 45) {
-                            List<OrderedText> middle = font.wrapLines(label, middleWidth);
+                            List<FormattedCharSequence> middle = font.split(label, middleWidth);
                             for (int i = 0; i < middle.size(); i++) {
-                                lines.add(new Line(i == 0 ? minimum.asOrderedText() : Text.empty().asOrderedText(),
-                                        i == 0 ? maximum.asOrderedText() : null, maximumWidth, 13,
-                                        middle.get(i), font.getWidth(middle.get(i))));
+                                lines.add(new Line(i == 0 ? minimum.getVisualOrderText() : Component.empty().getVisualOrderText(),
+                                        i == 0 ? maximum.getVisualOrderText() : null, maximumWidth, 13,
+                                        middle.get(i), font.width(middle.get(i))));
                             }
                             continue;
                         }
                     }
-                    int valueWidth = font.getWidth(value);
+                    int valueWidth = font.width(value);
                     int available = width - valueWidth - 8;
                     if (available >= 50) {
-                        List<OrderedText> wrapped = font.wrapLines(label, available);
+                        List<FormattedCharSequence> wrapped = font.split(label, available);
                         for (int i = 0; i < wrapped.size(); i++) {
-                            lines.add(new Line(wrapped.get(i), i == 0 ? value.asOrderedText() : null, valueWidth, 13));
+                            lines.add(new Line(wrapped.get(i), i == 0 ? value.getVisualOrderText() : null, valueWidth, 13));
                         }
                     } else {
                         append(lines, font, label, width);
@@ -158,8 +158,8 @@ final class ItemInspectionCard {
         return lines;
     }
 
-    private static void append(List<Line> lines, TextRenderer font, Text text, int width) {
-        for (OrderedText line : font.wrapLines(text, width)) {
+    private static void append(List<Line> lines, Font font, Component text, int width) {
+        for (FormattedCharSequence line : font.split(text, width)) {
             lines.add(new Line(line, null, 0, 13));
         }
     }
@@ -171,9 +171,9 @@ final class ItemInspectionCard {
         }
     }
 
-    static Embedded embedded(TextRenderer font, Text title, List<ItemInspection.Row> rows, int width,
+    static Embedded embedded(Font font, Component title, List<ItemInspection.Row> rows, int width,
             int color, boolean icon) {
-        List<OrderedText> titles = font.wrapLines(title.copy().formatted(Formatting.UNDERLINE), width - 24);
+        List<FormattedCharSequence> titles = font.split(title.copy().withStyle(ChatFormatting.UNDERLINE), width - 24);
         List<Line> lines = layout(font, rows, width - 24, color, true);
         int header = 12 + titles.size() * 13 + (icon ? 54 : 9);
         return new Embedded(width, header + lines.stream().mapToInt(Line::height).sum() + 12,
@@ -183,13 +183,13 @@ final class ItemInspectionCard {
     static final class Embedded {
         private final int width;
         private final int height;
-        private final List<OrderedText> titles;
+        private final List<FormattedCharSequence> titles;
         private final List<Line> lines;
         private final int color;
         private final int header;
         private final boolean icon;
 
-        private Embedded(int width, int height, List<OrderedText> titles, List<Line> lines,
+        private Embedded(int width, int height, List<FormattedCharSequence> titles, List<Line> lines,
                 int color, int header, boolean icon) {
             this.width = width;
             this.height = height;
@@ -202,12 +202,12 @@ final class ItemInspectionCard {
 
         int height() { return height; }
 
-        void render(DrawContext context, TextRenderer font, int x, int y, IconDrawer drawer) {
+        void render(GuiGraphicsExtractor context, Font font, int x, int y, IconDrawer drawer) {
             UIUtils ui = new UIUtils(context, 1.0, 0, 0);
             UiTheme.drawRoundedBox(context, ui, x + 2, y + 2, width, height, UiTheme.SHADOW, UiTheme.SHADOW);
             UiTheme.drawRoundedBox(context, ui, x, y, width, height, UiTheme.SURFACE, UiTheme.BORDER);
             for (int i = 0; i < titles.size(); i++) {
-                ui.drawText(font, titles.get(i), icon ? x + (width - font.getWidth(titles.get(i))) / 2 : x + 12,
+                ui.drawText(font, titles.get(i), icon ? x + (width - font.width(titles.get(i))) / 2 : x + 12,
                         y + 12 + i * 13, color, false);
             }
             if (icon) {
@@ -237,8 +237,8 @@ final class ItemInspectionCard {
         void draw(int x, int y, int size);
     }
 
-    private record Line(OrderedText left, OrderedText right, int rightWidth, int height, OrderedText center, int centerWidth) {
-        private Line(OrderedText left, OrderedText right, int rightWidth, int height) {
+    private record Line(FormattedCharSequence left, FormattedCharSequence right, int rightWidth, int height, FormattedCharSequence center, int centerWidth) {
+        private Line(FormattedCharSequence left, FormattedCharSequence right, int rightWidth, int height) {
             this(left, right, rightWidth, height, null, 0);
         }
     }
