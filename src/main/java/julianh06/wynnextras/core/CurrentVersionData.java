@@ -64,14 +64,13 @@ public class CurrentVersionData {
 
             String latest = null;
             String latestDate = "";
+            JsonPrimitive gameVersion = new JsonPrimitive(SharedConstants.getCurrentVersion().name());
 
             for (JsonElement el : versions) {
                 JsonObject obj = el.getAsJsonObject();
+                if (!obj.getAsJsonArray("game_versions").contains(gameVersion)) continue;
                 String version = obj.get("version_number").getAsString();
                 String date = obj.get("date_published").getAsString();
-                String gameVersion = obj.get("game_versions").getAsString();
-
-                if(!gameVersion.equals(SharedConstants.getCurrentVersion().name())) continue;
 
                 if (date.compareTo(latestDate) > 0) {
                     latest = version;

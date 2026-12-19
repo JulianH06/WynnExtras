@@ -241,7 +241,8 @@ public class WynnExtras implements ClientModInitializer {
 		RaidChatNotifier.load();
 
 
-        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
+		ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
+			if (isTestVersion(CurrentVersionData.INSTANCE.version)) ticksUntilNotify = 50;
 			Achievements.load();
 			AccountBankData.INSTANCE.load();
 			CharacterBankData.INSTANCE.load();
@@ -282,8 +283,11 @@ public class WynnExtras implements ClientModInitializer {
 	private static void updateVersionData() {
 		CurrentVersionData.INSTANCE.version = FabricLoader.getInstance().getModContainer("wynnextras").map(mod -> mod.getMetadata().getVersion().getFriendlyString()).orElse("unknown");
 		CurrentVersionData.save();
-		//TODO: remove once test version is gone
-		latestVersion = CurrentVersionData.fetchLatestVersion();
+		latestVersion = isTestVersion(CurrentVersionData.INSTANCE.version) ? null : CurrentVersionData.fetchLatestVersion();
+	}
+
+	private static boolean isTestVersion(String version) {
+		return version.contains("-26.4-pre");
 	}
 
 	public static boolean hasTestInventory() {
@@ -300,7 +304,7 @@ public class WynnExtras implements ClientModInitializer {
 	@SubscribeEvent
 	public void onWorldChange(WorldChangeEvent event) {
 		if (latestVersion != null && !CurrentVersionData.INSTANCE.version.equals(latestVersion)) {
-			ticksUntilNotify = 50; //small delay
+			ticksUntilNotify = 50;
 		}
 	}
 
@@ -348,20 +352,17 @@ public class WynnExtras implements ClientModInitializer {
 	private static final Duration COOLDOWN = Duration.ofMinutes(60);
 
 	public static void tryNotifyVersionUpdate(String currentVersion, String latestVersion) {
-		//TODO: revert once tests are done
-		//if (WynnExtrasConfig.INSTANCE.updateReminderDisabled || latestVersion == null || currentVersion.equals(latestVersion)) return;
 		if (WynnExtrasConfig.INSTANCE.updateReminderDisabled) return;
+		boolean testVersion = isTestVersion(currentVersion);
+		if (!testVersion && (latestVersion == null || currentVersion.equals(latestVersion))) return;
 
 		Instant now = Instant.now();
 		if (lastNotificationTime == null || Duration.between(lastNotificationTime, now).compareTo(COOLDOWN) >= 0) {
 			lastNotificationTime = now;
 
-			MinecraftUtils.sendMessageToClient(
-					addWynnExtrasPrefix(Component.nullToEmpty("You are using a test version for 26.4 (and 26.4.1). Some bugs might still occur. Please report any bugs you find on our Discord. You can join it with \"/we discord\". Thank you very much!"))
-			);
-//			MinecraftUtils.sendMessageToClient(
-//				addWynnExtrasPrefix(Component.nullToEmpty("§aA new version of WynnExtras is available: §b" + latestVersion + "§a! You're currently using version §b" + currentVersion + "§a. You can download it now on Modrinth!"))
-//			);
+			sendMessageToClient(testVersion
+					? "You are using a test version for 26.4 (and 26.4.1). Some bugs might still occur. Please report any bugs you find on our Discord. You can join it with \"/we discord\". Thank you very much!"
+					: "§aA new version of WynnExtras is available: §b" + latestVersion + "§a! You're currently using version §b" + currentVersion + "§a. You can download it now on Modrinth!");
 
 			if(isLunarClient()) {
 				MinecraftUtils.sendMessageToClient(
