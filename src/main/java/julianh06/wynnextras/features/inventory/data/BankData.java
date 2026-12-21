@@ -40,6 +40,26 @@ public abstract class BankData {
     });
     private static final ConcurrentHashMap<Path, AtomicLong> ASYNC_SAVE_GENERATIONS = new ConcurrentHashMap<>();
 
+    private static class ModelNames {
+        private HashMap<Integer, List<String>> pages = new HashMap<>();
+        private List<String> inventory;
+        private List<String> armor;
+        private String weapon;
+
+        private ModelNames copy() {
+            ModelNames copy = new ModelNames();
+            copy.pages.putAll(pages);
+            copy.inventory = inventory;
+            copy.armor = armor;
+            copy.weapon = weapon;
+            return copy;
+        }
+    }
+
+    private ModelNames modelNames = new ModelNames();
+    private transient final HashMap<Integer, List<ItemStack>> displayPages = new HashMap<>();
+    private transient List<ItemStack> displayInventory;
+    private transient List<ItemStack> displayArmor;
     private int lastPage = 1;
     @SerializedName("BankPages")
     private HashMap<Integer, List<ItemStack>> bankPages = new HashMap<>();
@@ -107,7 +127,40 @@ public abstract class BankData {
         }
     }
 
+    static BankData read(Reader reader, Class<? extends BankData> type) {
+        BankData data = GSON.fromJson(reader, type);
+        if (data == null) return null;
+        if (data.modelNames == null || data.modelNames.pages == null) data.modelNames = new ModelNames();
+        return data;
+    }
+
+    private void resetDisplay() {
+        displayPages.clear();
+        displayInventory = null;
+        displayArmor = null;
+    }
+
+    public List<ItemStack> displayPage(int page) {
+        return displayPages.computeIfAbsent(page, key ->
+                BankItemModels.display(bankPages.get(key), modelNames.pages.get(key)));
+    }
+
+    List<ItemStack> snapshotDisplayPage(int page) {
+        return BankItemModels.display(copyItemList(bankPages.get(page)), modelNames.pages.get(page));
+    }
+
+    public List<ItemStack> displayInventory() {
+        if (displayInventory == null) displayInventory = BankItemModels.display(playerInventory, modelNames.inventory);
+        return displayInventory;
+    }
+
+    List<ItemStack> displayArmor() {
+        if (displayArmor == null) displayArmor = BankItemModels.display(playerArmor, modelNames.armor);
+        return displayArmor;
+    }
+
     public void load() {
+        resetDisplay();
         Path path = getConfigPath();
         try {
             Files.createDirectories(path.getParent());
@@ -118,9 +171,10 @@ public abstract class BankData {
 
         if (Files.exists(path)) {
             try (Reader reader = Files.newBufferedReader(path)) {
-                BankData loaded = getGson().fromJson(reader, this.getClass());
+                BankData loaded = read(reader, this.getClass());
                 if (loaded != null) {
                     this.bankPages = loaded.bankPages != null ? loaded.bankPages : new HashMap<>();
+                    this.modelNames = loaded.modelNames;
                     this.lastPage = loaded.lastPage;
                     this.bankPageNames = loaded.bankPageNames != null ? loaded.bankPageNames : new HashMap<>();
                     this.characterNickname = loaded.characterNickname;
@@ -146,6 +200,7 @@ public abstract class BankData {
 
     private void clearData() {
         this.bankPages = new HashMap<>();
+        this.modelNames = new ModelNames();
         this.lastPage = 1;
         this.bankPageNames = new HashMap<>();
         this.characterNickname = null;
@@ -173,6 +228,28 @@ public abstract class BankData {
 
     public HashMap<Integer, List<ItemStack>> getBankPages() {
         return bankPages;
+    }
+
+    public void setBankPage(int page, List<ItemStack> stacks) {
+        displayPages.remove(page);
+        bankPages.put(page, stacks);
+        List<String> names = BankItemModels.names(stacks);
+        if (names == null) modelNames.pages.remove(page);
+        else modelNames.pages.put(page, names);
+    }
+
+    public boolean needsPageModels(int page) {
+        return BankItemModels.available() && !modelNames.pages.containsKey(page);
+    }
+
+    public boolean needsInventoryModels() {
+        return BankItemModels.available() && modelNames.inventory == null;
+    }
+
+    public void truncatePages(int count) {
+        displayPages.keySet().removeIf(page -> page >= count);
+        bankPages.keySet().removeIf(page -> page >= count);
+        modelNames.pages.keySet().removeIf(page -> page >= count);
     }
 
     public HashMap<Integer, String> getBankPageNames() {
@@ -218,11 +295,14 @@ public abstract class BankData {
     }
 
     public ItemStack getLastHeldWeapon() {
-        return lastHeldWeapon == null ? ItemStack.EMPTY : lastHeldWeapon;
+        if (lastHeldWeapon == null || lastHeldWeapon.isEmpty()) return ItemStack.EMPTY;
+        return BankItemModels.display(List.of(lastHeldWeapon),
+                modelNames.weapon == null ? null : List.of(modelNames.weapon)).getFirst();
     }
 
     public void setLastHeldWeapon(ItemStack lastHeldWeapon) {
         this.lastHeldWeapon = lastHeldWeapon == null ? ItemStack.EMPTY : lastHeldWeapon.copy();
+        modelNames.weapon = BankItemModels.name(this.lastHeldWeapon);
     }
 
     public List<ItemStack> getPlayerInventory() {
@@ -234,8 +314,12 @@ public abstract class BankData {
     }
 
     public void setPlayerInventorySnapshot(List<ItemStack> playerInventory, List<ItemStack> playerArmor) {
+        displayInventory = null;
+        displayArmor = null;
         this.playerInventory = copyItemList(playerInventory);
         this.playerArmor = copyItemList(playerArmor);
+        modelNames.inventory = BankItemModels.names(this.playerInventory);
+        modelNames.armor = BankItemModels.names(this.playerArmor);
     }
 
     public boolean hasIngredientPouchSnapshot() {
@@ -263,6 +347,7 @@ public abstract class BankData {
 
     private BankDataSaveSnapshot createSaveSnapshot() {
         BankDataSaveSnapshot snapshot = new BankDataSaveSnapshot();
+        snapshot.modelNames = modelNames.copy();
         snapshot.lastPage = lastPage;
         snapshot.bankPages = copyBankPages(bankPages);
         snapshot.bankPageNames = bankPageNames == null ? new HashMap<>() : new HashMap<>(bankPageNames);
@@ -292,6 +377,7 @@ public abstract class BankData {
     }
 
     private static class BankDataSaveSnapshot {
+        private ModelNames modelNames;
         private int lastPage = 1;
         @SerializedName("BankPages")
         private HashMap<Integer, List<ItemStack>> bankPages = new HashMap<>();

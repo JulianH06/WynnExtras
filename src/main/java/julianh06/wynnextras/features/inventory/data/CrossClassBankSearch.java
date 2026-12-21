@@ -192,17 +192,7 @@ public class CrossClassBankSearch {
 
         List<SearchResult> pouchResults = new ArrayList<>();
         if (request.configDir() != null && Files.exists(request.configDir())) {
-            List<Path> bankFiles = new ArrayList<>(listCharacterBankFiles(request.configDir()));
-            if (request.currentCharacterId() != null) {
-                for (int i = 0; i < bankFiles.size(); i++) {
-                    if (Objects.equals(getCharacterId(bankFiles.get(i)), request.currentCharacterId())) {
-                        Path currentFile = bankFiles.remove(i);
-                        bankFiles.add(0, currentFile);
-                        break;
-                    }
-                }
-            }
-            for (Path file : bankFiles) {
+            for (Path file : characterFilesForSearch(request)) {
                 if (Thread.currentThread().isInterrupted()) return;
                 String characterId = getCharacterId(file);
                 if (isNullClassName(characterId)) continue;
@@ -257,7 +247,10 @@ public class CrossClassBankSearch {
         }
 
         if (request.configDir() != null && Files.exists(request.configDir())) {
-            List<SearchResult> characterResults = searchCharacterFiles(listCharacterBankFiles(request.configDir()), request, parsedQuery);
+            List<SearchResult> characterResults = new ArrayList<>();
+            for (Path file : characterFilesForSearch(request)) {
+                characterResults.addAll(searchCharacterFile(file, request, parsedQuery));
+            }
             characterResults.removeIf(result -> result.type == SearchResult.Type.INGREDIENT_POUCH
                     && Objects.equals(result.characterId, request.currentCharacterId()));
             SearchResult currentPouch = searchCurrentIngredientPouch(request, parsedQuery);
@@ -302,7 +295,7 @@ public class CrossClassBankSearch {
         List<SearchResult> results = new ArrayList<>();
 
         try (Reader reader = Files.newBufferedReader(file)) {
-            BankData data = BankData.getGson().fromJson(reader, CharacterBankData.class);
+            BankData data = BankData.read(reader, CharacterBankData.class);
             if (data == null || data.getBankPages() == null) return results;
             ensureIngredientPouchSnapshot(data);
             if (isInvalidCharacterBank(characterId, data)) return results;
@@ -317,7 +310,7 @@ public class CrossClassBankSearch {
 
             for (Map.Entry<Integer, List<ItemStack>> entry : data.getBankPages().entrySet()) {
                 int pageNum = entry.getKey();
-                List<ItemStack> pageItems = entry.getValue();
+                List<ItemStack> pageItems = data.displayPage(pageNum);
 
                 if (pageItems == null) continue;
 
@@ -494,7 +487,7 @@ public class CrossClassBankSearch {
             if (isNullClassName(characterId)) continue;
 
             try (Reader reader = Files.newBufferedReader(file)) {
-                BankData data = BankData.getGson().fromJson(reader, CharacterBankData.class);
+                BankData data = BankData.read(reader, CharacterBankData.class);
                 if (data == null || isInvalidCharacterBank(characterId, data)) continue;
 
                 ItemStack weapon = data.getLastHeldWeapon();
@@ -600,52 +593,24 @@ public class CrossClassBankSearch {
         String characterId = getCharacterId(file);
 
         if (isNullClassName(characterId)) return Collections.emptyList();
-        if (!request.includeCurrentCharacter() && characterId.equals(request.currentCharacterId())) {
-            return loadIngredientPouch(file, characterId, parsedQuery, request.allPages());
-        }
 
         return request.allPages()
                 ? loadAllPagesFromCharacter(file, characterId, request.currentCharacterId())
                 : searchCharacterBank(file, characterId, parsedQuery, request.currentCharacterId());
     }
 
-    private static List<SearchResult> loadIngredientPouch(Path file, String characterId,
-                                                          SearchQueryParser.ParsedQuery query, boolean allPages) {
-        try (Reader reader = Files.newBufferedReader(file)) {
-            BankData data = BankData.getGson().fromJson(reader, CharacterBankData.class);
-            if (data == null || isInvalidCharacterBank(characterId, data)) {
-                return Collections.emptyList();
-            }
-            ensureIngredientPouchSnapshot(data);
-            SearchResult result = searchIngredientPouch(characterId, data.getCharacterNickname(),
-                    data.getCharacterLevel(), data, query, allPages);
-            return result == null ? Collections.emptyList() : List.of(result);
-        } catch (Exception exception) {
-            WynnExtras.LOGGER.warn("Could not load ingredient pouch from {}", file, exception);
-            return Collections.emptyList();
+    private static List<Path> characterFilesForSearch(SearchRequest request) {
+        List<Path> files = new ArrayList<>(listCharacterBankFiles(request.configDir()));
+        if (request.currentCharacterId() == null) return files;
+
+        // The current pouch comes from the live snapshot, even when the bank itself is excluded.
+        for (int i = 0; i < files.size(); i++) {
+            if (!request.currentCharacterId().equals(getCharacterId(files.get(i)))) continue;
+            Path current = files.remove(i);
+            if (request.includeCurrentCharacter()) files.addFirst(current);
+            break;
         }
-    }
-
-    private static List<SearchResult> searchCharacterFiles(List<Path> bankFiles, SearchRequest request, SearchQueryParser.ParsedQuery parsedQuery) {
-        List<SearchResult> results = new ArrayList<>();
-        if (bankFiles.isEmpty()) return results;
-
-        String currentCharacterId = request.currentCharacterId();
-        if (currentCharacterId != null) {
-            for (Path file : bankFiles) {
-                if (Objects.equals(getCharacterId(file), currentCharacterId)) {
-                    results.addAll(searchCharacterFile(file, request, parsedQuery));
-                    break;
-                }
-            }
-        }
-
-        for (Path file : bankFiles) {
-            if (Objects.equals(getCharacterId(file), currentCharacterId)) continue;
-            results.addAll(searchCharacterFile(file, request, parsedQuery));
-        }
-
-        return results;
+        return files;
     }
 
     private static List<Path> listCharacterBankFiles(Path configDir) {
@@ -669,7 +634,7 @@ public class CrossClassBankSearch {
         return data.getBankPages().entrySet().stream()
                 .collect(Collectors.toMap(
                         Map.Entry::getKey,
-                        entry -> copyItemList(entry.getValue())
+                        entry -> data.snapshotDisplayPage(entry.getKey())
                 ));
     }
 
@@ -696,7 +661,7 @@ public class CrossClassBankSearch {
         List<SearchResult> results = new ArrayList<>();
 
         try (Reader reader = Files.newBufferedReader(file)) {
-            BankData data = BankData.getGson().fromJson(reader, CharacterBankData.class);
+            BankData data = BankData.read(reader, CharacterBankData.class);
             if (data == null || data.getBankPages() == null) {
                 return results;
             }
@@ -714,7 +679,7 @@ public class CrossClassBankSearch {
 
             int pageCount = Math.min(Math.max(data.getLastPage(), data.getBankPages().size()), CHARACTER_BANK_MAX_PAGES);
             for (int pageNum = 0; pageNum < pageCount; pageNum++) {
-                List<ItemStack> pageItems = data.getBankPages().get(pageNum);
+                List<ItemStack> pageItems = data.displayPage(pageNum);
                 if (pageItems == null) pageItems = Collections.emptyList();
                 results.add(new SearchResult(characterId, nickname, level, pageNum, pageItems, pageItems));
             }
@@ -724,9 +689,9 @@ public class CrossClassBankSearch {
                         nickname,
                         level,
                         -1,
-                        data.getPlayerInventory(),
-                        data.getPlayerInventory(),
-                        data.getPlayerArmor(),
+                        data.displayInventory(),
+                        data.displayInventory(),
+                        data.displayArmor(),
                         SearchResult.Type.PLAYER_INVENTORY
                 ));
             }
@@ -743,10 +708,10 @@ public class CrossClassBankSearch {
         if (!hasSavedPlayerInventory(data)) return null;
 
         List<ItemStack> matchingItems = new ArrayList<>();
-        for (ItemStack stack : data.getPlayerInventory()) {
+        for (ItemStack stack : data.displayInventory()) {
             if (matchesStack(stack, query)) matchingItems.add(stack);
         }
-        for (ItemStack stack : data.getPlayerArmor()) {
+        for (ItemStack stack : data.displayArmor()) {
             if (matchesStack(stack, query)) matchingItems.add(stack);
         }
 
@@ -757,8 +722,8 @@ public class CrossClassBankSearch {
                 level,
                 -1,
                 matchingItems,
-                data.getPlayerInventory(),
-                data.getPlayerArmor(),
+                data.displayInventory(),
+                data.displayArmor(),
                 SearchResult.Type.PLAYER_INVENTORY
         );
     }

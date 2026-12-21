@@ -886,7 +886,7 @@ public abstract class HandledScreenMixin {
                     }
                 }
                 if (stacks.size() >= 45) {
-                    Pages.getBankPages().put(activeInv, stacks);
+                    Pages.setBankPage(activeInv, stacks);
                     Pages.saveAsyncDebounced();
                 }
             }

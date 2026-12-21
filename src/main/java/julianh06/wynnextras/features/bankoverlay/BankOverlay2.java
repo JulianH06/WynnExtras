@@ -1573,7 +1573,6 @@ public class BankOverlay2 extends WEHandledScreen {
         activeInv = pageIndex;
         shouldWait = true;
         shouldWaitSince = System.currentTimeMillis();
-        clearAnnotationCache(pageIndex);
         retryLoad();
 
         pageJumpTarget = pageIndex;
@@ -1609,7 +1608,6 @@ public class BankOverlay2 extends WEHandledScreen {
             pageJumpFullContentUpdated = false;
             pageJumpLastContentUpdateAt = 0L;
             retryLoad();
-            clearAnnotationCache(currentPage);
             return;
         }
         if (currentPage == pageJumpTarget) return;
@@ -1944,8 +1942,8 @@ public class BankOverlay2 extends WEHandledScreen {
 
         List<ItemStack> snapshot = snapshotCurrentBankPageStacks();
         if (snapshot.size() < 45) return;
-        Pages.getBankPages().put(reloadCurrentPage, snapshot);
-        invalidateLocalCrossClassPageCaches();
+        Pages.setBankPage(reloadCurrentPage, snapshot);
+        invalidateLocalCrossClassPageCache(Pages);
         clearAnnotationCache(reloadCurrentPage);
         reloadSavedPage = reloadCurrentPage;
     }
@@ -1955,13 +1953,13 @@ public class BankOverlay2 extends WEHandledScreen {
 
         int validPageCount = Math.max(1, Math.min(pageCount, BankOverlay.getCurrentMaxPages()));
         currentData.setLastPage(validPageCount);
-        currentData.getBankPages().keySet().removeIf(pageIndex -> pageIndex >= validPageCount);
+        currentData.truncatePages(validPageCount);
         currentData.getBankPageNames().keySet().removeIf(pageIndex -> pageIndex >= validPageCount);
         currentData.getBagCounts().keySet().removeIf(pageIndex -> pageIndex >= validPageCount);
         annotationCache.keySet().removeIf(pageIndex -> pageIndex >= validPageCount);
         annotationStackCache.keySet().removeIf(pageIndex -> pageIndex >= validPageCount);
         annotationComponentCache.keySet().removeIf(pageIndex -> pageIndex >= validPageCount);
-        invalidateLocalCrossClassPageCaches();
+        invalidateLocalCrossClassPageCache(currentData);
         reloadTotalPages = Math.min(reloadTotalPages, validPageCount);
         invalidateBagTotalCache();
         currentData.saveAsyncDebounced();
@@ -2121,9 +2119,8 @@ public class BankOverlay2 extends WEHandledScreen {
 
         List<ItemStack> snapshot = snapshotCurrentBankPageStacks();
         if (snapshot.size() < 45) return false;
-        Pages.getBankPages().put(activeInv, snapshot);
-        invalidateLocalCrossClassPageCaches();
-        clearAnnotationCache(activeInv);
+        Pages.setBankPage(activeInv, snapshot);
+        invalidateLocalCrossClassPageCache(Pages);
         return true;
     }
 
@@ -2275,7 +2272,8 @@ public class BankOverlay2 extends WEHandledScreen {
         }
         boolean pouchChanged = CharacterBankData.containsIngredientPouch(inventory)
                 && CharacterBankData.INSTANCE.updateIngredientPouchSnapshot(inventory);
-        boolean inventoryChanged = !sameItemLists(CharacterBankData.INSTANCE.getPlayerInventory(), inventory)
+        boolean inventoryChanged = CharacterBankData.INSTANCE.needsInventoryModels()
+                || !sameItemLists(CharacterBankData.INSTANCE.getPlayerInventory(), inventory)
                 || !sameItemLists(CharacterBankData.INSTANCE.getPlayerArmor(), armor);
         if (pouchChanged) {
             WynnExtras.LOGGER.info("[WynnExtras] Updated ingredient pouch view for character {} ({} entries).",
@@ -2419,6 +2417,15 @@ public class BankOverlay2 extends WEHandledScreen {
     private static void invalidateLocalCrossClassPageCaches() {
         accountLocalCrossClassPageCache = null;
         currentCharacterLocalCrossClassPageCache = null;
+    }
+
+    private static void invalidateLocalCrossClassPageCache(BankData changed) {
+        if (accountLocalCrossClassPageCache != null && accountLocalCrossClassPageCache.data() == changed) {
+            accountLocalCrossClassPageCache = null;
+        }
+        if (currentCharacterLocalCrossClassPageCache != null && currentCharacterLocalCrossClassPageCache.data() == changed) {
+            currentCharacterLocalCrossClassPageCache = null;
+        }
     }
 
     private static void clearCrossClassSearchState() {
@@ -2637,7 +2644,7 @@ public class BankOverlay2 extends WEHandledScreen {
         List<CrossClassPageWidget> cachedPages = new ArrayList<>();
 
         for (int pageNum = 0; pageNum < pageCount; pageNum++) {
-            List<ItemStack> pageItems = data.getBankPages().get(pageNum);
+            List<ItemStack> pageItems = data.displayPage(pageNum);
             boolean pagePlaceholder = !filterPages && pageItems == null && pageNum >= data.getLastPage();
             if (pageItems == null) pageItems = Collections.emptyList();
 
@@ -3181,7 +3188,6 @@ public class BankOverlay2 extends WEHandledScreen {
                 retryLoad();
                 storeActivePageSnapshot();
                 scrollToPage(activeInv);
-                clearAnnotationCache(activeInv);
             } else if (now - externalPageJumpStartedAt >= BANK_PAGE_RESPONSE_TIMEOUT_MS) {
                 shouldWait = false;
                 shouldWaitSince = 0L;
@@ -3283,13 +3289,13 @@ public class BankOverlay2 extends WEHandledScreen {
         if (readOnlyViewer) {
             if (isPlayerInv) {
                 livePlayerInventoryItems.clear();
-                for (ItemStack stack : CharacterBankData.INSTANCE.getPlayerInventory()) {
-                    livePlayerInventoryItems.add(stack == null ? ItemStack.EMPTY : stack.copy());
+                for (ItemStack stack : CharacterBankData.INSTANCE.displayInventory()) {
+                    livePlayerInventoryItems.add(stack == null ? ItemStack.EMPTY : stack);
                 }
                 return livePlayerInventoryItems;
             }
             if (Pages == null) return EMPTY_BANK_PAGE;
-            List<ItemStack> cached = Pages.getBankPages().get(index);
+            List<ItemStack> cached = Pages.displayPage(index);
             return cached == null ? EMPTY_BANK_PAGE : cached;
         }
         if(isPlayerInv) {
@@ -3308,7 +3314,12 @@ public class BankOverlay2 extends WEHandledScreen {
             List<Slot> slots = BankOverlay.activeInvSlots;
             if (slots.size() < 45) {
                 retryLoad();
-                return liveBankPageItems;
+                if (slots.size() < 45) {
+                    if (!shouldWait) shouldWaitSince = System.currentTimeMillis();
+                    shouldWait = true;
+                    List<ItemStack> cached = Pages.displayPage(index);
+                    return cached == null ? EMPTY_BANK_PAGE : cached;
+                }
             }
             boolean oldShouldWait = shouldWait;
 
@@ -3332,7 +3343,6 @@ public class BankOverlay2 extends WEHandledScreen {
                         }
                     } else if (oldShouldWait && !isReloading) {
                         storeActivePageSnapshot();
-                        clearAnnotationCache(activeInv);
                     }
                 }
 
@@ -3345,7 +3355,7 @@ public class BankOverlay2 extends WEHandledScreen {
                         WynntilsBankAdapter.setLastPage(BankOverlay.getPersonalStorageUtils(), 99);
                         jumpToBankPage(activeInv);
                     }
-                    List<ItemStack> cached = Pages.getBankPages().get(activeInv);
+                    List<ItemStack> cached = Pages.displayPage(activeInv);
                     if (cached != null && j < cached.size()) liveBankPageItems.add(cached.get(j));
                     continue;
                 }
@@ -3354,7 +3364,7 @@ public class BankOverlay2 extends WEHandledScreen {
             }
             return liveBankPageItems;
         } else {
-            List<ItemStack> cached = Pages.getBankPages().get(index);
+            List<ItemStack> cached = Pages.displayPage(index);
             if (cached != null && cached.size() >= 45) {
                 return cached.size() == 45 ? cached : cached.subList(0, 45);
             } else {
@@ -3430,8 +3440,9 @@ public class BankOverlay2 extends WEHandledScreen {
 
         WynntilsBankAdapter.AnnotationHandle annotation = annotations.get(index);
         Object components = stack.getComponents();
-        if(annotation == null || annotationStacks.get(index) != stack
-                || !Objects.equals(annotationComponents.get(index), components)) {
+        ItemStack previous = annotationStacks.get(index);
+        if (annotation == null || previous == null || previous.getItem() != stack.getItem()
+                || previous.getCount() != stack.getCount() || !Objects.equals(annotationComponents.get(index), components)) {
             if (annotationCalculationsThisFrame >= WynnExtrasConfig.INSTANCE.maxAnnotationCalculationsPerFrame) {
                 annotations.set(index, null);
                 annotationStacks.set(index, null);
@@ -3443,6 +3454,10 @@ public class BankOverlay2 extends WEHandledScreen {
             annotation = WynntilsItemUiAdapter.calculateAnnotation(stack, originalName.getComponent())
                     .orElse(null);
             annotations.set(index, annotation);
+        } else if (previous != stack) {
+            ensureWynntilsOriginalName(stack);
+        }
+        if (previous != stack || annotationComponents.get(index) != components) {
             annotationStacks.set(index, stack);
             annotationComponents.set(index, components);
         }
@@ -4501,11 +4516,11 @@ public class BankOverlay2 extends WEHandledScreen {
         }
         if (++bagCacheStableFrames < BAG_CACHE_SETTLE_FRAMES) return;
 
-        boolean changed = !bankPageEquals(data.getBankPages().get(pageNum), pageSnapshot);
+        boolean changed = data.needsPageModels(pageNum)
+                || !bankPageEquals(data.getBankPages().get(pageNum), pageSnapshot);
         if (changed) {
-            data.getBankPages().put(pageNum, pageSnapshot);
-            invalidateLocalCrossClassPageCaches();
-            clearAnnotationCache(pageNum);
+            data.setBankPage(pageNum, pageSnapshot);
+            invalidateLocalCrossClassPageCache(data);
         }
         if (data.getLastPage() < pageNum + 1) {
             data.setLastPage(pageNum + 1);
@@ -4645,7 +4660,7 @@ public class BankOverlay2 extends WEHandledScreen {
         CURRENT_PAGE_STACKS.clear();
         if (readOnlyViewerActive) {
             if (Pages == null) return CURRENT_PAGE_STACKS;
-            List<ItemStack> cached = Pages.getBankPages().get(activeInv);
+            List<ItemStack> cached = Pages.displayPage(activeInv);
             if (cached != null) CURRENT_PAGE_STACKS.addAll(cached);
             return CURRENT_PAGE_STACKS;
         }
@@ -5166,7 +5181,6 @@ public class BankOverlay2 extends WEHandledScreen {
             clearHoverState(MinecraftClient.getInstance().currentScreen instanceof HandledScreen<?> handledScreen ? handledScreen : null);
 
             if (!jumpToBankPage(pageIndex)) return;
-            clearAnnotationCache(activeInv);
             retryLoad();
         }
 
@@ -5595,8 +5609,7 @@ public class BankOverlay2 extends WEHandledScreen {
                 if (isJumpInProgress()) return true;
                 if (BankOverlay.isCharacterBankMissingCharacterId()) return false;
                 storeActivePageSnapshot();
-                if (!jumpToBankPage(inventoryIndex)) return true;
-                clearAnnotationCache(inventoryIndex);
+                jumpToBankPage(inventoryIndex);
             }
             return true;
         }
@@ -5624,8 +5637,7 @@ public class BankOverlay2 extends WEHandledScreen {
                     if (isJumpInProgress()) return true;
                     if (BankOverlay.isCharacterBankMissingCharacterId()) return false;
                     storeActivePageSnapshot();
-                    if (!jumpToBankPage(inventoryIndex)) return true;
-                    clearAnnotationCache(inventoryIndex);
+                    jumpToBankPage(inventoryIndex);
                 }
                 return true;
             }

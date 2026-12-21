@@ -18,6 +18,7 @@ import julianh06.wynnextras.features.guildviewer.BannerGuiRenderer;
 import julianh06.wynnextras.features.guildviewer.GV;
 import julianh06.wynnextras.features.inventory.WeightDisplay;
 import julianh06.wynnextras.features.inventory.data.AccountBankData;
+import julianh06.wynnextras.features.inventory.data.BankItemModels;
 import julianh06.wynnextras.features.inventory.BankOverlay;
 import julianh06.wynnextras.features.inventory.data.BookshelfData;
 import julianh06.wynnextras.features.inventory.data.CharacterBankData;
@@ -240,6 +241,7 @@ public class WynnExtras implements ClientModInitializer {
         julianh06.wynnextras.features.chat.mediapreview.ChatMediaPreview.register();
         RaidLootConfig.INSTANCE.load();
 		MaterialTextureResolver.register();
+		BankItemModels.register();
 		SkillPointLoader.init();
 
 		RaidListData.load();
