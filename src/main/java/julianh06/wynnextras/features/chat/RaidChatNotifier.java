@@ -38,7 +38,10 @@ public class RaidChatNotifier {
     private static final String WYNNEXTRAS_FOREGROUND_PILL_TEXT = "\uE016\uE018\uE00D\uE00D\uE004\uE017\uE013\uE011\uE000\uE012\uDB00\uDC06";
     private static boolean receiveEventsRegistered = false;
     private static RaidChatNotifier INSTANCE = new RaidChatNotifier();
+    private static final long LIGHT_TOWER_COOLDOWN_MS = 10_000;
     private static int lightTowerLevel;
+    private static long nextLightTowerPlatformTime;
+    private static int lastBrokenAnchors;
     private Map<String, Long> raidPBs = new HashMap<>();
 
     public static long disableChiropUntil = 0;
@@ -91,6 +94,7 @@ public class RaidChatNotifier {
             new LightGatheringDetector(),
             new DecayCrystalDetector(),
             new InfectionClearDetector(),
+            new RiftClosedDetector(),
             new WatchPhaseDetector(),
             new ShadowlingDetector(),
 
@@ -387,6 +391,7 @@ public class RaidChatNotifier {
             Pattern.compile("light crystals to the tower! \\[(\\d+/\\d+)]", Pattern.CASE_INSENSITIVE),
             Pattern.compile("purified \\d+ decay crystals?! \\[(\\d+/\\d+)]", Pattern.CASE_INSENSITIVE),
             Pattern.compile("infection cleared! \\[(\\d+/\\d+)]", Pattern.CASE_INSENSITIVE),
+            RiftClosedDetector.PATTERN,
             Pattern.compile("has been killed! \\[(\\d+/\\d+)]", Pattern.CASE_INSENSITIVE),
             Pattern.compile("the obelisks have appeared; they must be", Pattern.CASE_INSENSITIVE),
             Pattern.compile("The lower door has been unlocked.", Pattern.CASE_INSENSITIVE),
@@ -581,7 +586,7 @@ public class RaidChatNotifier {
         @Override
         public String extractProgress(String msg) {
             Matcher matcher = PATTERN.matcher(msg);
-            return matcher.find() ? matcher.group(1).replaceAll("[\\p{Cc}\\p{Cf}\\p{Co}]", "").trim() + "|" + matcher.group(2) : null;
+            return matcher.find() ? matcher.group(1).replaceAll("\\p{C}", "").trim() + "|" + matcher.group(2) : null;
         }
 
         @Override
@@ -604,6 +609,29 @@ public class RaidChatNotifier {
                 output += " §7[PB: " + formatTime(pb) + "]";
             }
             return output;
+        }
+    }
+
+    private static class RiftClosedDetector implements RaidMessageDetector {
+        private static final Pattern PATTERN = Pattern.compile("A Rift has been closed!?\\s*\\[(\\d+/\\d+)]", Pattern.CASE_INSENSITIVE);
+
+        @Override
+        public boolean matches(String msg) {
+            return PATTERN.matcher(msg).find();
+        }
+
+        @Override
+        public String extractProgress(String msg) {
+            Matcher matcher = PATTERN.matcher(msg);
+            return matcher.find() ? matcher.group(1) : null;
+        }
+
+        @Override
+        public String getFormattedMessage(String progress, String timestamp) {
+            String label = "A Rift has been closed! [" + progress + "]";
+            OptionalLong roomTime = RaidState.currentRoomTimeOptional();
+            if (roomTime.isEmpty()) return "§b" + label + " §c@ " + timestamp;
+            return formatProgressTimestamp(label, "riftclosed_" + progress, roomTime.getAsLong());
         }
     }
 
@@ -944,6 +972,8 @@ public class RaidChatNotifier {
 
     public static void resetCounters() {
         lightTowerLevel = 0;
+        nextLightTowerPlatformTime = 0;
+        lastBrokenAnchors = 0;
         for (RaidMessageDetector detector : detectors) {
             if (detector instanceof MultiOccurrenceDetector m) {
                 m.occurrenceCount = 0;
@@ -964,22 +994,29 @@ public class RaidChatNotifier {
                 || RaidState.raidKind() != WERaidKind.NOL
                 || !"Light Tower".equals(RaidState.roomName())) {
             lightTowerLevel = 0;
+            nextLightTowerPlatformTime = 0;
             return;
         }
 
         MinecraftClient client = MinecraftClient.getInstance();
-        if (client.player == null || RaidState.currentRoomTimeOptional().isEmpty()) return;
+        OptionalLong roomTime = RaidState.currentRoomTimeOptional();
+        if (client.player == null || roomTime.isEmpty()) return;
+        trackLightTower(client.player.getY(), roomTime.getAsLong());
+    }
 
-        int currentLevel = lightTowerLevel(client.player.getY());
+    private static void trackLightTower(double y, long roomTime) {
+        if (roomTime < nextLightTowerPlatformTime) return;
+        int currentLevel = lightTowerLevel(y);
         if (currentLevel == 0) return;
         if (lightTowerLevel == 0) {
             lightTowerLevel = currentLevel;
             return;
         }
 
-        while (lightTowerLevel < currentLevel) {
-            sendLightTowerPlatformTimestamp(lightTowerLevel, RaidState.currentRoomTime());
+        if (lightTowerLevel < currentLevel) {
+            sendLightTowerPlatformTimestamp(lightTowerLevel, roomTime);
             lightTowerLevel++;
+            nextLightTowerPlatformTime = roomTime + LIGHT_TOWER_COOLDOWN_MS;
         }
     }
 
@@ -991,16 +1028,35 @@ public class RaidChatNotifier {
     }
 
     private static void sendLightTowerPlatformTimestamp(int platform, long time) {
-        String key = "lighttowerplatform_" + platform;
+        WynnExtras.sendMessageToClient(formatProgressTimestamp("Completed Light Tower platform [" + platform + "/3]",
+                "lighttowerplatform_" + platform, time));
+    }
+
+    public static void onAnchorsBroken(int broken, int total, long time) {
+        if (broken <= lastBrokenAnchors || broken > total) return;
+        if (!WynnExtrasConfig.INSTANCE.toggleRaidTimestamps || time <= 0) {
+            lastBrokenAnchors = broken;
+            return;
+        }
+
+        while (lastBrokenAnchors < broken) {
+            lastBrokenAnchors++;
+            String progress = lastBrokenAnchors + "/" + total;
+            WynnExtras.sendMessageToClient(formatProgressTimestamp("Anchors Broken [" + progress + "]",
+                    "anchorsbroken_" + progress, time));
+        }
+    }
+
+    private static String formatProgressTimestamp(String label, String key, long time) {
         Long pb = getPB(key);
-        String message = "§bCompleted Light Tower platform [" + platform + "/3] §c@ " + formatTime(time);
+        String message = "§b" + label + " §c@ " + formatTime(time);
         if (pb == null || time < pb) {
             savePB(key, time);
             message += pb == null ? " §e[First PB]" : " §e[New PB! Old: " + formatTime(pb) + "]";
         } else {
             message += " §7[PB: " + formatTime(pb) + "]";
         }
-        MinecraftUtils.sendMessageToClient(WynnExtras.addWynnExtrasPrefix(Text.of(message)));
+        return message;
     }
 
     public static void onRoomCompleted(RaidState.CompletedRoom room) {

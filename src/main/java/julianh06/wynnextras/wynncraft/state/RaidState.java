@@ -28,6 +28,7 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.OptionalLong;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 @WEModule
@@ -51,6 +52,7 @@ public final class RaidState {
     private static boolean parasiteStaleCompletionVisible;
     private static final Map<Integer, RaidRoomData> ROOMS = new LinkedHashMap<>();
     private static final Pattern FORMATTING_CODE = Pattern.compile("§[0-9a-fk-orx]");
+    private static final Pattern ANCHORS_BROKEN = Pattern.compile("Anchors Broken:\\s*(\\d+)\\s*/\\s*(\\d+)");
     private static final long LATE_COMPLETION_GRACE_MS = 5_000;
 
     public static WERaidKind raidKind() { return raidKind; }
@@ -145,6 +147,13 @@ public final class RaidState {
             end(EndStatus.FAILED, observedAt);
         } else {
             startRoomFromSignal(line, observedAt);
+            if (raidKind == WERaidKind.TWP && room == 3 && roomStartTime > 0) {
+                Matcher anchors = ANCHORS_BROKEN.matcher(line);
+                if (anchors.find()) {
+                    RaidChatNotifier.onAnchorsBroken(Integer.parseInt(anchors.group(1)),
+                            Integer.parseInt(anchors.group(2)), observedAt - roomStartTime);
+                }
+            }
         }
     }
 
@@ -300,7 +309,7 @@ public final class RaidState {
             case TWP -> switch (index) {
                 case 1 -> match(line, "Fight through the", "Grand Aisles", "Collect the sonic", "Regal Ballroom");
                 case 2 -> match(line, "Slay the Knightmare", "Statuary Hall", "Defend the guards and", "Intruding Rifts");
-                case 3 -> match(line, "Rip out the artifact", "The Spire's Shadow");
+                case 3 -> match(line, "Rip out the artifact", "The Spire's Shadow", "Anchors Broken:", "The Spire's Shadow");
                 case 4 -> match(line, "Put an end to War.", "Anathema");
                 default -> null;
             };
