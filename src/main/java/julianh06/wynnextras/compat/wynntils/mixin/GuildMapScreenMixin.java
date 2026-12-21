@@ -22,8 +22,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Pseudo
 @Mixin(targets = "com.wynntils.screens.maps.GuildMapScreen", remap = false)
 public class GuildMapScreenMixin {
-    @Inject(method = "renderPois(Lnet/minecraft/client/gui/DrawContext;II)V", at = @At("HEAD"), remap = false, require = 0)
-    private void fixTradeRoutes(DrawContext context, int mouseX, int mouseY, CallbackInfo ci) {
+    @Inject(method = "doRender", at = @At("HEAD"), remap = false, require = 0)
+    private void fixTradeRoutes(CallbackInfo ci) {
         if (WynnExtrasConfig.INSTANCE.territoryEstimateToggle) WynntilsGuildAdapter.fixTradeRoutes();
     }
 
@@ -40,8 +40,12 @@ public class GuildMapScreenMixin {
             if (resource.generation() != 0) resourceLines++;
             if (resource.stored()) resourceLines++;
         }
-        float centerHeight = 75 + resourceLines * 10 + (territory.headquarters() ? 20 : 0)
-                + (territory.estimates() == null ? 0 : 20 + 10 * territory.estimates().size());
+        float centerHeight = 95 + (resourceLines + territory.estimates().size()) * 10 + (territory.headquarters() ? 20 : 0);
+        float height = Texture.MAP_INFO_TOOLTIP_TOP.height() + centerHeight + Texture.MAP_INFO_NAME_BOX.height();
+        float scale = Math.min(1f, (context.getScaledWindowHeight() - 10) / height);
+        yOffset = Math.min(yOffset, Math.round(context.getScaledWindowHeight() - 5 - height * scale));
+        context.getMatrices().pushMatrix();
+        context.getMatrices().scaleAround(scale, xOffset + textureWidth, yOffset);
 
         RenderUtils.drawTexturedRect(context, Texture.MAP_INFO_TOOLTIP_TOP, xOffset, yOffset);
         RenderUtils.drawScalingTexturedRect(context, Texture.MAP_INFO_TOOLTIP_CENTER.identifier(), xOffset,
@@ -73,14 +77,12 @@ public class GuildMapScreenMixin {
             renderY += 20;
             draw(context, "Guild Headquarters", 10 + xOffset, 10 + renderY, CustomColor.RED);
         }
-        if (territory.estimates() != null) {
-            renderY += 20;
-            draw(context, Formatting.GRAY + "Estimated Defences: " + Formatting.DARK_GRAY + "(by @drzxm)",
-                    10 + xOffset, 10 + renderY, CustomColor.WHITE);
-            for (String line : territory.estimates()) {
-                renderY += 10;
-                draw(context, line, 10 + xOffset, 10 + renderY, CustomColor.WHITE);
-            }
+        renderY += 20;
+        draw(context, Formatting.GRAY + "Estimated Defences: " + Formatting.DARK_GRAY + "(by @drzxm)",
+                10 + xOffset, 10 + renderY, CustomColor.WHITE);
+        for (String line : territory.estimates()) {
+            renderY += 10;
+            draw(context, line, 10 + xOffset, 10 + renderY, CustomColor.WHITE);
         }
         renderY += 20;
         draw(context, Formatting.GRAY + "Time Held: " + territory.timeHeld(), 10 + xOffset, 10 + renderY, CustomColor.WHITE);
@@ -88,11 +90,14 @@ public class GuildMapScreenMixin {
                 7 + xOffset, textureWidth + xOffset, Texture.MAP_INFO_TOOLTIP_TOP.height() + centerHeight + yOffset,
                 Texture.MAP_INFO_TOOLTIP_TOP.height() + centerHeight + Texture.MAP_INFO_NAME_BOX.height() + yOffset,
                 0, CustomColor.WHITE, HorizontalAlignment.LEFT, VerticalAlignment.MIDDLE, TextShadow.OUTLINE);
+        context.getMatrices().popMatrix();
         ci.cancel();
     }
 
     private static void draw(DrawContext context, String text, float x, float y, CustomColor color) {
-        FontRenderer.getInstance().renderText(context, StyledText.fromString(text), x, y, color,
-                HorizontalAlignment.LEFT, VerticalAlignment.TOP, TextShadow.OUTLINE);
+        FontRenderer renderer = FontRenderer.getInstance();
+        StyledText line = StyledText.fromString(text);
+        float scale = Math.min(1f, (Texture.MAP_INFO_TOOLTIP_CENTER.width() - 20f) / renderer.getFont().getWidth(line.getComponent()));
+        renderer.renderText(context, line, x, y, color, HorizontalAlignment.LEFT, VerticalAlignment.TOP, TextShadow.OUTLINE, scale);
     }
 }

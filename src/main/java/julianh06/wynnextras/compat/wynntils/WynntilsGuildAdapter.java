@@ -3,6 +3,7 @@ package julianh06.wynnextras.compat.wynntils;
 import net.minecraft.util.Formatting;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -13,24 +14,27 @@ public final class WynntilsGuildAdapter {
                             String treasury, String defences, boolean headquarters,
                             List<String> estimates, String timeHeld) {}
 
+    private static Collection<?> lastPois = List.of();
+    private static Map<String, Object> territoryInfos = Map.of();
+
     private WynntilsGuildAdapter() {}
 
     public static void fixTradeRoutes() {
         try {
-            List<?> pois = territoryPois();
+            Collection<?> pois = territoryPois();
+            if (pois.equals(lastPois)) return;
             Map<String, Object> byName = new HashMap<>();
-            for (Object poi : pois) byName.put(string(invoke(poi, "getName")), poi);
+            for (Object poi : pois) byName.put(string(invoke(poi, "getName")), invoke(poi, "getTerritoryInfo"));
+            territoryInfos = byName;
+            lastPois = pois;
             int fixes = 0;
-            for (Object poi : pois) {
-                Object info = invoke(poi, "getTerritoryInfo");
-                Object routes = invoke(info, "getTradingRoutes");
+            for (var entry : byName.entrySet()) {
+                Object routes = invoke(entry.getValue(), "getTradingRoutes");
                 if (!(routes instanceof List<?> routeNames)) continue;
                 for (Object routeName : routeNames) {
-                    Object routePoi = byName.get(String.valueOf(routeName));
-                    Object routeInfo = invoke(routePoi, "getTerritoryInfo");
-                    Object reverse = invoke(routeInfo, "getTradingRoutes");
-                    if (reverse instanceof List raw && !raw.contains(string(invoke(poi, "getName")))) {
-                        raw.add(string(invoke(poi, "getName")));
+                    Object reverse = invoke(byName.get(routeName), "getTradingRoutes");
+                    if (reverse instanceof List raw && !raw.contains(entry.getKey())) {
+                        raw.add(entry.getKey());
                         fixes++;
                     }
                 }
@@ -42,8 +46,17 @@ public final class WynntilsGuildAdapter {
     public static Territory territory(Object poi) {
         try {
             Object info = invoke(poi, "getTerritoryInfo");
-            Object profile = invoke(poi, "getTerritoryProfile");
-            if (info == null || profile == null) return null;
+            if (info == null) return null;
+            List<String> estimates = estimateDefences(info);
+            if (estimates == null) return null;
+
+            Object profile = info;
+            String guildName = string(invoke(info, "getGuild"));
+            if (guildName.isEmpty()) {
+                profile = invoke(poi, "getTerritoryProfile");
+                guildName = string(invoke(info, "getGuildName"));
+            }
+            if (guildName.isEmpty()) return null;
             List<Resource> resources = new ArrayList<>();
             Class<? extends Enum> resourceClass = WynntilsCompat.requireClass(
                     "com.wynntils.models.territories.type.GuildResource").asSubclass(Enum.class);
@@ -55,11 +68,8 @@ public final class WynntilsGuildAdapter {
             }
             Object treasury = invoke(info, "getTreasury");
             Object defences = invoke(info, "getDefences");
-            String guildName = string(invoke(info, "getGuildName"));
-            String profileGuild = string(invoke(profile, "getGuild"));
-            String held = profileGuild.equals(guildName)
+            String held = invoke(profile, "getAcquired") != null && guildName.equals(invoke(profile, "getGuild"))
                     ? string(invoke(profile, "getTimeAcquiredColor")) + string(invoke(profile, "getReadableRelativeTimeAcquired")) : "-";
-            List<String> estimates = estimateDefences(info);
             return new Territory(string(invoke(poi, "getName")), guildName, string(invoke(info, "getGuildPrefix")),
                     resources, formattedValue(treasury, "getTreasuryColor"), formattedValue(defences, "getDefenceColor"),
                     Boolean.TRUE.equals(invoke(info, "isHeadquarters")), estimates, held);
@@ -68,11 +78,12 @@ public final class WynntilsGuildAdapter {
         }
     }
 
-    private static List<?> territoryPois() throws ReflectiveOperationException {
+    private static Collection<?> territoryPois() throws ReflectiveOperationException {
         Class<?> models = WynntilsCompat.requireClass("com.wynntils.core.components.Models");
         Object model = models.getField("Territory").get(null);
-        Object result = model.getClass().getMethod("getTerritoryPoisFromAdvancement").invoke(model);
-        return result instanceof List<?> list ? list : List.of();
+        Object result = invoke(model, "getTerritoryPoisFromAdvancement");
+        if (result == null) result = invoke(model, "getTerritoryPois");
+        return result instanceof Collection<?> pois ? pois : List.of();
     }
 
     private static String formattedValue(Object value, String colorMethod) {
@@ -164,8 +175,6 @@ public final class WynntilsGuildAdapter {
     private static int uniqueConnections(Object info, int depth) {
         try {
             String ownPrefix = string(invoke(info, "getGuildPrefix"));
-            Map<String,Object> infos = new HashMap<>();
-            for (Object poi : territoryPois()) infos.put(string(invoke(poi, "getName")), invoke(poi, "getTerritoryInfo"));
             java.util.Set<Object> seen = new java.util.HashSet<>();
             java.util.Set<Object> friendly = new java.util.HashSet<>();
             seen.add(info); friendly.add(info);
@@ -174,7 +183,7 @@ public final class WynntilsGuildAdapter {
                     Object routes = invoke(current, "getTradingRoutes");
                     if (!(routes instanceof Iterable<?> values)) continue;
                     for (Object route : values) {
-                        Object next = infos.get(String.valueOf(route));
+                        Object next = territoryInfos.get(route);
                         if (next != null && seen.add(next) && ownPrefix.equals(string(invoke(next, "getGuildPrefix")))) friendly.add(next);
                     }
                 }
@@ -195,14 +204,23 @@ public final class WynntilsGuildAdapter {
     }
 
     private static Map<?, ?> asMap(Object value) { return value instanceof Map<?,?> map ? map : Map.of(); }
+    private static String resourceKey(Object key) {
+        if (!(key instanceof Enum<?> resource)) return "";
+        return switch (resource.name()) {
+            case "EMERALD" -> "EMERALDS";
+            case "CROP" -> "CROPS";
+            default -> resource.name();
+        };
+    }
+
     private static Integer mapNumber(Map<?,?> map, String key) {
-        for (var entry : map.entrySet()) if (entry.getKey() instanceof Enum<?> value && value.name().equals(key)) {
+        for (var entry : map.entrySet()) if (resourceKey(entry.getKey()).equals(key)) {
             return entry.getValue() instanceof Number number ? number.intValue() : null;
         }
         return null;
     }
     private static int capped(Map<?,?> map, String key, String method) {
-        for (var entry : map.entrySet()) if (entry.getKey() instanceof Enum<?> value && value.name().equals(key)) {
+        for (var entry : map.entrySet()) if (resourceKey(entry.getKey()).equals(key)) {
             return number(invoke(entry.getValue(), method));
         }
         return 0;
