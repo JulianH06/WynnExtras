@@ -42,6 +42,7 @@ import julianh06.wynnextras.utils.SlotAccess;
 import julianh06.wynnextras.utils.ItemHighlightRenderer;
 import julianh06.wynnextras.compat.wynntils.WynntilsItemUiAdapter;
 import julianh06.wynnextras.compat.wynntils.WynntilsBankAdapter;
+import julianh06.wynnextras.compat.wynntils.WynntilsCompat;
 import julianh06.wynnextras.utils.WynnModItemOverlayBridge;
 import julianh06.wynnextras.utils.UI.*;
 import net.fabricmc.loader.api.FabricLoader;
@@ -94,6 +95,7 @@ import static julianh06.wynnextras.utils.ContainerUtils.shiftClickOnSlot;
 import static julianh06.wynnextras.features.inventory.BankOverlay.*;
 
 public class BankOverlay2 extends WEHandledScreen {
+    static final int BANK_PAGE_SIZE = 45;
     private static boolean readOnlyViewerActive = false;
     private static final boolean MOUSE_TWEAKS_LOADED = FabricLoader.getInstance().isModLoaded("mousetweaks");
     private static final long BANK_PAGE_PROGRESS_INTERVAL_MS = 275L;
@@ -174,7 +176,7 @@ public class BankOverlay2 extends WEHandledScreen {
     private final boolean readOnlyViewer;
     private final SimpleInventory tooltipInventory = new SimpleInventory(1);
     private final Slot tooltipSlot = new Slot(tooltipInventory, 0, 0, 0);
-    private final List<ItemStack> liveBankPageItems = new ArrayList<>(45);
+    private final List<ItemStack> liveBankPageItems = new ArrayList<>(BANK_PAGE_SIZE);
     private final List<ItemStack> livePlayerInventoryItems = new ArrayList<>(36);
     private boolean initialBrowseScrollPending = false;
 
@@ -220,6 +222,7 @@ public class BankOverlay2 extends WEHandledScreen {
     private static String rankLockedRequiredRank = "";
 
     private static final List<PageWidget> pages = new ArrayList<>();
+    private static final boolean HAS_WYNNTILS = WynntilsCompat.isLoaded();
     private static final Map<Integer, List<ItemStack>> annotationStackCache = new HashMap<>();
     private static final Map<Integer, List<Object>> annotationComponentCache = new HashMap<>();
     private static int annotationCalculationsThisFrame = 0;
@@ -313,7 +316,7 @@ public class BankOverlay2 extends WEHandledScreen {
     private static final Set<Integer> dragSplittingSlots = new LinkedHashSet<>();
     private static SlotWidget dragSplittingFallbackSlot = null;
 
-    private static final List<ItemStack> EMPTY_BANK_PAGE = Collections.nCopies(45, Items.AIR.getDefaultStack());
+    private static final List<ItemStack> EMPTY_BANK_PAGE = Collections.nCopies(BANK_PAGE_SIZE, Items.AIR.getDefaultStack());
     private static final List<ItemStack> EMPTY_PLAYER_INVENTORY = Collections.nCopies(36, Items.AIR.getDefaultStack());
     private static final List<ItemStack> EMPTY_PLAYER_ARMOR = Collections.nCopies(4, Items.AIR.getDefaultStack());
     private static final int ACCOUNT_BANK_MAX_PAGES = 21;
@@ -408,6 +411,7 @@ public class BankOverlay2 extends WEHandledScreen {
             deferPreservedScrollClamp = false;
             initialBrowseScrollPending = true;
         }
+        BankPageRenderer.clear();
         pages.clear();
         clearCrossClassSearchState();
         currentClassAccountBankUnavailable = false;
@@ -459,6 +463,7 @@ public class BankOverlay2 extends WEHandledScreen {
     public void closeReadOnlyViewer() {
         if (!readOnlyViewer) return;
         readOnlyViewerActive = false;
+        BankPageRenderer.clear();
         clearCrossClassSearchState();
         pages.clear();
         rootWidgets.clear();
@@ -491,6 +496,7 @@ public class BankOverlay2 extends WEHandledScreen {
         BankOverlay.setCurrentMaxPages(type == BankOverlayType.ACCOUNT ? 21 : 12);
         Pages = currentData;
         activeInv = 0;
+        BankPageRenderer.clear();
         pages.clear();
         clearCrossClassSearchState();
         annotationCache.clear();
@@ -861,6 +867,7 @@ public class BankOverlay2 extends WEHandledScreen {
         clearHoverState(screen);
         annotationCalculationsThisFrame = 0;
         refreshFrameFeatureStates();
+        WynnModItemOverlayBridge.beginFrame();
 
         if(ui == null) {
             ui = new UIUtils(context, 1, 0, 0);
@@ -948,6 +955,7 @@ public class BankOverlay2 extends WEHandledScreen {
         else actualOffset += diff * speed * delta;
 
         if(!readOnlyViewer && !WynnExtrasConfig.INSTANCE.toggleBankOverlay) {
+            BankPageRenderer.clear();
             BankOverlaySlotBridge.restoreAll();
             return;
         }
@@ -1085,6 +1093,7 @@ public class BankOverlay2 extends WEHandledScreen {
             scissory2 = yStart + 104 * (yFitAmount - 1) - 12;
 
             context.enableScissor(scissorx1, scissory1, scissorx2, scissory2);
+            BankPageRenderer.beginFrame(context, durabilityOverlayEnabled && durabilityRenderInInv);
             ui.updateContext(context, ui.getScaleFactor(), 0, 0);
 
             if (!readOnlyViewer) detectCurrentClassAccountBankAvailabilityIfNeeded();
@@ -1251,6 +1260,7 @@ public class BankOverlay2 extends WEHandledScreen {
             }
 
             context.disableScissor();
+            context.state.createNewRootLayer();
 
             int bottomWidgetsY = yStart + (yFitAmount - 1) * (90 + 4 + 10);
             int inventoryWidgetX = buttonWidgetsX + (int) (160 * ui.getScaleFactor());
@@ -3290,6 +3300,7 @@ public class BankOverlay2 extends WEHandledScreen {
             if (isPlayerInv) {
                 livePlayerInventoryItems.clear();
                 for (ItemStack stack : CharacterBankData.INSTANCE.displayInventory()) {
+                    if (livePlayerInventoryItems.size() == 36) break;
                     livePlayerInventoryItems.add(stack == null ? ItemStack.EMPTY : stack);
                 }
                 return livePlayerInventoryItems;
@@ -3312,9 +3323,9 @@ public class BankOverlay2 extends WEHandledScreen {
         if (index == activeInv) {
             liveBankPageItems.clear();
             List<Slot> slots = BankOverlay.activeInvSlots;
-            if (slots.size() < 45) {
+            if (slots.size() < BANK_PAGE_SIZE) {
                 retryLoad();
-                if (slots.size() < 45) {
+                if (slots.size() < BANK_PAGE_SIZE) {
                     if (!shouldWait) shouldWaitSince = System.currentTimeMillis();
                     shouldWait = true;
                     List<ItemStack> cached = Pages.displayPage(index);
@@ -3323,7 +3334,7 @@ public class BankOverlay2 extends WEHandledScreen {
             }
             boolean oldShouldWait = shouldWait;
 
-            for (int j = 0; j < 45; j++) {
+            for (int j = 0; j < BANK_PAGE_SIZE; j++) {
                 if (j == 0) {
                     ItemStack rightArrow;
                     try {
@@ -3365,11 +3376,7 @@ public class BankOverlay2 extends WEHandledScreen {
             return liveBankPageItems;
         } else {
             List<ItemStack> cached = Pages.displayPage(index);
-            if (cached != null && cached.size() >= 45) {
-                return cached.size() == 45 ? cached : cached.subList(0, 45);
-            } else {
-                return EMPTY_BANK_PAGE;
-            }
+            return cached != null && cached.size() >= BANK_PAGE_SIZE ? cached : EMPTY_BANK_PAGE;
         }
     }
 
@@ -3429,6 +3436,7 @@ public class BankOverlay2 extends WEHandledScreen {
     }
 
     private static void applyAnnotation(ItemStack stack, List<WynntilsBankAdapter.AnnotationHandle> annotations, List<ItemStack> annotationStacks, List<Object> annotationComponents, int index) {
+        if (!HAS_WYNNTILS) return;
         if(annotations.size() <= index || annotationStacks.size() <= index || annotationComponents.size() <= index) return;
 
         if(stack == null || stack.getItem() == Items.AIR) {
@@ -3642,9 +3650,7 @@ public class BankOverlay2 extends WEHandledScreen {
     private static void renderHighlightOverlay(DrawContext context, Optional<CustomColor> color, int x, int y) {
          color.ifPresent(value -> {
              try {
-                 ItemHighlightRenderer.drawWynntilsHighlightTexture(
-                     context,
-                     value, (float)(x - 8), (float)(y - 8), 32.0F, 32.0F);
+                 ItemHighlightRenderer.drawBankHighlight(context, value, x, y);
              } catch (Exception ignored) {}
          });
     }
@@ -4797,11 +4803,16 @@ public class BankOverlay2 extends WEHandledScreen {
             ensureCacheSize(annotationStacks, slots.size(), null);
             ensureCacheSize(annotationComponents, slots.size(), null);
 
+            ctx.state.createNewRootLayer();
+            BankPageRenderer page = BankPageRenderer.page(this);
             int i = 0;
             for(SlotWidget slot : slots) {
-                applyAnnotation(items.get(i), annotations, annotationStacks, annotationComponents, i);
-                slot.setStack(items.get(i));
-                slot.drawDirect(ctx, mouseX, mouseY, tickDelta, ui);
+                if(i >= items.size()) break;
+                ItemStack stack = items.get(i);
+                boolean changed = slot.updateSnapshot(stack);
+                if (changed) annotations.set(i, null);
+                applyAnnotation(stack, annotations, annotationStacks, annotationComponents, i);
+                slot.drawBankSlot(ctx, mouseX, mouseY, tickDelta, ui, page, stack, changed);
                 i++;
             }
         }
@@ -4861,6 +4872,7 @@ public class BankOverlay2 extends WEHandledScreen {
         Identifier bankTextureDark = Identifier.of("wynnextras", "textures/gui/bankoverlay/bank_dark.png");
 
         private String cachedContainsSearchInput = null;
+        private ItemStack[] searchStacks;
         private boolean cachedContainsSearchResult = false;
         private boolean cachedContainsSearchIncludesActivePage = false;
 
@@ -4950,12 +4962,18 @@ public class BankOverlay2 extends WEHandledScreen {
             ensureCacheSize(annotationStacks, slots.size(), null);
             ensureCacheSize(annotationComponents, slots.size(), null);
 
+            ctx.state.createNewRootLayer();
+            BankPageRenderer page = BankPageRenderer.page(this);
             int i = 0;
             for(SlotWidget slot : slots) {
                 if(i >= items.size()) break;
-                applyAnnotation(items.get(i), annotations, annotationStacks, annotationComponents, i);
-                slot.setStack(items.get(i));
-                slot.drawDirect(ctx, mouseX, mouseY, tickDelta, ui);
+                ItemStack stack = items.get(i);
+                boolean changed = slot.updateSnapshot(stack);
+                if (changed) annotations.set(i, null);
+                if (!slot.isOutsideScissor()) {
+                    applyAnnotation(stack, annotations, annotationStacks, annotationComponents, i);
+                }
+                slot.drawBankSlot(ctx, mouseX, mouseY, tickDelta, ui, page, stack, changed);
                 i++;
             }
 
@@ -5189,7 +5207,8 @@ public class BankOverlay2 extends WEHandledScreen {
         }
 
         public void setItems(List<ItemStack> items) {
-            this.items = items;
+            // Legacy snapshots can include the navigation row.
+            this.items = items.size() > BANK_PAGE_SIZE ? items.subList(0, BANK_PAGE_SIZE) : items;
         }
 
         @Override
@@ -5200,8 +5219,16 @@ public class BankOverlay2 extends WEHandledScreen {
 
         private boolean containsSearch(String searchInput, SearchQueryParser.ParsedQuery query, boolean includeActivePage) {
             if (Objects.equals(searchInput, cachedContainsSearchInput)
-                    && includeActivePage == cachedContainsSearchIncludesActivePage) {
+                    && includeActivePage == cachedContainsSearchIncludesActivePage && (includeActivePage || !searchContentsChanged())) {
                 return cachedContainsSearchResult;
+            }
+
+            if (!includeActivePage) {
+                searchStacks = new ItemStack[items.size()];
+                for (int i = 0; i < items.size(); i++) {
+                    ItemStack stack = items.get(i);
+                    searchStacks[i] = stack == null ? ItemStack.EMPTY : stack.copy();
+                }
             }
 
             boolean containsSearch = includeActivePage;
@@ -5224,7 +5251,17 @@ public class BankOverlay2 extends WEHandledScreen {
             return containsSearch;
         }
 
+        private boolean searchContentsChanged() {
+            if (searchStacks == null || searchStacks.length != items.size()) return true;
+            for (int i = 0; i < items.size(); i++) {
+                ItemStack stack = items.get(i);
+                if (!ItemStack.areEqual(searchStacks[i], stack == null ? ItemStack.EMPTY : stack)) return true;
+            }
+            return false;
+        }
+
         private void invalidateSearchCache() {
+            searchStacks = null;
             cachedContainsSearchInput = null;
             cachedContainsSearchResult = false;
             cachedContainsSearchIncludesActivePage = false;
@@ -5271,6 +5308,9 @@ public class BankOverlay2 extends WEHandledScreen {
         private CustomModelDataComponent cachedDurabilityModelData = null;
         private int cachedDurabilityModelCount = -1;
         private ItemStack cachedDurabilityModelOutput = null;
+        private final WynnModItemOverlayBridge.KeyHash wynnModHash = new WynnModItemOverlayBridge.KeyHash();
+        private BankPageRenderer pageRenderer;
+        private ItemStack renderSnapshot;
 
         public SlotWidget(ItemStack stack, int index, boolean isInventorySlot, int inventoryIndex) {
             super(0, 0, 0, 0);
@@ -5278,6 +5318,26 @@ public class BankOverlay2 extends WEHandledScreen {
             this.index = index;
             this.isInventorySlot = isInventorySlot;
             this.inventoryIndex = inventoryIndex;
+        }
+
+        private boolean updateSnapshot(ItemStack stack) {
+            ItemStack current = isEmptyStack(stack) ? ItemStack.EMPTY : stack;
+            if (renderSnapshot != null && ItemStack.areEqual(renderSnapshot, current)) return false;
+            renderSnapshot = current.copy();
+            return true;
+        }
+
+        private void drawBankSlot(DrawContext ctx, int mouseX, int mouseY, float delta, UIUtils ui, BankPageRenderer page, ItemStack stack, boolean changed) {
+            setStack(stack, changed);
+            if (page != null) {
+                if (page.needsModel(index, renderSnapshot)) {
+                    page.update(index, renderSnapshot, isEmptyStack(stack) ? null : getCachedRenderStack());
+                }
+                page.place(index);
+            }
+            pageRenderer = page;
+            drawDirect(ctx, mouseX, mouseY, delta, ui);
+            pageRenderer = null;
         }
 
         private void drawDirect(DrawContext ctx, int mouseX, int mouseY, float tickDelta, UIUtils ui) {
@@ -5330,7 +5390,7 @@ public class BankOverlay2 extends WEHandledScreen {
                 setHoveredSlot(stack, index, inventoryIndex, itemX, itemY);
             }
 
-            WynntilsBankAdapter.AnnotationHandle currentAnnotation = WynntilsBankAdapter.getAnnotation(stack).orElse(null);
+            WynntilsBankAdapter.AnnotationHandle currentAnnotation = HAS_WYNNTILS ? WynntilsBankAdapter.getAnnotation(stack).orElse(null) : null;
             if (!cachedAnnotationInitialized || !Objects.equals(cachedAnnotation, currentAnnotation)) {
                 cachedAnnotation = currentAnnotation;
                 cachedAnnotationInitialized = true;
@@ -5340,8 +5400,6 @@ public class BankOverlay2 extends WEHandledScreen {
                 cachedHighlightColor = null;
             }
 
-            if (cachedWynnItem == null) cachedWynnItem = asWynnItem(stack);
-            Optional<WynnItemData> item = cachedWynnItem;
             ItemStack renderStack = getCachedRenderStack();
 
             if (cachedHighlightColor == null) {
@@ -5350,7 +5408,9 @@ public class BankOverlay2 extends WEHandledScreen {
             renderHighlightOverlay(ctx, cachedHighlightColor, itemX, itemY);
 
             WynnModItemOverlayBridge.renderPre(ctx, stack, itemX, itemY);
-            ctx.drawItem(renderStack, itemX, itemY);
+            if (pageRenderer == null || !pageRenderer.draw(ctx, index, itemX, itemY)) {
+                ctx.drawItem(renderStack, itemX, itemY);
+            }
 
             renderDurabilityOverlay(ctx, stack, itemX, itemY);
 
@@ -5367,13 +5427,14 @@ public class BankOverlay2 extends WEHandledScreen {
 
             renderEmeraldPouchRing(ctx, stack, itemX, itemY);
 
-            WynnModItemOverlayBridge.renderPost(ctx, stack, itemX, itemY);
+            WynnModItemOverlayBridge.renderPost(ctx, stack, itemX, itemY, wynnModHash);
             renderItemOverlays(ctx, stack, itemX, itemY);
 
             // Inline cached search overlay (uses the frame-level parsed query).
             if (activeSearchInput != null && !activeSearchInput.isEmpty()) {
                 if (!activeSearchInput.equals(cachedSearchInput)) {
-                    cachedSearchMatch = SearchQueryParser.matches(stack, item.orElse(null), activeSearchQuery);
+                    if (cachedWynnItem == null) cachedWynnItem = asWynnItem(stack);
+                    cachedSearchMatch = SearchQueryParser.matches(stack, cachedWynnItem.orElse(null), activeSearchQuery);
                     cachedSearchInput = activeSearchInput;
                 }
                 if (cachedSearchMatch) {
@@ -5394,10 +5455,15 @@ public class BankOverlay2 extends WEHandledScreen {
         }
 
         public void setStack(ItemStack stack) {
-            if (stack != this.stack) {
+            setStack(stack, false);
+        }
+
+        private void setStack(ItemStack stack, boolean changed) {
+            if (changed || stack != this.stack) {
                 this.stack = stack;
                 this.cachedWynnItem = null;
                 this.cachedAnnotation = null;
+                wynnModHash.clear();
                 this.cachedAnnotationInitialized = false;
                 this.cachedSearchInput = null;
                 this.cachedHighlightColor = null;
@@ -6125,7 +6191,7 @@ public class BankOverlay2 extends WEHandledScreen {
 
             // Create slots if needed
             if (slots.isEmpty()) {
-                int maxInventorySlots = isPlayerInventoryPage() ? 36 : Math.min(items.size(), 45);
+                int maxInventorySlots = isPlayerInventoryPage() ? 36 : Math.min(items.size(), BANK_PAGE_SIZE);
                 for (int i = 0; i < maxInventorySlots; i++) {
                     ItemStack itemStack = i < items.size() ? items.get(i) : Items.AIR.getDefaultStack();
                     CrossClassSlotWidget slot = new CrossClassSlotWidget(
@@ -6147,6 +6213,8 @@ public class BankOverlay2 extends WEHandledScreen {
             ensureCacheSize(annotationStacks, slots.size(), null);
             ensureCacheSize(annotationComponents, slots.size(), null);
 
+            ctx.state.createNewRootLayer();
+            BankPageRenderer page = BankPageRenderer.page(this);
             for (int i = 0; i < slots.size(); i++) {
                 SlotWidget slot = slots.get(i);
                 ItemStack stack;
@@ -6156,9 +6224,12 @@ public class BankOverlay2 extends WEHandledScreen {
                 } else {
                     stack = i < items.size() ? items.get(i) : Items.AIR.getDefaultStack();
                 }
-                applyAnnotation(stack, annotations, annotationStacks, annotationComponents, i);
-                slot.setStack(stack);
-                slot.drawDirect(ctx, mouseX, mouseY, tickDelta, ui);
+                boolean changed = slot.updateSnapshot(stack);
+                if (changed) annotations.set(i, null);
+                if (!slot.isOutsideScissor()) {
+                    applyAnnotation(stack, annotations, annotationStacks, annotationComponents, i);
+                }
+                slot.drawBankSlot(ctx, mouseX, mouseY, tickDelta, ui, page, stack, changed);
             }
         }
 

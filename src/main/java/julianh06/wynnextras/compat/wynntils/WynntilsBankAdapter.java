@@ -140,10 +140,13 @@ public final class WynntilsBankAdapter {
     }
 
     public static boolean drawFeature(FeatureHandle feature, String method, DrawContext context, ItemStack stack,
-                                      int x, int y, Object... extra) {
-        List<Object> args = new ArrayList<>(List.of(context, stack, x, y));
-        for (Object value : extra) args.add(value);
-        return invokeFeatureVoid(feature, method, args.toArray());
+                                      int x, int y) {
+        return invokeFeatureVoid(feature, method, context, stack, x, y);
+    }
+
+    public static boolean drawFeature(FeatureHandle feature, String method, DrawContext context, ItemStack stack,
+                                      int x, int y, Object extra) {
+        return invokeFeatureVoid(feature, method, context, stack, x, y, extra);
     }
 
     public static boolean isFavorited(FeatureHandle feature, ItemStack stack) {
@@ -284,9 +287,9 @@ public final class WynntilsBankAdapter {
         return null;
     }
 
-    private static void cacheFeatureMethod(Class<?> type, String name, int parameters) {
+    private static Optional<Method> cacheFeatureMethod(Class<?> type, String name, int parameters) {
         FeatureMethodKey key = new FeatureMethodKey(type, name, parameters);
-        FEATURE_METHODS.computeIfAbsent(key, ignored -> {
+        return FEATURE_METHODS.computeIfAbsent(key, ignored -> {
             for (Class<?> current = type; current != null; current = current.getSuperclass()) {
                 for (Method method : current.getDeclaredMethods()) {
                     if (!method.getName().equals(name) || method.getParameterCount() != parameters) continue;
@@ -300,9 +303,7 @@ public final class WynntilsBankAdapter {
 
     private static Object invokeFeature(FeatureHandle feature, String name, Object... args) {
         if (feature == null || feature.value == null) return null;
-        FeatureMethodKey key = new FeatureMethodKey(feature.value.getClass(), name, args.length);
-        cacheFeatureMethod(key.type, name, args.length);
-        Method method = FEATURE_METHODS.getOrDefault(key, Optional.empty()).orElse(null);
+        Method method = cacheFeatureMethod(feature.value.getClass(), name, args.length).orElse(null);
         if (method == null) return null;
         try {
             return method.invoke(feature.value, args);
@@ -313,9 +314,7 @@ public final class WynntilsBankAdapter {
 
     private static boolean invokeFeatureVoid(FeatureHandle feature, String name, Object... args) {
         if (feature == null || feature.value == null) return false;
-        FeatureMethodKey key = new FeatureMethodKey(feature.value.getClass(), name, args.length);
-        cacheFeatureMethod(key.type, name, args.length);
-        Method method = FEATURE_METHODS.getOrDefault(key, Optional.empty()).orElse(null);
+        Method method = cacheFeatureMethod(feature.value.getClass(), name, args.length).orElse(null);
         if (method == null) return false;
         try {
             method.invoke(feature.value, args);

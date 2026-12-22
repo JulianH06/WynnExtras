@@ -22,6 +22,13 @@ public class CharacterBankData extends BankData {
     private static final Pattern FORMATTING_CODE = Pattern.compile("§(?:#[0-9a-fA-F]{8}|[0-9a-fk-orA-FK-OR])");
     private static final Pattern POUCH_ENTRY = Pattern.compile("^([\\d,]+)\\s+x\\s+(.+)$");
 
+    private record PouchView(List<String> lines, WynnDataService.WynnDataSnapshot data, List<ItemStack> contents) {}
+    private transient PouchView pouchView;
+
+    public void clearPouchView() {
+        pouchView = null;
+    }
+
     @Override
     public void save() {
         if (!BankOverlay.hasValidCurrentCharacterId()) return;
@@ -37,6 +44,7 @@ public class CharacterBankData extends BankData {
     @Override
     public void load() {
         if (!BankOverlay.hasValidCurrentCharacterId()) return;
+        clearPouchView();
         super.load();
         updateIngredientPouchSnapshot(getPlayerInventory());
     }
@@ -81,14 +89,20 @@ public class CharacterBankData extends BankData {
         return null;
     }
 
-    private static List<ItemStack> parseIngredientPouch(ItemStack pouch) {
+    private List<ItemStack> parseIngredientPouch(ItemStack pouch) {
         LoreComponent lore = pouch.get(DataComponentTypes.LORE);
         if (lore == null) return null;
 
+        List<String> lines = lore.lines().stream().map(Text::getString).toList();
+        var data = WynnDataService.getInstance().snapshot();
+        if (pouchView != null && pouchView.data == data && pouchView.lines.equals(lines)) {
+            return pouchView.contents;
+        }
+
         List<ItemStack> contents = new ArrayList<>();
         boolean explicitlyEmpty = false;
-        for (Text line : lore.lines()) {
-            String cleanLine = clean(line.getString());
+        for (String line : lines) {
+            String cleanLine = clean(line);
             if (cleanLine.toLowerCase(java.util.Locale.ROOT).contains("pouch is empty")) {
                 explicitlyEmpty = true;
             }
@@ -110,6 +124,7 @@ public class CharacterBankData extends BankData {
             contents.add(ingredient);
         }
         if (contents.isEmpty() && !explicitlyEmpty) return null;
+        pouchView = new PouchView(lines, data, contents);
         return contents;
     }
 

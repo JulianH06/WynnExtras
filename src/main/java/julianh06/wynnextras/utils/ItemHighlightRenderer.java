@@ -8,6 +8,7 @@ import julianh06.wynnextras.utils.render.RenderUtils;
 import julianh06.wynnextras.utils.render.Texture;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.texture.NativeImage;
 import net.minecraft.resource.ResourceManager;
 import net.minecraft.util.Identifier;
 
@@ -17,10 +18,12 @@ public final class ItemHighlightRenderer {
             Identifier.of("wynnextras", "textures/gui/profileviewer/circle.png");
     private static Texture configuredHighlightTexture;
     private static boolean useHighlightAtlas = false;
+    private static int bankInset = -1;
 
     private ItemHighlightRenderer() {}
 
     public static void refreshWynntilsHighlightTexture() {
+        bankInset = -1;
         if (!WynntilsCompat.isLoaded()) {
             configuredHighlightTexture = null;
             useHighlightAtlas = false;
@@ -31,6 +34,39 @@ public final class ItemHighlightRenderer {
         ResourceManager resources = MinecraftClient.getInstance().getResourceManager();
         useHighlightAtlas = resources.getResource(configuredHighlightTexture.identifier()).isEmpty()
                 && resources.getResource(HIGHLIGHT_ATLAS).isPresent();
+    }
+
+    public static void drawBankHighlight(DrawContext context, CustomColor color, int x, int y) {
+        if (configuredHighlightTexture == null) return;
+        if (bankInset < 0) bankInset = transparentBorder();
+        if (bankInset == 0) {
+            drawWynntilsHighlightTexture(context, color, x - 8, y - 8, 32, 32);
+            return;
+        }
+        int size = 32 - 2 * bankInset;
+        RenderUtils.drawTexturedRect(context, configuredHighlightTexture.identifier(), color,
+                x - 8 + bankInset, y - 8 + bankInset, size, size, bankInset, bankInset, size, size, 32, 32);
+    }
+
+    private static int transparentBorder() {
+        if (useHighlightAtlas) return 0;
+        var id = configuredHighlightTexture.identifier();
+        var resources = MinecraftClient.getInstance().getResourceManager();
+        if (resources.getResource(id.withSuffixedPath(".mcmeta")).isPresent()) return 0;
+        try (var stream = resources.open(id); var image = NativeImage.read(stream)) {
+            if (image.getWidth() != 32 || image.getHeight() != 32) return 0;
+            int inset = 8;
+            for (int y = 0; y < 32; y++) {
+                for (int x = 0; x < 32; x++) {
+                    if ((image.getColorArgb(x, y) >>> 24) != 0) {
+                        inset = Math.min(inset, Math.min(Math.min(x, 31 - x), Math.min(y, 31 - y)));
+                    }
+                }
+            }
+            return inset;
+        } catch (java.io.IOException ignored) {
+            return 0;
+        }
     }
 
     public static void drawWynntilsHighlightTexture(DrawContext context, CustomColor color,

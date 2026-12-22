@@ -11,6 +11,7 @@ import julianh06.wynnextras.features.abilitytree.TreeLoader;
 import julianh06.wynnextras.features.achievements.Achievements;
 import julianh06.wynnextras.features.aspects.maintracking;
 import julianh06.wynnextras.features.bankoverlay.BankOverlay2;
+import julianh06.wynnextras.features.bankoverlay.BankPageRenderer;
 import julianh06.wynnextras.features.chat.RaidChatNotifier;
 import julianh06.wynnextras.features.crafting.data.MaterialTextureResolver;
 import julianh06.wynnextras.features.crafting.data.WynnDataService;
@@ -204,6 +205,7 @@ public class WynnExtras implements ClientModInitializer {
 
 		PlayerHider.registerBossPlayerHider();
 		BankOverlay.registerBankOverlay();
+		BankPageRenderer.register();
 		PV.register();
 		GV.register();
 		ProvokeTimer.init();

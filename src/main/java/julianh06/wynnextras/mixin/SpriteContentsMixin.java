@@ -1,5 +1,6 @@
 package julianh06.wynnextras.mixin;
 
+import julianh06.wynnextras.features.bankoverlay.BankPageRenderer;
 import julianh06.wynnextras.features.spellhider.SpellHider;
 import net.minecraft.client.resource.metadata.AnimationResourceMetadata;
 import net.minecraft.client.resource.metadata.TextureResourceMetadata;
@@ -13,12 +14,24 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.List;
 import java.util.Optional;
 
 @Mixin(SpriteContents.class)
-public class SpriteContentsMixin {
+public class SpriteContentsMixin implements BankPageRenderer.AnimatedSprite {
+    @Unique private SpriteContents.Animator wynnExtras$animator;
+
+    @Inject(method = "createAnimator", at = @At("RETURN"))
+    private void rememberAnimator(CallbackInfoReturnable<SpriteContents.Animator> cir) {
+        wynnExtras$animator = cir.getReturnValue();
+    }
+
+    @Override public SpriteContents.Animator wynnExtras$getAnimator() {
+        return wynnExtras$animator;
+    }
+
     @Inject(
             method = "<init>(Lnet/minecraft/util/Identifier;Lnet/minecraft/client/texture/SpriteDimensions;Lnet/minecraft/client/texture/NativeImage;)V",
             at = @At("RETURN")

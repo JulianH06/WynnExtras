@@ -2,6 +2,7 @@ package julianh06.wynnextras.mixin.BankOverlay;
 
 import julianh06.wynnextras.utils.text.StyledText;
 import julianh06.wynnextras.utils.colors.CustomColor;
+import julianh06.wynnextras.utils.render.BankStackCountRenderer;
 import julianh06.wynnextras.utils.render.FontRenderer;
 import julianh06.wynnextras.utils.render.HorizontalAlignment;
 import julianh06.wynnextras.utils.render.TextShadow;
@@ -56,6 +57,10 @@ public abstract class DrawContextMixin{
     private void drawStackCount(TextRenderer textRenderer, ItemStack stack, int x, int y, String stackCountText, CallbackInfo ci) {
         if(BankOverlay.currentOverlayType != BankOverlayType.NONE) {
             if (stack.getCount() != 1 || stackCountText != null) {
+                if (stackCountText == null && BankStackCountRenderer.draw((DrawContext) (Object) this, textRenderer, stack.getCount(), x, y)) {
+                    ci.cancel();
+                    return;
+                }
                 String string = stackCountText == null ? String.valueOf(stack.getCount()) : stackCountText;
                 //matrices.push();
                 //matrices.translate(0.0F, 0.0F, 200.0F);
