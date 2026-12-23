@@ -873,7 +873,7 @@ public class QuickPopup extends MovableModal {
                             Text.literal(NAMES[i]).withColor(resourceColor.applyAsInt(TYPES[i]) & 0xFFFFFF),
                             Text.literal("Production: +" + UsagePanel.full(line.perHour()) + " / h"),
                             Text.literal("Stored: " + UsagePanel.full(line.stored()) + " / " + UsagePanel.full(line.capacity())),
-                            Text.literal("Traversing: " + UsagePanel.full(line.traversing())),
+                            Text.literal("Traversing: " + UsagePanel.full(line.traversing()))
                         )));
                 }
             }
