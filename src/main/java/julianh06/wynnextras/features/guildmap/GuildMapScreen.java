@@ -419,7 +419,7 @@ public class GuildMapScreen extends WEScreen {
         modeSwitch = new IconSwitch(List.of(
                 new IconSwitch.Item(GuildMapIcons.byGuild(), "Colour by guild"),
                 new IconSwitch.Item(GuildMapIcons.byResource(), "Colour by resource produced"),
-                new IconSwitch.Item(GuildMapIcons.byThroughput(), "Colour by throughput: resources crossing each territory. Red denotes guild's own share while green denotes foreign share"),
+                new IconSwitch.Item(GuildMapIcons.byThroughput(), "Colour by throughput"),
                 new IconSwitch.Item(GuildMapIcons.byDefence(), "Colour by defence level"),
                 new IconSwitch.Item(GuildMapIcons.byProduction(), "Colour by production upgrades"),
                 new IconSwitch.Item(GuildMapIcons.byTreasury(), "Colour by treasury, with its bonus"),
