@@ -874,7 +874,7 @@ public class QuickPopup extends MovableModal {
                             Text.literal("Production: +" + UsagePanel.full(line.perHour()) + " / h"),
                             Text.literal("Stored: " + UsagePanel.full(line.stored()) + " / " + UsagePanel.full(line.capacity())),
                             Text.literal("Traversing: " + UsagePanel.full(line.traversing())),
-                            Text.literal("On its way to the headquarters; takes no storage").withColor(UiTheme.MUTED & 0xFFFFFF))));
+                        )));
                 }
             }
 
