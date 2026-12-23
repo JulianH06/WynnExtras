@@ -3,6 +3,7 @@ package julianh06.wynnextras.config;
 /** Ported from SlateEco */
 public class GuildMapConfig {
     public boolean openAnimation = true;
+    public boolean reduceMotion = false;
     public boolean showTiles = true;
     public boolean showTerritories = true;
     public boolean showRoutes = true;

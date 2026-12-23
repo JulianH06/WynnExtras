@@ -455,11 +455,11 @@ public final class MapScene {
                 }
 
                 Bounds a = t.area();
-                myRoute.add(new MapView.Area("routeArea" + i, a.x1(), a.z1(), a.x2(), a.z2(),
+                myRoute.add(new MapView.Area("routeArea:" + t.name(), a.x1(), a.z1(), a.x2(), a.z2(),
                         new int[]{UiTheme.withAlpha(ROUTE_COLOR, 0x40)}, ROUTE_COLOR, 2f, 0, false));
 
                 if (previous != null) {
-                    myRoute.add(new MapView.Line("route" + i, new double[]{previous.area().centerX(), previous.area().centerZ(),
+                    myRoute.add(new MapView.Line("route:" + previous.name() + ">" + t.name(), new double[]{previous.area().centerX(), previous.area().centerZ(),
                             a.centerX(), a.centerZ()}, ROUTE_COLOR, 4, 0));
                 }
 

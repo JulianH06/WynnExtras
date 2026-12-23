@@ -1,5 +1,6 @@
 package julianh06.wynnextras.features.guildmap.widget;
 
+import julianh06.wynnextras.features.buildplanner.gui.UiTheme;
 import julianh06.wynnextras.utils.UI.Widget;
 import julianh06.wynnextras.utils.colors.CustomColor;
 import julianh06.wynnextras.utils.render.HorizontalAlignment;
@@ -15,10 +16,12 @@ import net.minecraft.util.Identifier;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Consumer;
 
 /** A port of SlateUI's NavigableViewport and MapView */
@@ -72,7 +75,184 @@ public class MapView extends Widget {
                            double fitWidth, double fitHeight)
             implements Feature {}
 
-    private record Layer(List<Feature> features, boolean visible) {}
+    private static final float PRESENCE_SECONDS = 0.24f;
+    private static final float COLOR_SECONDS = 0.35f;
+    private static final float REVEAL_SECONDS = 0.18f;
+
+    /** Fades one detail in and out as zooming makes room for it or not */
+    private static final class Reveal {
+        private float level;
+        private long frame = -1;
+    }
+
+    /** A feature as it is on screen, which outlives the feature itself while it fades out */
+    private static final class Node {
+        private final String key;
+        private final Reveal whole = new Reveal(), outline = new Reveal(), bands = new Reveal();
+        private Feature feature;
+        private boolean leaving;
+        private float presence;
+        // The colours an area is moving away from, until blend reaches 1
+        private int[] fromFills;
+        private int fromOutline;
+        private float blend = 1;
+
+        Node(String key, Feature feature, float presence) {
+            this.key = key;
+            this.feature = feature;
+            this.presence = presence;
+        }
+
+        void retarget(Feature next, boolean animated) {
+            if (!animated) {
+                presence = 1;
+                blend = 1;
+            } else if (feature instanceof Area a && next instanceof Area b
+                    && (a.outline != b.outline || !Arrays.equals(a.fills, b.fills))) {
+                int[] fills = fills(a);
+                int outline = outline(a);
+                fromFills = fills;
+                fromOutline = outline;
+                blend = 0;
+            }
+
+            feature = next;
+        }
+
+        int[] fills(Area a) {
+            if (blend >= 1) {
+                return a.fills;
+            }
+
+            return mixBands(fromFills, a.fills, Motion.easeOut(blend));
+        }
+
+        int outline(Area a) {
+            if (blend >= 1) {
+                return a.outline;
+            }
+
+            return UiTheme.lerpColor(fromOutline, a.outline, Motion.easeOut(blend));
+        }
+
+        boolean settled() {
+            return !leaving && presence >= 1 && blend >= 1;
+        }
+    }
+
+    private static final class Layer {
+        private List<Feature> features = List.of();
+        private boolean visible = true;
+        // What is drawn: the features leaving, then the current ones in order
+        private List<Node> nodes = List.of();
+        private Map<String, Node> byKey = new LinkedHashMap<>();
+        private final Reveal zoomReveal = new Reveal();
+        private boolean moving;
+
+        void update(List<Feature> next, boolean animated) {
+            Map<String, Node> old = byKey, current = LinkedHashMap.newLinkedHashMap(next.size());
+            List<Node> entering = new ArrayList<>(next.size());
+            float start = 1;
+
+            if (animated) {
+                start = 0;
+            }
+
+            for (Feature feature : next) {
+                String key = feature.id();
+
+                while (current.containsKey(key)) {
+                    key += "'";
+                }
+
+                Node node = old.remove(key);
+
+                if (node == null) {
+                    node = new Node(key, feature, start);
+                } else {
+                    node.retarget(feature, animated);
+                    node.leaving = false;
+                }
+
+                current.put(key, node);
+                entering.add(node);
+            }
+
+            List<Node> all = new ArrayList<>(entering.size() + old.size());
+
+            if (animated) {
+                for (Node node : old.values()) {
+                    if (current.putIfAbsent(node.key, node) == null) {
+                        node.leaving = true;
+                        all.add(node);
+                    }
+                }
+            }
+
+            all.addAll(entering);
+            features = next;
+            nodes = all;
+            byKey = current;
+            moving = animated;
+        }
+
+        /** Moves every fade on by a frame and drops the features that are done leaving */
+        void step(float dt, boolean animated) {
+            if (!moving) {
+                return;
+            }
+
+            if (!animated) {
+                dt = Float.POSITIVE_INFINITY;
+            }
+
+            boolean settled = true;
+
+            for (Node node : nodes) {
+                node.presence = Motion.advance(node.presence, !node.leaving, dt / PRESENCE_SECONDS);
+                node.blend = Motion.advance(node.blend, true, dt / COLOR_SECONDS);
+                settled &= node.settled();
+            }
+
+            if (!settled) {
+                nodes.removeIf(node -> {
+                    boolean gone = node.leaving && node.presence <= 0;
+
+                    if (gone) {
+                        byKey.remove(node.key);
+                    }
+
+                    return gone;
+                });
+            }
+
+            moving = !settled;
+        }
+    }
+
+    /**
+     * Blends two sets of fill bands. Sets of different sizes are cut into as many bands as both divide into, so two
+     * colours melt into three without a jump
+     */
+    private static int[] mixBands(int[] from, int[] to, float t) {
+        if (from == null || to == null || from.length == 0 || to.length == 0) {
+            return to;
+        }
+
+        int count = Math.max(from.length, to.length);
+
+        while (count % from.length != 0 || count % to.length != 0) {
+            count++;
+        }
+
+        int[] mixed = new int[count];
+
+        for (int i = 0; i < count; i++) {
+            mixed[i] = UiTheme.lerpColor(from[i * from.length / count], to[i * to.length / count], t);
+        }
+
+        return mixed;
+    }
 
     private static final long DOUBLE_CLICK_MS = 600;
     private static final double CLICK_SLOP_SQUARED = 16;
@@ -87,7 +267,12 @@ public class MapView extends Widget {
     private float targetPanX, targetPanY, targetZoom = 0.3f, panVelocityX, panVelocityY, zoomVelocity;
     private long lastFrame;
     private boolean animate = true;
+    private float frameSeconds;
+    private long frame;
     private float opacity = 1;
+    // The fade of the feature being drawn, on top of the whole map's
+    private float featureOpacity = 1;
+    private Set<String> instantLayers = Set.of();
     private int background = 0x00000000;
 
     private boolean panning, clickCandidate;
@@ -133,6 +318,13 @@ public class MapView extends Widget {
     /** With animation off every move lands at once, like SlateUI's reduce motion */
     public MapView animate(boolean animate) {
         this.animate = animate;
+
+        return this;
+    }
+
+    /** Layers whose features appear, change and disappear at once */
+    public MapView instantLayers(String... names) {
+        instantLayers = Set.of(names);
 
         return this;
     }
@@ -192,10 +384,21 @@ public class MapView extends Widget {
         }
     }
 
-    /** Replaces a layer's features */
+    /**
+     * Replaces a layer's features. Ones new to the layer fade in, ones gone from it fade out, and areas whose colours
+     * changed ease over to them; features are told apart by id
+     */
     public void setLayer(String name, List<? extends Feature> features) {
-        Layer old = layers.get(name);
-        layers.put(name, new Layer(List.copyOf(features), old == null || old.visible));
+        Layer layer = layers.get(name);
+        // A layer's first features come in with the map's own opening fade
+        boolean animated = animate && layer != null && !instantLayers.contains(name);
+
+        if (layer == null) {
+            layer = new Layer();
+            layers.put(name, layer);
+        }
+
+        layer.update(List.copyOf(features), animated);
     }
 
     /** The layer is skipped while zoomed out further than this */
@@ -207,7 +410,7 @@ public class MapView extends Widget {
         Layer old = layers.get(name);
 
         if (old != null) {
-            layers.put(name, new Layer(old.features, visible));
+            old.visible = visible;
         }
     }
 
@@ -366,6 +569,8 @@ public class MapView extends Widget {
         }
 
         lastFrame = now;
+        frameSeconds = dt;
+        frame++;
 
         if (!animate) {
             snap();
@@ -563,20 +768,28 @@ public class MapView extends Widget {
 
             for (Map.Entry<String, Layer> entry : layers.entrySet()) {
                 Layer layer = entry.getValue();
+                layer.step(frameSeconds, animate);
 
                 if (!layer.visible) {
                     continue;
                 }
 
                 Float layerMin = layerMinZoom.get(entry.getKey());
+                float layerOpacity = reveal(layer.zoomReveal, layerMin == null || zoom >= layerMin);
 
-                if (layerMin != null && zoom < layerMin) {
+                if (layerOpacity <= 0) {
                     continue;
                 }
 
-                for (Feature feature : layer.features) {
-                    draw(feature);
+                for (Node node : layer.nodes) {
+                    featureOpacity = layerOpacity * Motion.easeInOut(node.presence);
+
+                    if (featureOpacity > 0) {
+                        draw(node);
+                    }
                 }
+
+                featureOpacity = 1;
 
                 if (entry.getKey().equals("tiles")) {
                     ctx.createNewRootLayer();
@@ -591,8 +804,29 @@ public class MapView extends Widget {
         ctx.createNewRootLayer();
     }
 
-    private void draw(Feature feature) {
-        switch (feature) {
+    /** How far a detail is faded in, moving a frame towards {@code shown}; it starts there when it was not drawn last frame */
+    private float reveal(Reveal reveal, boolean shown) {
+        float amount = frameSeconds / REVEAL_SECONDS;
+
+        if (!animate || reveal.frame != frame - 1) {
+            amount = 1;
+        }
+
+        reveal.level = Motion.advance(reveal.level, shown, amount);
+        reveal.frame = frame;
+
+        return Motion.easeInOut(reveal.level);
+    }
+
+    /** Applies a feature's own zoom fade; false when nothing of it is left to draw */
+    private boolean revealed(Node node, boolean shown) {
+        featureOpacity *= reveal(node.whole, shown);
+
+        return featureOpacity > 0;
+    }
+
+    private void draw(Node node) {
+        switch (node.feature) {
             case Tile t -> {
                 float sx = toScreenX(t.x), sy = toScreenY(t.z);
                 float sw = (float) (t.width * zoom), sh = (float) (t.height * zoom);
@@ -601,7 +835,7 @@ public class MapView extends Widget {
                     return;
                 }
 
-                int alpha = Math.round(255 * t.alpha * opacity);
+                int alpha = Math.round(255 * t.alpha * alpha());
                 int textureWidth = (int) Math.round(t.width), textureHeight = (int) Math.round(t.height);
                 // Neighbouring tiles share an edge on a fractional pixel; one framebuffer pixel of overlap hides the seam
                 float overlap = 1 / pixelScale();
@@ -611,7 +845,7 @@ public class MapView extends Widget {
             }
 
             case Area a -> {
-                drawArea(a);
+                drawArea(a, node);
             }
 
             case Line l -> {
@@ -634,7 +868,8 @@ public class MapView extends Widget {
 
                     float pad = width + 3;
 
-                    if (Math.max(maxX - minX, maxY - minY) < LINE_MIN_PIXELS || offscreen(minX - pad, minY - pad, maxX + pad, maxY + pad)) {
+                    if (offscreen(minX - pad, minY - pad, maxX + pad, maxY + pad)
+                            || !revealed(node, Math.max(maxX - minX, maxY - minY) >= LINE_MIN_PIXELS)) {
                         return;
                     }
 
@@ -662,13 +897,13 @@ public class MapView extends Widget {
             }
 
             case Label lb -> {
-                if (zoom < lb.minZoom || lb.text.isEmpty()) {
+                if (lb.text.isEmpty()) {
                     return;
                 }
 
                 float sx = toScreenX(lb.x), sy = toScreenY(lb.z);
 
-                if (offscreen(sx - 100, sy - 10, sx + 100, sy + 10)) {
+                if (offscreen(sx - 100, sy - 10, sx + 100, sy + 10) || !revealed(node, zoom >= lb.minZoom)) {
                     return;
                 }
 
@@ -699,9 +934,9 @@ public class MapView extends Widget {
                 }
 
                 if (m.texture != null) {
-                    ui.drawImage(m.texture, sx, sy, m.width, m.height, opacity);
+                    ui.drawImage(m.texture, sx, sy, m.width, m.height, alpha());
                 } else if (m.item != null) {
-                    ui.drawItem(m.item, Math.round(sx + (m.width - 16) / 2f), Math.round(sy + (m.height - 16) / 2f));
+                    drawItem(m.item, sx + m.width / 2f, sy + m.height / 2f, 1);
                 }
             }
 
@@ -716,22 +951,19 @@ public class MapView extends Widget {
             }
 
             case ItemText it -> {
-                drawItemText(it);
+                drawItemText(it, node);
             }
 
             case Warning w -> {
-                if (w.fitWidth * zoom < w.size * 2 || w.fitHeight * zoom < w.size * 2) {
-                    return;
-                }
-
                 float right = toScreenX(w.x) - 2, top = toScreenY(w.z) + 2, left = right - w.size, bottom = top + w.size * 0.9f;
 
-                if (offscreen(left, top, right, bottom)) {
+                if (offscreen(left, top, right, bottom)
+                        || !revealed(node, w.fitWidth * zoom >= w.size * 2 && w.fitHeight * zoom >= w.size * 2)) {
                     return;
                 }
 
                 if (w.icon != null) {
-                    int alpha = Math.round(255 * opacity);
+                    int alpha = Math.round(255 * alpha());
                     SubpixImageRenderer.drawTexture(ctx, RenderPipelines.GUI_TEXTURED, w.icon, left, top, 0, 0,
                             w.size, w.size, 16, 16, 16, w.iconTextureHeight, alpha << 24 | 0xFFFFFF);
 
@@ -747,7 +979,22 @@ public class MapView extends Widget {
         }
     }
 
-    private void drawItemText(ItemText it) {
+    /** Items cannot be drawn see-through, so they grow and shrink with their fade instead */
+    private void drawItem(ItemStack item, float centreX, float centreY, float scale) {
+        float shown = scale * featureOpacity;
+
+        if (shown < 0.02f) {
+            return;
+        }
+
+        ctx.getMatrices().pushMatrix();
+        ctx.getMatrices().translate(centreX - 8 * shown, centreY - 8 * shown);
+        ctx.getMatrices().scale(shown, shown);
+        ctx.drawItem(item, 0, 0);
+        ctx.getMatrices().popMatrix();
+    }
+
+    private void drawItemText(ItemText it, Node node) {
         // Without an item only the text is drawn, centred the same way
         float itemSize = 0;
         float gap = 0;
@@ -770,31 +1017,25 @@ public class MapView extends Widget {
                 && it.id.startsWith(hoveredId, colon + 1);
         float lineHeight = Math.max(itemSize, 9);
 
-        // Too tall needs no text width, so most zoomed out texts end here
-        if (!hoveredTerritory && it.fitHeight * zoom * ITEM_TEXT_OVERFLOW < (Math.abs(it.offsetY) + lineHeight) * 2) {
-            return;
-        }
-
-        int textWidth = textWidth(it.text);
-        float total = itemSize + gap + textWidth;
-        float left = centreX - total / 2, mid = centreY;
-
         // Culled once the territory is well smaller than the line, so the text may spill over its edges a little;
-        // the hovered territory always shows its text
-        if (!hoveredTerritory && it.fitWidth * zoom * ITEM_TEXT_OVERFLOW < total) {
+        // the hovered territory always shows its text. Too tall needs no text width, so most zoomed out texts end here
+        boolean fits = hoveredTerritory
+                || it.fitHeight * zoom * ITEM_TEXT_OVERFLOW >= (Math.abs(it.offsetY) + lineHeight) * 2
+                && it.fitWidth * zoom * ITEM_TEXT_OVERFLOW >= itemSize + gap + textWidth(it.text);
+
+        if (!revealed(node, fits)) {
             return;
         }
+
+        float total = itemSize + gap + textWidth(it.text);
+        float left = centreX - total / 2, mid = centreY;
 
         if (offscreen(left, mid - lineHeight / 2, left + total, mid + lineHeight / 2)) {
             return;
         }
 
         if (it.item != null) {
-            ctx.getMatrices().pushMatrix();
-            ctx.getMatrices().translate(left, mid - itemSize / 2);
-            ctx.getMatrices().scale(it.itemScale, it.itemScale);
-            ctx.drawItem(it.item, 0, 0);
-            ctx.getMatrices().popMatrix();
+            drawItem(it.item, left + itemSize / 2, mid, it.itemScale);
         }
 
         ui.drawText(it.text, left + itemSize + gap, mid, color(it.color), HorizontalAlignment.LEFT, VerticalAlignment.MIDDLE,
@@ -837,7 +1078,7 @@ public class MapView extends Widget {
     // How far past the territory's own size centred texts may reach before they hide
     private static final float ITEM_TEXT_OVERFLOW = 1.6f;
 
-    private void drawArea(Area a) {
+    private void drawArea(Area a, Node node) {
         float left = toScreenX(Math.min(a.x1, a.x2)), top = toScreenY(Math.min(a.z1, a.z2));
         float right = toScreenX(Math.max(a.x1, a.x2)), bottom = toScreenY(Math.max(a.z1, a.z2));
         float pad = a.outlineWidth + 3;
@@ -848,35 +1089,52 @@ public class MapView extends Widget {
 
         float w = right - left, h = bottom - top;
 
-        if (Math.max(w, h) < 1.2f) {
+        if (!revealed(node, Math.max(w, h) >= 1.2f)) {
             return;
         }
 
         if (a.fills != null && a.fills.length > 0) {
-            float band = w / a.fills.length;
-            int bands = a.fills.length;
+            int[] fills = node.fills(a);
+            // Bands too narrow to tell apart melt into the first colour
+            float split = reveal(node.bands, w / a.fills.length >= BAND_MIN_PIXELS);
+            int bands = fills.length;
 
-            if (band < BAND_MIN_PIXELS) {
-                band = w;
+            if (split <= 0) {
                 bands = 1;
             }
 
+            float band = w / bands;
+
             for (int i = 0; i < bands; i++) {
-                if ((a.fills[i] >>> 24) == 0) {
+                int fill = fills[i];
+
+                if (split < 1) {
+                    fill = UiTheme.lerpColor(fills[0], fill, split);
+                }
+
+                if ((fill >>> 24) == 0) {
                     continue;
                 }
 
-                ui.fill(left + band * i, top, left + band * (i + 1), bottom, fade(a.fills[i]));
+                ui.fill(left + band * i, top, left + band * (i + 1), bottom, fade(fill));
             }
         }
 
+        int outline = node.outline(a);
+
+        if ((outline >>> 24) == 0 || a.outlineWidth <= 0) {
+            return;
+        }
+
         // Outlines of territories a few pixels across only darken the fill, at four rectangles each
-        if ((a.outline >>> 24) != 0 && a.outlineWidth > 0 && Math.min(w, h) >= OUTLINE_MIN_PIXELS) {
-            CustomColor c = color(a.outline);
+        featureOpacity *= reveal(node.outline, Math.min(w, h) >= OUTLINE_MIN_PIXELS);
+
+        if (featureOpacity > 0) {
+            CustomColor c = color(outline);
             float t = Math.max(1, a.outlineWidth);
 
             if (a.dash <= 0 || Math.min(w, h) < DASH_MIN_PIXELS) {
-                int argb = fade(a.outline);
+                int argb = fade(outline);
                 ui.fill(left, top, right, top + t, argb);
                 ui.fill(left, bottom - t, right, bottom, argb);
                 ui.fill(left, top + t, left + t, bottom - t, argb);
@@ -975,14 +1233,18 @@ public class MapView extends Widget {
         return right < x || bottom < y || left > x + width || top > y + height;
     }
 
+    private float alpha() {
+        return opacity * featureOpacity;
+    }
+
     private int fade(int argb) {
-        int a = Math.round((argb >>> 24) * opacity);
+        int a = Math.round((argb >>> 24) * alpha());
 
         return a << 24 | (argb & 0xFFFFFF);
     }
 
     private CustomColor color(int argb) {
-        int a = Math.round((argb >>> 24) * opacity);
+        int a = Math.round((argb >>> 24) * alpha());
 
         return new CustomColor(argb >> 16 & 0xFF, argb >> 8 & 0xFF, argb & 0xFF, a);
     }

@@ -129,7 +129,7 @@ public class IconSwitch extends Widget {
         if (slide < 0) {
             slide = selected;
         } else {
-            slide = UiTheme.approach(slide, selected, SLIDE_SPEED, elapsed);
+            slide = Motion.approach(slide, selected, SLIDE_SPEED, elapsed);
         }
 
         UiTheme.drawRoundedBox(ctx, ui, x, y, width, height, UiTheme.withAlpha(UiTheme.PANEL, 0xE0), UiTheme.BORDER);
@@ -174,7 +174,7 @@ public class IconSwitch extends Widget {
                 target = 1;
             }
 
-            hover = UiTheme.approach(hover, target, HOVER_SPEED, elapsed);
+            hover = Motion.approach(hover, target, HOVER_SPEED, elapsed);
 
             if (hover > 0.01f) {
                 int tint = UiTheme.withAlpha(UiTheme.hoverBackground(), Math.round(0xFF * hover));

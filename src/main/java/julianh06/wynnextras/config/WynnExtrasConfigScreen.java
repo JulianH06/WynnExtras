@@ -457,8 +457,11 @@ public class WynnExtrasConfigScreen extends Screen implements ConfigScreenContex
         // ===== GUILD MAP =====
         category("Guild Map", 0xFF2BB5A0)
             .sub("General")
-                .add(toggle("Open animation", "Fade the guild map in and out",
-                        () -> map.openAnimation, v -> map.openAnimation = v))
+                .add(toggle("Reduce motion", "Turn off the guild map's animations: fades, colour transitions and smooth zooming",
+                        () -> map.reduceMotion, v -> map.reduceMotion = v))
+                .add(visibleWhen(toggle("Open animation", "Fade the guild map in and out",
+                                () -> map.openAnimation, v -> map.openAnimation = v),
+                        () -> !map.reduceMotion))
                 .add(toggle("Dim background", "Darken the world behind the guild map",
                         () -> map.dimBackground, v -> map.dimBackground = v))
                 .add(visibleWhen(sliderF("Dim amount", "How dark the world behind the map gets",

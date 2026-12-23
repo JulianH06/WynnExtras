@@ -18,7 +18,8 @@ import java.util.Set;
 
 public final class RoutePlanner {
     public static final int MAX_ROUTES = 256;
-    private static final int OWN_COST = 1, FOREIGN_COST = 65;
+    private static final int OWN_COST = 100;
+    private static final int UNKNOWN_TAX = 70;
     private static final double THIRD_GUILD_FACTOR = 1.7;
 
     private final Map<String, List<String>> links = new HashMap<>();
@@ -83,10 +84,10 @@ public final class RoutePlanner {
         int tax = TerritorySession.knownTax(to, owners.get(to));
 
         if (tax < 0) {
-            return FOREIGN_COST;
+            tax = UNKNOWN_TAX;
         }
 
-        return Math.max(OWN_COST + 1, tax);
+        return OWN_COST + Math.clamp(tax, 0, 100);
     }
 
     public List<String> niaPath(String start, String target) {

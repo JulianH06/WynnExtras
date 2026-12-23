@@ -37,6 +37,7 @@ import julianh06.wynnextras.features.guildmap.widget.TerritoryUsagePopup;
 import julianh06.wynnextras.features.guildmap.widget.UsagePanel;
 import julianh06.wynnextras.features.guildmap.widget.LayoutBox;
 import julianh06.wynnextras.features.guildmap.widget.MapView;
+import julianh06.wynnextras.features.guildmap.widget.Motion;
 import julianh06.wynnextras.features.guildmap.widget.TextLabel;
 import julianh06.wynnextras.features.guildmap.widget.WynnPackIcons;
 import julianh06.wynnextras.utils.UI.WEScreen;
@@ -167,7 +168,12 @@ public class GuildMapScreen extends WEScreen {
     }
 
     private static boolean animated() {
-        return cfg().openAnimation;
+        return !Motion.reduced();
+    }
+
+    /** Whether the whole map fades in and out as it opens and closes */
+    private static boolean fadesOpen() {
+        return animated() && cfg().openAnimation;
     }
 
     @Override
@@ -195,7 +201,7 @@ public class GuildMapScreen extends WEScreen {
         focusedWidget = null;
 
         pickInitialView();
-        map.zoomRange(0.03, 6).animate(animated())
+        map.zoomRange(0.03, 6).animate(animated()).instantLayers("tiles", "hover", "markers")
                 .onRightClick((id, wx, wz, sx, sy) -> onMapRightClick(wx, wz))
                 .onDoubleClick(id -> openQuickPopup())
                 .onSelect(this::onMapSelect);
@@ -317,7 +323,7 @@ public class GuildMapScreen extends WEScreen {
 
         rememberView();
 
-        if (!animated()) {
+        if (!fadesOpen()) {
             super.close();
 
             return;
@@ -1156,7 +1162,7 @@ public class GuildMapScreen extends WEScreen {
     // Per-frame work
 
     private float opacity() {
-        if (!animated()) {
+        if (!fadesOpen()) {
             if (closing) {
                 return 0;
             }

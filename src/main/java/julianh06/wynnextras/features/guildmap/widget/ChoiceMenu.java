@@ -106,7 +106,7 @@ public class ChoiceMenu extends Widget {
             target = 1;
         }
 
-        unfold = UiTheme.approach(unfold, target, UNFOLD_SPEED, elapsed);
+        unfold = Motion.approach(unfold, target, UNFOLD_SPEED, elapsed);
 
         if (!open && unfold <= 0.01f) {
             unfold = 0;
